@@ -60,7 +60,7 @@ properties:
 |----------------|:--------:|-------------|
 | `user_request` | Yes      | The question the query answers, as a user would ask it. |
 | `description`  | No       | What the query returns. |
-| `space`        | No       | The [space](#attaching-a-certified-query-to-a-space) the query belongs to. |
+| `space`        | No       | The [space](#attaching-a-certified-query-to-a-space) the query belongs to. Must name a space defined in a YAML file under `agents/`, such as `agents/config.yml`. |
 | `name`         | No       | A name unique within the space. Defaults to the file name without `.md`, such as `quarterly-revenue`. |
 
 Make the change in [development mode](/docs/data-modeling/dev-mode), then
@@ -70,8 +70,11 @@ the query available to everyone.
 ### Inlining certified queries in YAML
 
 You can also list certified queries in `agents/config.yml`. Inline, `name`,
-`user_request` and `sql_query` are all required. In the single-agent setup,
-put them at the root of the file:
+`user_request` and `sql_query` are all required. A mistake in an entry, such as a missing
+`user_request`, stops the data model on that branch from compiling, and the agent there
+can't answer until you fix it (see
+[Configure the agent](/admin/ai#configure-the-agent)). In the single-agent setup, put
+the `certified_queries` list at the root of the file:
 
 ```yaml title="agents/config.yml"
 certified_queries:
@@ -105,23 +108,18 @@ A certified query file belongs to the space that its `space` property names.
 Without the property, it belongs to the space its folder is named after, such
 as `agents/certified_queries/sales-analytics/`. A file with neither belongs to
 the `auto` space. So does a file in a folder whose name matches no space. In a
-multi-agent setup, only Auto uses the `auto` space, so set `space` on every
-query your agents need.
+multi-agent setup, only Auto uses the certified queries of the `auto` space, so
+set `space` on every query your other agents need.
 
 ### Checking a change before you merge
-
-Two mistakes in a certified query file fail the whole data model on its
-branch, and with it every agent: a property Cube doesn't know, such as a
-misspelled one, and a `space` that no YAML file under `agents/` declares. The
-error names the file, so you can find and fix it in the Semantic Model IDE
-before you merge.
 
 While you're in [development mode](/docs/data-modeling/dev-mode) on a branch,
 the agent in [Analytics Chat](/docs/explore-analyze/analytics-chat) uses that
 branch's data model and certified queries. To check a new query, or one that a
 data model change may break, stay in development mode on the branch, ask the
 query's question in Analytics Chat, and look for the **Certified** mark on the
-answer.
+answer. If the mark is missing, see
+[An answer has no **Certified** mark](#an-answer-has-no-certified-mark).
 
 ## Certifying a query from chat
 
@@ -235,7 +233,8 @@ may not follow your definition.
 
 The **Queries** tab lists every certified query of the deployment: those in
 their own files or in `agents/config.yml` on the production branch, and those
-added in the UI to its spaces. Each row shows
+added in the UI to its spaces. A query in a file that Cube
+[skipped](#an-answer-has-no-certified-mark) isn't listed. Each row shows
 the question and description, the space and the status. For a query in its
 own file, it also shows who certified it and when: the author and the date of
 the commit that added the file. For a query added in the UI, it shows only the
@@ -318,3 +317,52 @@ To make agents use a **Not used** query, move it into the data model. On the
 - **Encode your business definitions.** A certified query is the reference
   for the right way to compute a metric, so filter and aggregate the way you
   want the agent to.
+
+## Troubleshooting
+
+### An answer has no Certified mark {#an-answer-has-no-certified-mark}
+
+- **The agent [adapted the query](#how-the-agent-uses-certified-queries), or found none
+  that fits.** Ask the question exactly as `user_request` words it.
+- **You just saved the file.** A change can take a minute or so to reach the agent.
+  Wait a minute and ask again.
+- **You're on another branch.** Chat uses the certified queries of the branch you're on.
+  Until you merge a query to the production branch, only chats on its branch use it.
+- **The query fails on the data model.** The agent then writes its own query. Check that
+  the views, cubes and members in your SQL still exist on the branch you're on, and fix
+  the SQL or the data model.
+- **The query belongs to [another agent's space](#attaching-a-certified-query-to-a-space).**
+  In the query's file, set `space` to the space that your agent's entry in
+  `agents/config.yml` names. For Auto, remove `space`, and keep the file out of folders
+  named after a space. If the query is [listed in YAML](#inlining-certified-queries-in-yaml),
+  move it to the `certified_queries` list of your agent's space. For Auto, move it to its
+  own file directly under `agents/certified_queries/`, without a `space` property.
+- **The agent's space isn't linked to the configuration.** The agent can't use certified
+  queries from `agents/`. An admin can
+  [add the query to the space in the UI](#adding-certified-queries-in-the-ui) or
+  [link the space](/admin/ai/multi-agent#link-an-existing-space-to-the-configuration).
+  In a linked space, the agent no longer uses queries added in the UI.
+- **The query was added in the UI, and the agent's space is linked to the
+  configuration.** The agent ignores the query, and **Admin → Certified content** shows
+  it as **Not used**.
+  [Move it into the data model](#moving-a-ui-query-into-the-data-model).
+- **The file is invalid.** Cube skips the file. The data model still compiles, and the
+  agent works without the query. To find out what's wrong, open the branch in
+  the IDE in [development mode](/docs/data-modeling/dev-mode), click
+  [**Logs**](/docs/data-modeling/data-model-ide#find-compile-errors-and-logs), and look
+  for `Agents config files skipped`. The entry names each skipped file and what's wrong
+  with it. Before Cube v1.8.48, an invalid file stops the data model on that branch from
+  compiling instead. The agent there can't answer until you fix the file, and the IDE
+  shows the error under **Errors**. Check that:
+  - The frontmatter starts with `---` on the first line and ends with `---`.
+  - `user_request` is set, and the SQL is under the frontmatter.
+  - The frontmatter has only the properties listed in
+    [Adding a certified query in code](#adding-a-certified-query-in-code).
+  - A `space` value names a space that a YAML file under `agents/` declares.
+  - No other certified query in the space has the same name.
+
+  {/* TODO: screenshot — Logs pane of the IDE in development mode, with an Agents config files skipped entry that names a certified query file */}
+
+- **The file isn't a Markdown file.** Give it the `.md` extension.
+- **Agent configuration is off.** The agent then ignores the files under `agents/`.
+  [Turn it on](/admin/ai#agent-configuration).

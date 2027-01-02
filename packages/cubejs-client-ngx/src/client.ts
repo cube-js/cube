@@ -6,6 +6,7 @@ import cube, {
   DryRunResponse,
   LoadMethodOptions,
   Meta,
+  MetaMethodOptions,
   Query,
   ResultSet,
   SqlQuery,
@@ -81,7 +82,7 @@ export class CubeClient {
     return from(this.apiInstance().dryRun(query, options));
   }
 
-  public meta(options?: LoadMethodOptions): Observable<Meta> {
+  public meta(options?: MetaMethodOptions): Observable<Meta> {
     return from(this.apiInstance().meta(options));
   }
 

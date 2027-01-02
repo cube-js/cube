@@ -3,6 +3,28 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.50](https://github.com/cube-js/cube/compare/v1.8.49...v1.8.50) (2026-12-29)
+
+**Note:** Version bump only for package @cubejs-backend/cubestore-driver
+
+## [1.8.49](https://github.com/cube-js/cube/compare/v1.8.48...v1.8.49) (2026-12-29)
+
+### Features
+
+- **cubestore-driver:** Support Cube Store as a data source ([#14580](https://github.com/cube-js/cube/issues/14580)) ([4aac699](https://github.com/cube-js/cube/commit/4aac699048c9069d46b870c424cfa85ca105223b))
+- **cubestore-driver:** Use the Postgres dialect for Cube Store as a data source ([#14760](https://github.com/cube-js/cube/issues/14760)) ([b2de303](https://github.com/cube-js/cube/commit/b2de30336cc1ebba6e13e2411387254bbc73f051))
+- **cubestore:** Query and write Iceberg tables ([#14845](https://github.com/cube-js/cube/issues/14845)) ([e93ce58](https://github.com/cube-js/cube/commit/e93ce5870fc9784175cf55fe5115ec822d9568cf))
+
+## [1.8.48](https://github.com/cube-js/cube/compare/v1.8.47...v1.8.48) (2026-12-27)
+
+### Features
+
+- **cubestore:** Support the Postgres dialect over WebSocket ([#14522](https://github.com/cube-js/cube/issues/14522)) ([ef8c24f](https://github.com/cube-js/cube/commit/ef8c24f4f420bf7ee97848ee6266b46c14f7be3c))
+
+## [1.8.47](https://github.com/cube-js/cube/compare/v1.8.46...v1.8.47) (2026-12-23)
+
+**Note:** Version bump only for package @cubejs-backend/cubestore-driver
+
 ## [1.8.46](https://github.com/cube-js/cube/compare/v1.8.45...v1.8.46) (2026-12-21)
 
 **Note:** Version bump only for package @cubejs-backend/cubestore-driver

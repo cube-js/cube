@@ -187,12 +187,6 @@ section, choose which ones also reach you by email. A switch saves as soon as
 you change it. Only admins see the **End of support**, **Model syncs** and **AI
 tokens** switches.
 
-By default, each email waits 5 minutes, and Cube skips it if you read the
-notification in your inbox first (see [Skip email if already
-read](#skip-email-if-already-read)).
-
-{/* TODO: video — Preferences → Notifications, with the Skip email if already read switch and an email skipped after reading it in the Inbox */}
-
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/preferences/notifications/notifications-section-light.png" alt="Notifications section of the Preferences page with the email switches for Alerts, Mentions in comments, Replies to comments, End of support, Report deliveries, Automations and Model syncs" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/preferences/notifications/notifications-section-dark.png" alt="Notifications section of the Preferences page with the email switches for Alerts, Mentions in comments, Replies to comments, End of support, Report deliveries, Automations and Model syncs" />
@@ -200,12 +194,12 @@ read](#skip-email-if-already-read)).
 
 | Switch | You get an email when | Default |
 | --- | --- | --- |
-| **Alerts** | A [monitoring alert][ref-alerts] that lists you as a recipient fires or resolves, or usage crosses a [budget][ref-budgets] threshold you get notifications for | On |
+| **Alerts** | A [monitoring alert][ref-alerts] that lists you as a recipient fires or resolves, or usage crosses a [budget][ref-budgets] threshold you get notifications for. If you're an admin, also when an embed tenant reaches 80% or 100% of its [AI token budget][ref-embed-tenant-budget] | On |
 | **Mentions in comments** | Someone [mentions you][ref-mentions] in a dashboard comment | On |
 | **Replies to comments** | Someone replies [in a comment thread][ref-replies] you wrote in | On |
 | **End of support** | A deployment's Cube version is about to reach end of support | On |
 | **Report deliveries** | A [report delivery][ref-report-deliveries] you own, with **Email** notifications on, fails or works again. If you're an admin, also while a delivery owner's Google account can't open the delivery's spreadsheet, at most once a day | On |
-| **Automations** | An [automation][ref-automations] fails, is paused, or works again, and its failure settings email you | On |
+| **Automations** | An [automation][ref-automations] starts failing, is paused after failed runs in a row, or works again, and its failure settings email you | On |
 | **Model syncs** | A [dbt sync][ref-dbt-review] started by a webhook starts failing, or has changes ready to review in a dbt project without a notification list | On |
 | **Shared with you** | Someone [shares][ref-sharing] a workbook, a folder, or a chat with you, or approves your access request | On |
 | **Access requests** | Someone [requests access][ref-request-access] to an item you can share, or declines your request | On |
@@ -246,13 +240,13 @@ choose **Mark read** in its **⋮** menu or choose **Mark all read**. Opening wh
 the notification is about from anywhere else, such as the comment or the
 automation, does not.
 
+{/* TODO: video — Preferences → Notifications, with the Skip email if already read switch and an email skipped after reading it in the Inbox */}
+
 If Cube [deletes the notification][ref-inbox-deleted] during the wait, it
 doesn't send the email either. So when a report delivery or an automation fails
 and works again within 5 minutes, you get no failure email: working again
 deletes the failure notification. The email saying that it works again, if the
-delivery or automation sends one, waits its own 5 minutes. Publishing a review
-deletes its request, approval and change request notifications, so any of
-their emails still waiting don't go out.
+delivery or automation sends one, waits its own 5 minutes.
 
 Unlike the other switches, this one can't be turned off from the unsubscribe
 link in an email.
@@ -292,18 +286,26 @@ BI tools such as Tableau and SQL clients connect through the
 3. Click **Copy and hide**, and paste the token into your tool. Cube shows the
    token only this once.
 
+If an admin [turned off personal
+tokens](/reference/core-data-apis#turn-off-personal-tokens-for-the-whole-account),
+you can't generate one, and a token you already have stops working. Ask an admin
+how to connect your tool.
+
 Under **Connection instructions**, select a deployment to see what your tool
 needs: the host, port, database and user name for the SQL API, with a `psql`
 command to try, and a sample request for the REST (JSON) API. Use the token as
-the password or the bearer token.
+the password or the bearer token. If you see a note instead, the deployment
+[refuses personal tokens](/reference/core-data-apis#refuse-personal-tokens-on-a-deployment):
+ask an admin how to connect to it.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/reference/core-data-apis/personal-core-data-api-token-light.png" alt="Personal Core Data API token page with the Generate token button and the SQL API connection instructions for a deployment" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/reference/core-data-apis/personal-core-data-api-token-dark.png" alt="Personal Core Data API token page with the Generate token button and the SQL API connection instructions for a deployment" />
 </Frame>
 
-You have one token at a time. It expires 365 days after you generate it. The
-page shows the token's last four characters and its expiry date, so you can
+You have one token at a time. It expires 365 days after you generate it, or
+sooner if an admin [lowered the maximum](/reference/core-data-apis#limit-how-long-personal-tokens-last).
+The page shows the token's last four characters and its expiry date, so you can
 tell which token your tools use and when to replace it.
 
 <Frame>
@@ -313,8 +315,9 @@ tell which token your tools use and when to replace it.
 
 <Warning>
 
-**Regenerate token** and **Revoke** stop the current token from working at
-once, and every tool that uses it loses access.
+**Regenerate token** and **Revoke** stop the current token from working, though
+[not always at once](/reference/core-data-apis#limitations). Every tool that
+uses it loses access.
 
 </Warning>
 
@@ -342,6 +345,9 @@ settings sidebar on the left. Each section appears only when it applies to you:
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1ab0255a-f46b-4917-a267-f7972cf7b486/-/format/auto/-/quality/smart/connected-accounts-dark.png" alt="Connected accounts page, listed below Preferences in the settings sidebar, with the MCP connectors, Google Sheets and OAuth sections" />
 </Frame>
 
+If the **Google Sheets** section has no button, an admin has
+[turned Google connections off](/docs/explore-analyze/report-deliveries#turn-off-google-connections-for-everyone).
+
 When none of these sections applies to you, the settings sidebar has no
 **Connected accounts** entry.
 
@@ -364,6 +370,7 @@ When none of these sections applies to you, the settings sidebar has no
 [ref-budgets]: /admin/account-billing/budgets
 [ref-automations]: /docs/explore-analyze/automations/monitor-runs#get-notified-when-it-fails
 [ref-ai-top-up]: /admin/account-billing/ai-tokens#automatic-top-up
+[ref-embed-tenant-budget]: /admin/account-billing/ai-tokens#embed-tenant-budget-notifications
 [ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
 [ref-sql-api]: /reference/core-data-apis/sql-api
 [ref-rest-api]: /reference/core-data-apis/rest-api

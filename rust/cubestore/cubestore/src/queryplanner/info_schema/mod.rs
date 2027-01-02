@@ -11,6 +11,7 @@ mod system_queue;
 mod system_queue_results;
 mod system_replay_handles;
 mod system_snapshots;
+mod system_sources;
 mod system_tables;
 
 use chrono::{DateTime, Utc};
@@ -27,6 +28,7 @@ pub use system_queue::*;
 pub use system_queue_results::*;
 pub use system_replay_handles::*;
 pub use system_snapshots::*;
+pub use system_sources::*;
 pub use system_tables::*;
 
 // This is a fairly arbitrary place to put this; maybe put it somewhere else (or pass up the error).

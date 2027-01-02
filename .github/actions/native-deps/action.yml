@@ -1,0 +1,79 @@
+name: 'Dependencies of the native module'
+description: 'Restore the compiled dependencies of the native module from an earlier run, or keep them'
+# Cargo checks what is restored and compiles what doesn't match. If a step fails, it compiles everything.
+# An artifact and no cargo cache: at this size, the cache is usually evicted before the next run can use it.
+# The caller needs `actions: read`.
+inputs:
+  command:
+    description: 'restore, before the build, or save, after it'
+    required: true
+  name:
+    description: 'Tells apart the builds of a job, e.g. their platform and features'
+    required: true
+  workflow:
+    description: 'File of the calling workflow. The settings of the calling job that change the build are part of the key.'
+    required: true
+  target:
+    description: 'CARGO_BUILD_TARGET of the build, if it sets one. Only for save.'
+    default: ''
+  profile:
+    description: 'Cargo profile of the build: dev or release. Only for save.'
+    default: 'dev'
+outputs:
+  restored:
+    description: 'true if the dependencies are restored'
+    value: ${{ steps.restore.outcome == 'success' }}
+runs:
+  using: "composite"
+  steps:
+    - name: Hash dependencies
+      id: key
+      shell: bash
+      env:
+        NAME: ${{ inputs.name }}
+        WORKFLOW: ${{ inputs.workflow }}
+      run: |
+        ARTIFACT="$(./.github/actions/native-deps.sh key "$NAME" "$WORKFLOW")"
+        echo "artifact=$ARTIFACT" >> "$GITHUB_OUTPUT"
+    - name: Find dependencies built from the same versions
+      id: find
+      if: inputs.command == 'restore'
+      continue-on-error: true
+      uses: ./.github/actions/find-artifact
+      with:
+        name: ${{ steps.key.outputs.artifact }}
+    - name: Download dependencies
+      id: download
+      if: inputs.command == 'restore' && steps.find.outputs.run-id != ''
+      continue-on-error: true
+      uses: actions/download-artifact@v8
+      with:
+        name: ${{ steps.key.outputs.artifact }}
+        path: ${{ runner.temp }}/native-deps
+        run-id: ${{ steps.find.outputs.run-id }}
+        github-token: ${{ github.token }}
+    - name: Restore dependencies
+      id: restore
+      if: steps.download.outcome == 'success'
+      continue-on-error: true
+      shell: bash
+      run: ./.github/actions/native-deps.sh restore
+    - name: Pack dependencies
+      id: pack
+      if: inputs.command == 'save'
+      continue-on-error: true
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+        PROFILE: ${{ inputs.profile }}
+      run: ./.github/actions/native-deps.sh pack "$PROFILE" "$TARGET"
+    - name: Upload dependencies
+      if: steps.pack.outcome == 'success'
+      continue-on-error: true
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ steps.key.outputs.artifact }}
+        path: ${{ runner.temp }}/native-deps/deps.tar.zst
+        compression-level: 0
+        retention-days: 14
+        overwrite: true

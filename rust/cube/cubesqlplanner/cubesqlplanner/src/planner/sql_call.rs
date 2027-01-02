@@ -217,6 +217,7 @@ impl SqlCall {
                 }
                 merged
             }
+            SqlTemplate::Boolean(_) => HashMap::new(),
         };
         Self {
             template,
@@ -263,22 +264,24 @@ impl SqlCall {
         templates: &PlanSqlTemplates,
         filter_values: &[String],
     ) -> Result<String, CubeError> {
-        if let SqlTemplate::String(template) = &self.template {
-            let (filter_params, filter_groups, deps, context_values) =
-                self.prepare_template_params(visitor, node_processor, &query_tools, templates)?;
+        match &self.template {
+            SqlTemplate::String(template) => {
+                let (filter_params, filter_groups, deps, context_values) =
+                    self.prepare_template_params(visitor, node_processor, &query_tools, templates)?;
 
-            Self::substitute_template(
-                template,
-                &deps,
-                &filter_params,
-                &filter_groups,
-                &context_values,
-                filter_values,
-            )
-        } else {
-            Err(CubeError::internal(
+                Self::substitute_template(
+                    template,
+                    &deps,
+                    &filter_params,
+                    &filter_groups,
+                    &context_values,
+                    filter_values,
+                )
+            }
+            SqlTemplate::Boolean(value) => Self::render_boolean(*value, templates),
+            SqlTemplate::StringVec(_) => Err(CubeError::internal(
                 "SqlCall::eval called for function that returns string".to_string(),
-            ))
+            )),
         }
     }
 
@@ -321,8 +324,13 @@ impl SqlCall {
                     )
                 })
                 .collect::<Result<Vec<_>, _>>()?,
+            SqlTemplate::Boolean(value) => vec![Self::render_boolean(*value, templates)?],
         };
         Ok(result)
+    }
+
+    fn render_boolean(value: bool, templates: &PlanSqlTemplates) -> Result<String, CubeError> {
+        Ok(format!("({})", templates.bool_literal(value)?))
     }
 
     /// True when the SQL belongs to a single cube — either it has no
@@ -345,6 +353,7 @@ impl SqlCall {
         match &self.template {
             SqlTemplate::String(s) => template_reads_only_placeholders(s),
             SqlTemplate::StringVec(v) => v.iter().all(|s| template_reads_only_placeholders(s)),
+            SqlTemplate::Boolean(_) => true,
         }
     }
 
@@ -615,9 +624,14 @@ impl SqlCall {
     /// member, since the member is a dependency of its own — only the cube-name
     /// form has nothing to fall back on.
     pub fn reference_items(&self) -> Vec<SqlCallReference> {
+        let boolean;
         let elements = match &self.template {
             SqlTemplate::String(s) => std::slice::from_ref(s),
             SqlTemplate::StringVec(strings) => strings.as_slice(),
+            SqlTemplate::Boolean(value) => {
+                boolean = value.to_string();
+                std::slice::from_ref(&boolean)
+            }
         };
         let mut taken = vec![false; self.deps.len()];
         let mut result = Vec::new();
@@ -815,6 +829,7 @@ impl crate::utils::debug::DebugSql for SqlCall {
             SqlTemplate::StringVec(vec) => {
                 format!("[{}]", vec.join(", "))
             }
+            SqlTemplate::Boolean(value) => value.to_string(),
         };
 
         let deps = self

@@ -23,6 +23,15 @@ jest.mock('@cubejs-backend/native', () => ({
 
 const JEST_TIMEOUT = 60 * 1000;
 
+// Waits less than in production, so that the tests don't take a minute
+class TestConnection extends WebSocketConnection {
+  protected readonly heartBeatInterval = 1000;
+
+  protected retryWaitTime() {
+    return super.retryWaitTime() / 10;
+  }
+}
+
 /**
  * The error Node hands to a pending write when the peer is gone, as seen in
  * `ConnectionError: CubeStore connection error: write EPIPE`.
@@ -96,7 +105,7 @@ describe('WebSocketConnection', () => {
   const clientSocket = (): Socket => (connection as any).webSocket._socket;
 
   it('resolves a query with the result Cube Store sent', async () => {
-    connection = new WebSocketConnection(server.url);
+    connection = new TestConnection(server.url);
 
     server.handler = (message, mockConnection) => {
       mockConnection.ws.send(buildResultMessage(message.messageId));
@@ -116,7 +125,7 @@ describe('WebSocketConnection', () => {
   }, JEST_TIMEOUT);
 
   it('resends a query when the write fails with EPIPE', async () => {
-    connection = new WebSocketConnection(server.url);
+    connection = new TestConnection(server.url);
 
     // Establish the connection with a first, successfully answered query.
     await expectAnsweredBy(query('SELECT 1'), 0);
@@ -141,7 +150,7 @@ describe('WebSocketConnection', () => {
   }, JEST_TIMEOUT);
 
   it('resends every query that was in flight when the write failed', async () => {
-    connection = new WebSocketConnection(server.url);
+    connection = new TestConnection(server.url);
 
     await expectAnsweredBy(query('SELECT 1'), 0);
 
@@ -159,7 +168,7 @@ describe('WebSocketConnection', () => {
   }, JEST_TIMEOUT);
 
   it('resends a query when the socket is no longer writable', async () => {
-    connection = new WebSocketConnection(server.url);
+    connection = new TestConnection(server.url);
 
     await expectAnsweredBy(query('SELECT 1'), 0);
 
@@ -170,7 +179,7 @@ describe('WebSocketConnection', () => {
   }, JEST_TIMEOUT);
 
   it('resends a query when Cube Store closes the connection without answering', async () => {
-    connection = new WebSocketConnection(server.url);
+    connection = new TestConnection(server.url);
 
     server.handler = (message, mockConnection) => {
       if (mockConnection.index === 0) {
@@ -185,6 +194,95 @@ describe('WebSocketConnection', () => {
     await expectAnsweredBy(query('SELECT 1'), 1);
   }, JEST_TIMEOUT);
 
+  it('reads what arrives along with the handshake', async () => {
+    let pongs = 0;
+    server.greet = ({ ws }) => {
+      ws.on('pong', () => { pongs += 1; });
+      ws.ping();
+    };
+    connection = new TestConnection(server.url);
+
+    await expectAnsweredBy(query('SELECT 1'), 0);
+    await waitUntil(() => pongs === 1, 'the ping to be answered');
+  }, JEST_TIMEOUT);
+
+  describe('dead connection', () => {
+    beforeEach(() => {
+      process.env.CUBEJS_CUBESTORE_NO_HEART_BEAT_TIMEOUT = '1';
+    });
+
+    afterEach(() => {
+      delete process.env.CUBEJS_CUBESTORE_NO_HEART_BEAT_TIMEOUT;
+    });
+
+    it('resends the queries in flight as soon as the heartbeat is missed', async () => {
+      connection = new TestConnection(server.url);
+
+      await expectAnsweredBy(query('SELECT 1'), 0);
+
+      // Nothing sent to Cube Store is read any more, and no error says so: pings
+      // stay unanswered, and so would a close frame.
+      server.connection(0).socket.pause();
+
+      const startedAt = Date.now();
+      await Promise.all([query('SELECT 2'), query('SELECT 3')].map((promise) => expectAnsweredBy(promise, 1)));
+
+      // Heartbeats are checked every second. Waiting for the closing handshake
+      // would add the 30 seconds `ws` gives it.
+      expect(Date.now() - startedAt).toBeLessThan(15000);
+      expect(server.connections).toHaveLength(2);
+    }, JEST_TIMEOUT);
+
+    it('is not assumed while a slow response keeps arriving', async () => {
+      server.handler = ({ messageId }, client) => {
+        // Cube Store doesn't answer pings while it sends a result
+        client.ws.pong = () => undefined;
+
+        const payload = buildErrorMessage(messageId, answeredBy(client.index).padEnd(200));
+        const header = Buffer.from([0x82, 126, 0, 0]);
+        header.writeUInt16BE(payload.length, 2);
+        const frame = Buffer.concat([header, payload]);
+        const chunkSize = Math.ceil(frame.length / 40);
+
+        // Takes 4 seconds, so several heartbeat checks happen in the meantime
+        let sent = 0;
+        const timer = setInterval(() => {
+          client.socket.write(frame.slice(sent, sent + chunkSize));
+          sent += chunkSize;
+          if (sent >= frame.length || client.socket.destroyed) {
+            clearInterval(timer);
+          }
+        }, 100);
+      };
+      connection = new TestConnection(server.url);
+
+      await expect(query('SELECT 1')).rejects.toThrow(answeredBy(0));
+      expect(server.connections).toHaveLength(1);
+    }, JEST_TIMEOUT);
+  });
+
+  describe('blocked event loop', () => {
+    beforeEach(() => {
+      process.env.CUBEJS_CUBESTORE_NO_HEART_BEAT_TIMEOUT = '1';
+    });
+
+    afterEach(() => {
+      delete process.env.CUBEJS_CUBESTORE_NO_HEART_BEAT_TIMEOUT;
+    });
+
+    it('does not discard an answer that has arrived but was not read yet', async () => {
+      server.handler = ({ messageId }, client) => {
+        client.ws.send(buildErrorMessage(messageId, answeredBy(client.index)));
+        // The heartbeat check is overdue by the time the driver can read the answer
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3000);
+      };
+      connection = new TestConnection(server.url);
+
+      await expectAnsweredBy(query('SELECT 1'), 0);
+      expect(server.connections).toHaveLength(1);
+    }, JEST_TIMEOUT);
+  });
+
   describe('wrong connection', () => {
     const WRONG_CONNECTION = 'WrongConnection: Error while processing query SELECT 1: Internal: ' +
       'Tenant on staging channel, but cubestore trying to start on release channel';
@@ -197,7 +295,7 @@ describe('WebSocketConnection', () => {
     };
 
     it('resends the query over a new connection', async () => {
-      connection = new WebSocketConnection(server.url);
+      connection = new TestConnection(server.url);
 
       server.handler = (message, mockConnection) => {
         if (mockConnection.index === 0) {
@@ -217,7 +315,7 @@ describe('WebSocketConnection', () => {
     }, JEST_TIMEOUT);
 
     it('resends the other queries that were in flight on the refused connection', async () => {
-      connection = new WebSocketConnection(server.url);
+      connection = new TestConnection(server.url);
 
       server.handler = (message, mockConnection) => {
         if (mockConnection.index === 0) {
@@ -239,7 +337,7 @@ describe('WebSocketConnection', () => {
     }, JEST_TIMEOUT);
 
     it('fails the query with the refusal once its extra round is refused too', async () => {
-      connection = new WebSocketConnection(server.url);
+      connection = new TestConnection(server.url);
 
       server.handler = (message, mockConnection) => refuse(message.messageId, mockConnection);
 
@@ -251,7 +349,7 @@ describe('WebSocketConnection', () => {
     }, JEST_TIMEOUT);
 
     it('reports the refusal without re-sending once the connection is closed', async () => {
-      connection = new WebSocketConnection(server.url);
+      connection = new TestConnection(server.url);
 
       server.handler = (message, mockConnection) => {
         // The data source is released while the query is in flight.
@@ -272,7 +370,7 @@ describe('WebSocketConnection', () => {
     const closedOnTheServer = (index: number) => server.connection(index).ws.readyState === WebSocket.CLOSED;
 
     it('closes the socket when nothing is in flight', async () => {
-      connection = new WebSocketConnection(server.url);
+      connection = new TestConnection(server.url);
 
       await expectAnsweredBy(query('SELECT 1'), 0);
 
@@ -283,7 +381,7 @@ describe('WebSocketConnection', () => {
     }, JEST_TIMEOUT);
 
     it('keeps the connection open until an in-flight query is answered', async () => {
-      connection = new WebSocketConnection(server.url);
+      connection = new TestConnection(server.url);
 
       let answer: () => void = () => undefined;
       server.handler = (message, mockConnection) => {
@@ -309,7 +407,7 @@ describe('WebSocketConnection', () => {
     }, JEST_TIMEOUT);
 
     it('does not establish a new connection for a query issued after close', async () => {
-      connection = new WebSocketConnection(server.url);
+      connection = new TestConnection(server.url);
 
       await expectAnsweredBy(query('SELECT 1'), 0);
       connection.close();
@@ -327,7 +425,7 @@ describe('WebSocketConnection', () => {
       process.env.CUBEJS_CUBESTORE_NO_HEART_BEAT_TIMEOUT = '1';
 
       try {
-        connection = new WebSocketConnection(server.url);
+        connection = new TestConnection(server.url);
 
         server.handler = () => undefined;
 
@@ -347,7 +445,7 @@ describe('WebSocketConnection', () => {
     }, JEST_TIMEOUT);
 
     it('rejects a query that is still connecting when the connection is closed', async () => {
-      connection = new WebSocketConnection(server.url);
+      connection = new TestConnection(server.url);
 
       // `initWebSocket()` creates the socket synchronously, so this close lands
       // while it is still CONNECTING -- an eviction while the very first query
@@ -367,7 +465,7 @@ describe('WebSocketConnection', () => {
       process.on('unhandledRejection', onUnhandled);
 
       try {
-        connection = new WebSocketConnection(server.url);
+        connection = new TestConnection(server.url);
 
         // Establish it, so this socket's `readyPromise` is already settled.
         await expectAnsweredBy(query('SELECT 1'), 0);
@@ -387,7 +485,7 @@ describe('WebSocketConnection', () => {
         socket.emit('error', Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }));
 
         // Past the retry the handler schedules.
-        await new Promise((resolve) => { setTimeout(resolve, 2500); });
+        await new Promise((resolve) => { setTimeout(resolve, 1000); });
 
         expect(unhandled).toEqual([]);
       } finally {
@@ -396,7 +494,7 @@ describe('WebSocketConnection', () => {
     }, JEST_TIMEOUT);
 
     it('does not re-open when the socket dies while draining', async () => {
-      connection = new WebSocketConnection(server.url);
+      connection = new TestConnection(server.url);
 
       // Cube Store never answers, so the query is still in flight at close.
       server.handler = () => undefined;
@@ -427,7 +525,7 @@ describe('WebSocketConnection', () => {
     });
 
     it('reports a response that is over the limit once its extra round is spent', async () => {
-      connection = new WebSocketConnection(server.url);
+      connection = new TestConnection(server.url);
 
       server.handler = (message, mockConnection) => {
         mockConnection.ws.send(Buffer.alloc(MAX_MESSAGE_SIZE * 2));
@@ -449,7 +547,7 @@ describe('WebSocketConnection', () => {
     }, JEST_TIMEOUT);
 
     it('resends the other queries in flight and attributes the limit to the offender', async () => {
-      connection = new WebSocketConnection(server.url);
+      connection = new TestConnection(server.url);
 
       // Cube Store answers the small query before it is done producing the big
       // one. Ordering the two sends rather than spacing them apart in time
@@ -507,7 +605,7 @@ describe('WebSocketConnection', () => {
     }, JEST_TIMEOUT);
 
     it('gives up when an over-limit response keeps killing the connection', async () => {
-      connection = new WebSocketConnection(server.url);
+      connection = new TestConnection(server.url);
 
       // The oversized response always wins the race against the small query's
       // answer, so re-sending never shrinks the set of messages in flight and
@@ -534,7 +632,7 @@ describe('WebSocketConnection', () => {
     }, JEST_TIMEOUT);
 
     it('gives a query its extra round back once an ordinary disconnect intervenes', async () => {
-      connection = new WebSocketConnection(server.url);
+      connection = new TestConnection(server.url);
 
       const arrived = new Map<number, Set<string>>();
       const longMessageIds = new Map<number, number>();
@@ -588,7 +686,7 @@ describe('WebSocketConnection', () => {
     }, JEST_TIMEOUT);
 
     it('reports a request that is over the limit without sending it', async () => {
-      connection = new WebSocketConnection(server.url);
+      connection = new TestConnection(server.url);
 
       const promise = query(`SELECT ${'x'.repeat(MAX_MESSAGE_SIZE + 1)}`);
 
@@ -601,7 +699,7 @@ describe('WebSocketConnection', () => {
     }, JEST_TIMEOUT);
 
     it('reports a request Cube Store refused as too big once its extra round is spent', async () => {
-      connection = new WebSocketConnection(server.url);
+      connection = new TestConnection(server.url);
 
       server.handler = (message, mockConnection) => {
         // How Cube Store rejects a message that doesn't fit into its limits,
@@ -631,7 +729,7 @@ describe('WebSocketConnection', () => {
     }, JEST_TIMEOUT);
 
     it('falls back to the generic wording when 1009 carries no reason', async () => {
-      connection = new WebSocketConnection(server.url);
+      connection = new TestConnection(server.url);
 
       // An intermediary, or a Cube Store from before it sent a reason.
       server.handler = (message, mockConnection) => {
@@ -650,7 +748,7 @@ describe('WebSocketConnection', () => {
     }, JEST_TIMEOUT);
 
     it('does not double the full stop when 1009 carries a punctuated reason', async () => {
-      connection = new WebSocketConnection(server.url);
+      connection = new TestConnection(server.url);
 
       server.handler = (message, mockConnection) => {
         mockConnection.ws.close(1009, 'Message too big.');
@@ -664,7 +762,7 @@ describe('WebSocketConnection', () => {
     }, JEST_TIMEOUT);
 
     it('does not send the user to the message limit when the frame limit refused it', async () => {
-      connection = new WebSocketConnection(server.url);
+      connection = new TestConnection(server.url);
 
       // What Cube Store closes with when CUBESTORE_TRANSPORT_MAX_FRAME_SIZE is
       // configured below the message limit and is the one that fired.
@@ -694,7 +792,7 @@ describe('WebSocketConnection', () => {
       const { url } = server;
       await server.stop();
 
-      connection = new WebSocketConnection(url);
+      connection = new TestConnection(url);
 
       await expect(query('SELECT 1')).rejects.toThrow('CubeStore connection failed after 2 retries');
     } finally {

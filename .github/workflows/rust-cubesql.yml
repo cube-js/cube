@@ -4,6 +4,12 @@ on:
   push:
     paths:
       - '.github/workflows/rust-cubesql.yml'
+      - '.github/workflows/latest-tag-sha.yml'
+      - '.github/actions/native-deps.sh'
+      - '.github/actions/native-deps/**'
+      - '.github/actions/deps-archive.sh'
+      - '.github/actions/find-artifact/**'
+      - '.github/actions/.gitattributes'
       - 'packages/cubejs-backend-native/**'
       - 'rust/cube/**'
       - 'rust/cubesql/**'
@@ -12,6 +18,12 @@ on:
   pull_request:
     paths:
       - '.github/workflows/rust-cubesql.yml'
+      - '.github/workflows/latest-tag-sha.yml'
+      - '.github/actions/native-deps.sh'
+      - '.github/actions/native-deps/**'
+      - '.github/actions/deps-archive.sh'
+      - '.github/actions/find-artifact/**'
+      - '.github/actions/.gitattributes'
       - 'packages/cubejs-backend-native/**'
       - 'rust/cube/**'
       - 'rust/cubesql/**'
@@ -20,6 +32,9 @@ permissions:
   contents: read
 
 jobs:
+  latest-tag-sha:
+    uses: ./.github/workflows/latest-tag-sha.yml
+
   lint:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -41,9 +56,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ./rust/cubesql -> target
-          # default key
-          key: cubesql-${{ runner.OS }}-x86_64-unknown-linux-gnu
-          shared-key: cubesql-${{ runner.OS }}-x86_64-unknown-linux-gnu
+          # Change this key with the profiles in rust/cubesql/Cargo.toml, like the one of the unit tests below
+          key: cubesql-opt-${{ runner.OS }}-x86_64-unknown-linux-gnu
+          shared-key: cubesql-opt-${{ runner.OS }}-x86_64-unknown-linux-gnu
       - name: Lint CubeSQL
         run: cd rust/cubesql && cargo fmt --all -- --check
       - name: Lint Native
@@ -74,18 +89,22 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ./rust/cubesql -> target
-          # default key
-          key: cubesql-${{ runner.OS }}-x86_64-unknown-linux-gnu
-          shared-key: cubesql-${{ runner.OS }}-x86_64-unknown-linux-gnu
+          # Change this key when the flags of the dependencies change, e.g. with a new cargo-llvm-cov or
+          # another profile in Cargo.toml, which the action doesn't notice: an exact match is never saved
+          # again, so every run would compile them again
+          key: cubesql-unit-opt-${{ runner.OS }}-x86_64-unknown-linux-gnu
+          shared-key: cubesql-unit-opt-${{ runner.OS }}-x86_64-unknown-linux-gnu
       - name: Install lld
         run: |
           # ubuntu 24.04 has lld-18
           sudo apt-get update && sudo apt install -y lld
-      - name: Install cargo-llvm-cov@0.6.10
+      # Before 0.7 it also counted coverage in dependencies. All test threads write to the same
+      # counters, so with the hash maps of egg counted, 4 threads were as slow as one.
+      - name: Install cargo-llvm-cov@0.9.4
         uses: baptiste0928/cargo-install@v3
         with:
           crate: cargo-llvm-cov
-          version: "0.6.10"
+          version: "0.9.4"
       - name: Install cargo-insta@1.42.0
         uses: baptiste0928/cargo-install@v3
         with:
@@ -104,7 +123,7 @@ jobs:
           cd rust/cubesql
           # See https://github.com/taiki-e/cargo-llvm-cov/blob/main/README.md#get-coverage-of-external-tests
           # shellcheck source=/dev/null
-          source <(cargo llvm-cov show-env --export-prefix)
+          source <(cargo llvm-cov show-env --sh)
           # Without these the e2e suite skips itself (e2e/tests/postgres.rs), so its snapshots
           # would be reported as unreferenced; secrets are not available to fork/Dependabot PRs.
           if [ -z "$CUBESQL_TESTING_CUBE_TOKEN" ] || [ -z "$CUBESQL_TESTING_CUBE_URL" ]; then
@@ -121,11 +140,15 @@ jobs:
           flags: cubesql
           fail_ci_if_error: false
 
+  # The builds don't wait for lint: they use nothing of it, and it takes over 4 minutes
   native_linux:
-    needs: [lint]
+    needs: [latest-tag-sha]
     # Please use minimal possible version of ubuntu, because it produces constraint on glibc
     runs-on: ubuntu-22.04
     timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read # find and download dependencies from earlier runs
     name: Build Linux GNU ${{ matrix.node-version }}.x ${{ matrix.target }} with Python ${{ matrix.python-version }}
     strategy:
       matrix:
@@ -161,11 +184,40 @@ jobs:
           components: rustfmt
           target: ${{ matrix.target }}
           cache: false
-      - uses: Swatinem/rust-cache@v2
+      # The checkout belongs to another user. The git of the aarch64 images accepts this only from a config file, not from `-c`.
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$PWD"
+      # Only used to keep dependencies, the module can be built without it
+      - name: Install zstd
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          if [ "$TARGET" = aarch64-unknown-linux-gnu ]; then
+            # The sources of this image have 47 MB of package lists, on mirrors that often take minutes.
+            # The list with zstd has 2 MB, and this mirror is in the same cloud as the runners.
+            LIST="$RUNNER_TEMP/zstd.list"
+            echo 'deb [arch=amd64] http://azure.archive.ubuntu.com/ubuntu focal-updates universe' > "$LIST"
+            apt_zstd() { timeout 40 apt-get -o Dir::Etc::sourcelist="$LIST" -o Dir::Etc::sourceparts=- -o Acquire::Retries=2 "$@"; }
+            if apt_zstd update && apt_zstd install -y --no-install-recommends zstd; then exit 0; fi
+          fi
+          apt-get update && apt-get install -y --no-install-recommends zstd
+      - name: Restore dependencies
+        id: deps
+        continue-on-error: true
+        # It takes up to 2 minutes, unless the download stalls. Compiling them again is faster than a long wait.
+        timeout-minutes: 5
+        uses: ./.github/actions/native-deps
         with:
-          workspaces: ./rust/cubesql -> target
-          key: cubesql-${{ matrix.target }}
-          shared-key: cubesql-${{ matrix.target }}
+          command: restore
+          name: ${{ matrix.target }}-python-${{ matrix.python-version }}
+          workflow: .github/workflows/rust-cubesql.yml
+      # The time limit above can stop the action before it deletes a part of the archive itself
+      - name: Delete partly restored dependencies
+        if: steps.deps.outputs.restored != 'true'
+        shell: bash
+        run: ./.github/actions/native-deps.sh clean
       - name: Install Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@v7
         with:
@@ -175,31 +227,43 @@ jobs:
       - name: Get yarn cache directory path
         id: yarn-cache-dir-path
         run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
+      # Not the key of the full installs: these caches only have the packages installed below
       - name: Restore yarn cache
         uses: actions/cache@v6
         with:
           path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
-          key: ${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
+          key: ${{ matrix.target == 'aarch64-unknown-linux-gnu' && 'native' || 'native-smoke' }}-${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
           restore-keys: |
-            ${{ runner.os }}-yarn4-
+            ${{ matrix.target == 'aarch64-unknown-linux-gnu' && 'native' || 'native-smoke' }}-${{ runner.os }}-yarn4-
+      # aarch64 only builds the module. x86_64 also runs `smoke:cubesql`, which needs the server and
+      # what the data model in birdbox-fixtures/postgresql imports.
       - name: Yarn install
         uses: nick-fields/retry@v4
         env:
           CUBESTORE_SKIP_POST_INSTALL: true
+          # Nothing here runs Cypress, and unpacking it takes up to 2 minutes
+          CYPRESS_INSTALL_BINARY: 0
         with:
           max_attempts: 3
           retry_on: error
           retry_wait_seconds: 15
           timeout_minutes: 20
-          command: yarn install --immutable
-      - name: Lerna tsc
-        run: yarn tsc
+          command: ${{ matrix.target == 'aarch64-unknown-linux-gnu' && 'yarn workspaces focus cubejs @cubejs-backend/native' || 'yarn workspaces focus cubejs @cubejs-backend/native @cubejs-backend/testing @cubejs-backend/server @cubejs-backend/dbt-schema-extension' }}
+      - name: Compile the tests
+        run: ${{ matrix.target == 'aarch64-unknown-linux-gnu' && 'yarn tsc packages/cubejs-backend-native' || 'yarn tsc packages/cubejs-backend-native packages/cubejs-testing packages/cubejs-server packages/cubejs-dbt-schema-extension' }}
       - name: Build native (fallback)
         if: (matrix.python-version == 'fallback')
         env:
           CARGO_BUILD_TARGET: ${{ matrix.target }}
         working-directory: ./packages/cubejs-backend-native
         run: yarn run native:build-debug
+      # Once is enough: the Rust tests depend on neither Python nor the architecture
+      - name: Rust unit tests
+        if: (matrix.target == 'x86_64-unknown-linux-gnu' && matrix.python-version == 'fallback')
+        env:
+          CARGO_BUILD_TARGET: ${{ matrix.target }}
+        working-directory: ./packages/cubejs-backend-native
+        run: cargo test --locked --lib
       - name: Setup cross compilation
         if: (matrix.target == 'aarch64-unknown-linux-gnu')
         run: echo "PYO3_CROSS_PYTHON_VERSION=${{ matrix.python-version }}" >> "$GITHUB_ENV"
@@ -217,17 +281,31 @@ jobs:
           CUBEJS_NATIVE_INTERNAL_DEBUG: true
         working-directory: ./packages/cubejs-backend-native
         run: yarn run test:unit
+      # Downloads the Cube Store release of the current version, which is still building when a
+      # release commit gets here
       - name: Run E2E Smoke testing over whole Cube (GNU only)
-        if: (matrix.target == 'x86_64-unknown-linux-gnu')
+        if: (matrix.target == 'x86_64-unknown-linux-gnu' && needs['latest-tag-sha'].outputs.sha != github.sha)
         env:
           CUBEJS_NATIVE_INTERNAL_DEBUG: true
         working-directory: ./packages/cubejs-testing
         run: yarn smoke:cubesql
+      - name: Save dependencies
+        if: steps.deps.outputs.restored != 'true'
+        continue-on-error: true
+        timeout-minutes: 15
+        uses: ./.github/actions/native-deps
+        with:
+          command: save
+          name: ${{ matrix.target }}-python-${{ matrix.python-version }}
+          workflow: .github/workflows/rust-cubesql.yml
+          target: ${{ matrix.target }}
 
   native_macos:
-    needs: [lint]
     runs-on: ${{ matrix.os-version }}
     timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read # find and download dependencies from earlier runs
     name: Build ${{ matrix.os-version }} ${{ matrix.target }} ${{ matrix.node-version }} with Python ${{ matrix.python-version }}
 
     strategy:
@@ -251,12 +329,30 @@ jobs:
           # override: true # this is by default on
           rustflags: ""
           components: rustfmt
+          cache: false
           target: ${{ matrix.target }}
       - name: Install Python
+        id: python
         uses: actions/setup-python@v7
         if: (matrix.python-version != 'fallback')
         with:
           python-version: ${{ matrix.python-version }}
+      # After Python: its exact version is in the name, because pyo3 keeps the path of its library
+      - name: Restore dependencies
+        id: deps
+        continue-on-error: true
+        # It takes up to 2 minutes, unless the download stalls. Compiling them again is faster than a long wait.
+        timeout-minutes: 5
+        uses: ./.github/actions/native-deps
+        with:
+          command: restore
+          name: ${{ matrix.target }}-python-${{ steps.python.outputs.python-version || matrix.python-version }}
+          workflow: .github/workflows/rust-cubesql.yml
+      # The time limit above can stop the action before it deletes a part of the archive itself
+      - name: Delete partly restored dependencies
+        if: steps.deps.outputs.restored != 'true'
+        shell: bash
+        run: ./.github/actions/native-deps.sh clean
       - name: Install Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@v7
         with:
@@ -265,25 +361,29 @@ jobs:
         id: yarn-cache-dir-path
         run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
         shell: bash
+      # Not the key of the full installs: this cache only has the packages installed below
       - name: Restore yarn cache
         uses: actions/cache@v6
         with:
           path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
-          key: ${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
+          key: native-${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
           restore-keys: |
-            ${{ runner.os }}-yarn4-
+            native-${{ runner.os }}-yarn4-
+      # Only what the module and its tests need
       - name: Yarn install
         uses: nick-fields/retry@v4
         env:
           CUBESTORE_SKIP_POST_INSTALL: true
+          # Nothing here runs Cypress, and unpacking it takes up to 2 minutes
+          CYPRESS_INSTALL_BINARY: 0
         with:
           max_attempts: 3
           retry_on: error
           retry_wait_seconds: 15
           timeout_minutes: 20
-          command: yarn install --immutable
-      - name: Lerna tsc
-        run: yarn tsc
+          command: yarn workspaces focus cubejs @cubejs-backend/native
+      - name: Compile the tests
+        run: yarn tsc packages/cubejs-backend-native
       - name: Build native (fallback)
         if: (matrix.python-version == 'fallback')
         env:
@@ -302,11 +402,23 @@ jobs:
           CUBESQL_STREAM_MODE: true
           CUBEJS_NATIVE_INTERNAL_DEBUG: true
         run: cd packages/cubejs-backend-native && yarn run test:unit
+      - name: Save dependencies
+        if: steps.deps.outputs.restored != 'true'
+        continue-on-error: true
+        timeout-minutes: 15
+        uses: ./.github/actions/native-deps
+        with:
+          command: save
+          name: ${{ matrix.target }}-python-${{ steps.python.outputs.python-version || matrix.python-version }}
+          workflow: .github/workflows/rust-cubesql.yml
+          target: ${{ matrix.target }}
 
   native_windows:
-    needs: [lint]
     runs-on: ${{ matrix.os-version }}
     timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read # find and download dependencies from earlier runs
     name: Build ${{ matrix.os-version }} ${{ matrix.node-version }} with Python ${{ matrix.python-version }}
 
     strategy:
@@ -330,11 +442,29 @@ jobs:
           # override: true # this is by default on
           rustflags: ""
           components: rustfmt
+          cache: false
       - name: Install Python
+        id: python
         uses: actions/setup-python@v7
         if: (matrix.python-version != 'fallback')
         with:
           python-version: ${{ matrix.python-version }}
+      # After Python: its exact version is in the name, because pyo3 keeps the path of its library
+      - name: Restore dependencies
+        id: deps
+        continue-on-error: true
+        # It takes up to 2 minutes, unless the download stalls. Compiling them again is faster than a long wait.
+        timeout-minutes: 5
+        uses: ./.github/actions/native-deps
+        with:
+          command: restore
+          name: ${{ matrix.os-version }}-python-${{ steps.python.outputs.python-version || matrix.python-version }}
+          workflow: .github/workflows/rust-cubesql.yml
+      # The time limit above can stop the action before it deletes a part of the archive itself
+      - name: Delete partly restored dependencies
+        if: steps.deps.outputs.restored != 'true'
+        shell: bash
+        run: ./.github/actions/native-deps.sh clean
       - name: Install Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@v7
         with:
@@ -343,25 +473,29 @@ jobs:
         id: yarn-cache-dir-path
         run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
         shell: bash
+      # Not the key of the full installs: this cache only has the packages installed below
       - name: Restore yarn cache
         uses: actions/cache@v6
         with:
           path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
-          key: ${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
+          key: native-${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
           restore-keys: |
-            ${{ runner.os }}-yarn4-
+            native-${{ runner.os }}-yarn4-
+      # Only what the module and its tests need. Windows compiles native addons of the other packages for 2 minutes.
       - name: Yarn install
         uses: nick-fields/retry@v4
         env:
           CUBESTORE_SKIP_POST_INSTALL: true
+          # Nothing here runs Cypress, and unpacking it takes up to 2 minutes
+          CYPRESS_INSTALL_BINARY: 0
         with:
           max_attempts: 3
           retry_on: error
           retry_wait_seconds: 15
           timeout_minutes: 20
-          command: yarn install --immutable
-      - name: Lerna tsc
-        run: yarn tsc
+          command: yarn workspaces focus cubejs @cubejs-backend/native
+      - name: Compile the tests
+        run: yarn tsc packages/cubejs-backend-native
       - name: Build native (fallback)
         if: (matrix.python-version == 'fallback')
         env:
@@ -378,3 +512,12 @@ jobs:
           CUBESQL_STREAM_MODE: true
           CUBEJS_NATIVE_INTERNAL_DEBUG: true
         run: cd packages/cubejs-backend-native && yarn run test:unit
+      - name: Save dependencies
+        if: steps.deps.outputs.restored != 'true'
+        continue-on-error: true
+        timeout-minutes: 15
+        uses: ./.github/actions/native-deps
+        with:
+          command: save
+          name: ${{ matrix.os-version }}-python-${{ steps.python.outputs.python-version || matrix.python-version }}
+          workflow: .github/workflows/rust-cubesql.yml

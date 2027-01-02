@@ -1,7 +1,7 @@
 ######################################################################
-# Base image                                                         #
+# Environment of the build and of the final image                    #
 ######################################################################
-FROM node:24.22.3-trixie-slim AS base
+FROM node:24.22.3-trixie-slim AS environment
 
 ARG IMAGE_VERSION=dev
 
@@ -9,6 +9,15 @@ ENV CUBEJS_DOCKER_IMAGE_VERSION=$IMAGE_VERSION
 ENV CUBEJS_DOCKER_IMAGE_TAG=dev
 ENV CUBEJS_DB_DATABRICKS_ACCEPT_POLICY=true
 ENV CI=0
+ENV CUBESTORE_SKIP_POST_INSTALL=true
+ENV NODE_ENV=development
+
+WORKDIR /cubejs
+
+######################################################################
+# Base image                                                         #
+######################################################################
+FROM environment AS base
 
 RUN DEBIAN_FRONTEND=noninteractive \
     && apt-get update \
@@ -18,8 +27,6 @@ RUN DEBIAN_FRONTEND=noninteractive \
     && update-alternatives --install /usr/bin/python python /usr/bin/python3.13 1 \
     && rm -rf /var/lib/apt/lists/*
 
-ENV CUBESTORE_SKIP_POST_INSTALL=true
-ENV NODE_ENV=development
 # Use the image's Node headers to avoid concurrent node-gyp downloads and copies.
 ENV npm_config_nodedir=/usr/local
 # Pinned so the BuildKit cache mounts below share one path.
@@ -27,8 +34,6 @@ ENV YARN_GLOBAL_FOLDER=/usr/local/share/.cache/yarn4
 # Only some workspaces are copied in, so the install has to prune yarn.lock; Yarn 4 would refuse
 # whenever CI is set (even CI=0).
 ENV YARN_ENABLE_IMMUTABLE_INSTALLS=false
-
-WORKDIR /cubejs
 
 COPY package.json .
 COPY .yarnrc.yml .
@@ -89,6 +94,11 @@ COPY packages/cubejs-templates/package.json packages/cubejs-templates/package.js
 #COPY packages/cubejs-client-ngx/package.json packages/cubejs-client-ngx/package.json
 #COPY packages/cubejs-client-ws-transport/package.json packages/cubejs-client-ws-transport/package.json
 #COPY packages/cubejs-playground/package.json packages/cubejs-playground/package.json
+# server-core lists the playground, so yarn would look for it on npm, where the version of a release
+# doesn't exist until it is published.
+RUN npm pkg delete 'devDependencies[@cubejs-client/playground]' --prefix packages/cubejs-server-core
+# A production dependency of the root, which nothing in this image runs
+RUN npm pkg delete dependencies.lerna
 
 # Stub post-install: the real one requires the driver's dist/, which doesn't exist before build.
 COPY packages/cubejs-databricks-jdbc-driver/package.json packages/cubejs-databricks-jdbc-driver/package.json
@@ -96,8 +106,9 @@ RUN mkdir packages/cubejs-databricks-jdbc-driver/bin
 RUN echo '#!/usr/bin/env node' > packages/cubejs-databricks-jdbc-driver/bin/post-install
 
 FROM base AS deps
+# Only compiles the packages, so it skips the install scripts. The production install below runs them for the image.
 RUN --mount=type=cache,target=/usr/local/share/.cache/yarn4,sharing=locked \
-    yarn install
+    yarn install --mode=skip-build
 
 ######################################################################
 # Databricks driver dependencies                                     #
@@ -111,6 +122,12 @@ RUN --mount=type=cache,target=/usr/local/share/.cache/yarn4,sharing=locked \
 FROM prod_base_dependencies AS prod_dependencies
 # No reinstall: node_modules links the workspace, so the real post-install just replaces the stub.
 COPY packages/cubejs-databricks-jdbc-driver/bin packages/cubejs-databricks-jdbc-driver/bin
+# Every test job unpacks the image, and Node.js reads none of these files
+RUN find . -path '*/node_modules/*' -type f \
+    \( -name '*.map' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' \) -delete
+# `none` leaves out the released native module: CI adds the one that it builds to the finished image
+ARG NATIVE_MODULE=released
+RUN if [ "$NATIVE_MODULE" = none ]; then rm -rf packages/cubejs-backend-native/native; fi
 
 ######################################################################
 # Build dependencies                                                 #
@@ -169,21 +186,30 @@ COPY packages/cubejs-templates/ packages/cubejs-templates/
 #COPY packages/cubejs-playground/ packages/cubejs-playground/
 
 # As we don't need any UI to test drivers, it's enough to transpile ts only.
-RUN yarn lerna run build
+# One tsc for all packages: a tsc per package parses the shared types again each time and takes much longer.
+# The root tsconfig.json also lists packages that aren't copied.
+RUN --mount=type=bind,source=tsconfig.json,target=tsconfig.json \
+    PROJECTS="$(node -p "require('./tsconfig.json').references.map((r) => r.path).filter(require('fs').existsSync).join(' ')")" \
+    && yarn tsc $PROJECTS
 
-RUN find . -name 'node_modules' -type d -prune -exec rm -rf '{}' +
+ARG NATIVE_MODULE=released
+RUN find . -name 'node_modules' -type d -prune -exec rm -rf '{}' + \
+    && if [ "$NATIVE_MODULE" = none ]; then rm -rf packages/cubejs-backend-native/native; fi
 
 ######################################################################
 # Final image                                                        #
 ######################################################################
-FROM base AS final
+# Not from base: every test job unpacks this image, and the tests need no compilers and no JDK.
+FROM environment AS final
 
-ENV DEBIAN_FRONTEND=noninteractive
+# The native addon of the JDBC drivers loads the JVM from the path of the JDK it was compiled with,
+# so the JRE has to be of the same version.
 RUN apt-get update \
-    && apt-get install -y ca-certificates python3.13 libpython3.13-dev \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+       ca-certificates libssl3t64 curl python3.13 libpython3.13 openjdk-21-jre-headless \
     && update-alternatives --install /usr/bin/python3 python3 /usr/bin/python3.13 1 \
     && update-alternatives --install /usr/bin/python python /usr/bin/python3.13 1 \
-    && apt-get clean
+    && rm -rf /var/lib/apt/lists/*
 
 COPY --from=build /cubejs .
 COPY --from=prod_dependencies /cubejs .

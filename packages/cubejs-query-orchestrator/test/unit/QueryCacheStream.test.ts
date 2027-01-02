@@ -1,7 +1,10 @@
 import { Readable } from 'stream';
+import type { DriverInterface } from '@cubejs-backend/base-driver';
 
+import { LocalQueueDriverConnection } from '../../src/orchestrator/LocalQueueDriverConnection';
+import { QueryCache } from '../../src/orchestrator/QueryCache';
 import { QueryOrchestrator } from '../../src/orchestrator/QueryOrchestrator';
-import { asDriver } from './mocks';
+import { asDriver, unusedDriverFactory } from './mocks';
 
 type OpenedStream = { rowStream: Readable, release?: () => Promise<void> };
 
@@ -102,7 +105,7 @@ describe('QueryCache stream handler', () => {
   let logs: { msg: string, params: Record<string, any> }[];
   let counter = 0;
 
-  const setup = (open: ConstructorParameters<typeof StreamMockDriver>[0]) => {
+  const setup = (open: ConstructorParameters<typeof StreamMockDriver>[0], queueOptions = {}) => {
     driver = new StreamMockDriver(open);
     counter += 1;
     orchestrator = new QueryOrchestrator(
@@ -112,7 +115,7 @@ describe('QueryCache stream handler', () => {
       {
         cacheAndQueueDriver: 'memory',
         queryCacheOptions: {
-          queueOptions: () => ({ concurrency: 1 }),
+          queueOptions: () => ({ concurrency: 1, ...queueOptions }),
         },
       },
     );
@@ -201,6 +204,43 @@ describe('QueryCache stream handler', () => {
     await waitFor(settled);
 
     expect(logged('Streaming done with error')).toHaveLength(1);
+  });
+
+  test('fails the stream when the query is cancelled', async () => {
+    const source = new Readable({ objectMode: true, read() { /* no rows yet */ } });
+    setup(() => ({ rowStream: source }));
+
+    const read = drain(await fetchStream());
+    // Attached before the cancellation, which fails the read while it is awaited
+    const failed = expect(read).rejects.toThrow('Query stream was cancelled (reason: cancelled_by_request_id)');
+    await orchestrator.cancelQueryByRequestId('stream-test');
+
+    await failed;
+    await waitFor(settled);
+
+    expect(source.destroyed).toBe(true);
+    expect(driver.released).toBe(1);
+    expect(logged('Streaming done with error')).toHaveLength(1);
+    expect(logged('Streaming successfully completed')).toHaveLength(0);
+  });
+
+  test('fails the stream when the queue removes the query as stalled', async () => {
+    const source = new Readable({ objectMode: true, read() { /* no rows yet */ } });
+    setup(() => ({ rowStream: source }), { heartBeatInterval: 0.01 });
+    const heartbeat = jest.spyOn(LocalQueueDriverConnection.prototype, 'updateHeartBeat').mockResolvedValue();
+
+    const read = drain(await fetchStream());
+    const failed = expect(read).rejects.toThrow(
+      'Query stream was cancelled (reason: stalled_or_orphaned)'
+    );
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await orchestrator.getQueryCache().getQueues().default.reconcileQueue();
+    heartbeat.mockRestore();
+
+    await failed;
+    await waitFor(settled);
+
+    expect(source.destroyed).toBe(true);
   });
 
   describe('when the reader abandons the stream before the driver returns one', () => {
@@ -336,5 +376,40 @@ describe('QueryCache stream handler', () => {
       expect(logged('Streaming release error')).toHaveLength(1);
       expect(logged('Streaming release error')[0].params.error).toBe(releaseError);
     });
+  });
+});
+
+class TestQueryCache extends QueryCache {
+  public async csvQuery(client: DriverInterface, query: object) {
+    return super.csvQuery(client, query);
+  }
+}
+
+describe('QueryCache.csvQuery', () => {
+  const lambdaTypes = [{ name: 'id', type: 'int' }, { name: 'sketch', type: 'bytes' }];
+  const query = { query: 'SELECT id, sketch FROM t', values: ['a'], requestId: 'r', lambdaTypes };
+
+  const run = async (rowStream: Readable) => {
+    const stream = jest.fn(async () => ({ rowStream }));
+    const cache = new TestQueryCache('TEST_CSV', unusedDriverFactory, () => undefined, { cacheAndQueueDriver: 'memory' });
+
+    try {
+      return { stream, result: await cache.csvQuery(asDriver<DriverInterface>({ stream }), query) };
+    } finally {
+      await cache.cleanup();
+    }
+  };
+
+  test('streams rows in the form that imports take', async () => {
+    const { stream, result } = await run(Readable.from([{ id: 1, sketch: '01 02 ' }, { id: 2, sketch: null }]));
+
+    expect(stream).toHaveBeenCalledWith(
+      expect.stringContaining(query.query), ['a'], expect.objectContaining({ forImport: true, requestId: 'r' })
+    );
+    expect(result).toEqual({ types: lambdaTypes, csvRows: '1,01 02 \n2,\n', rowCount: 2 });
+  });
+
+  test('fails if the stream fails after some rows', async () => {
+    await expect(run(failingAfter([{ id: 1, sketch: null }], new Error('connection lost')))).rejects.toThrow('connection lost');
   });
 });

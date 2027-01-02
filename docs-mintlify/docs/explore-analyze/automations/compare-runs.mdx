@@ -1,0 +1,171 @@
+---
+title: Compare runs
+description: Find out whether an automation's queries got slower or its eval accuracy dropped, compared with one earlier run or over many, and whether your change made a query slower.
+---
+
+Find out whether a query got slower, or the agent's [eval](/admin/ai/evals)
+accuracy dropped, without comparing the agent's answers yourself. When an agent
+run finishes, **Measurements** in the side panel of the
+[run's page](/docs/explore-analyze/automations/monitor-runs#inspect-a-run)
+shows what it measured, next to the values from an earlier run of the same
+automation. You can also see
+[how each value changes over many runs](#see-how-a-value-changes-over-many-runs).
+To see measurements, you need to own the automation or have **Manage all
+automations**.
+
+{/* TODO: video — a run's Measurements compared with an earlier run (GTM-342) */}
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/03bb34a1-2cbc-4045-a6de-ea7ca9a3f55d/-/format/auto/-/quality/smart/automation-run-measurements-light.png" alt="Finished automation run with Measurements in the side panel, comparing the duration and rows of two queries under Before, Now and Change, with a Show trend link under each query" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/9bb07e2b-a7a5-458e-a130-8dbdf19a2b51/-/format/auto/-/quality/smart/automation-run-measurements-dark.png" alt="Finished automation run with Measurements in the side panel, comparing the duration and rows of two queries under Before, Now and Change, with a Show trend link under each query" />
+</Frame>
+
+**Change** says how much a value changed and whether the difference is good:
+
+- **Better** is a duration at least 5% shorter, a higher accuracy or fewer failed
+  questions. **Worse** is the opposite.
+- **About the same** is a duration that changed by less than 5%. **Unchanged** is
+  a value that didn't change at all.
+- Rows and partitions get no rating, because a higher number isn't better or
+  worse.
+
+Through the API,
+[compare what a run measured with earlier runs](/api-reference/automations/compare-what-an-automation-run-measured-with-earlier-runs).
+To also get values from earlier runs that measured the same thing, set
+`historyRuns` to the most runs you want, from 0 (the default) to 30. The values
+are in each measure's `history`, oldest first. If you chart them, leave out the
+ones with `isComparable: false`, because they weren't measured the same way as
+the value of the run you requested. During a run, the endpoint returns what the
+run has measured so far.
+
+## What a run measures
+
+| What the agent did | What you can compare |
+| --- | --- |
+| Queried your data model | The query's **Duration**, and the number of **Rows** it returned |
+| Started an [eval run](/admin/ai/evals#running-an-eval) and read its results after it completed | **Accuracy**, and the number of **Failed questions**: the ones with a `fail` or `error` [verdict](/admin/ai/evals#verdicts) |
+| Checked the status of a pre-aggregation | The number of **Partitions** it has, built or not |
+
+Each query is named after the columns of its result. Columns with spaces or
+symbols in their names are left out, such as measures and calculated columns
+without an alias. A query isn't measured if it failed, if it ran inside a
+[Python analysis](/docs/explore-analyze/workbooks/python-analysis), or if the
+agent ran it under a [security context set for that
+query](/docs/explore-analyze/workbooks/security-context#asking-the-agent-for-a-security-context).
+An eval run that fails and a test of a single eval question aren't measured
+either: to compare accuracy, tell the agent to start an eval run. If nothing was
+measured, the run has no **Measurements**.
+
+## Which run it's compared with {#which-run-its-compared-with}
+
+Each value is compared with the latest earlier run that measured the same
+thing, which isn't always the previous run. To open the earlier run, select its
+date under the values. If a run measured the same thing several times, you see
+the last values.
+
+An eval is compared with the latest earlier one that tested the same agent on the
+same question file, under the same
+[security context](/admin/ai/evals#running-an-eval-under-a-security-context). A
+test of all questions is compared only with an earlier test of all questions. If
+you edited the questions in between, the accuracy can change for that reason
+alone.
+
+The two runs can use different people's data access, for example when a schedule
+started one and you started the other with **Run now**. If those people can see
+different data, the values can differ for that reason alone. The runs can also use
+different branches of the data model, for example when the agent queries a branch
+to test its own change.
+
+## See how a value changes over many runs
+
+A query that gets 3% slower with each run reads **About the same** every time,
+but after ten runs it takes about a third longer. To find a slow change like
+this, open the latest run and select **Show trend** under a query, an eval or a
+pre-aggregation in **Measurements**. The link appears once an earlier run has
+[measured the same thing](#when-theres-nothing-to-compare-with).
+
+{/* TODO: video — a measurement's trend over an automation's runs (GTM-342) */}
+
+**Trend** has a chart for each value, such as **Duration** and **Rows**. The
+larger dot is the run you have open. Point to a dot to see its value and when it
+was measured.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/856751bd-5904-42c9-a670-345a3cfcb2fa/-/format/auto/-/quality/smart/automation-run-trend-light.png" alt="Trend dialog with charts of a query's Duration and Rows over seven runs, with a larger dot for the open run" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/486d3f07-e803-4f1c-ae78-8b715c2726b7/-/format/auto/-/quality/smart/automation-run-trend-dark.png" alt="Trend dialog with charts of a query's Duration and Rows over seven runs, with a larger dot for the open run" />
+</Frame>
+
+The charts show the open run and up to 30 earlier runs of the automation that
+measured the same thing. A run that failed or was stopped is included too, if it
+measured the value before it ended.
+
+To find the cause of a slower query, open the run behind a dot. Under **Runs**,
+select the run that started shortly before the time the dot shows, and check
+that the query has the same **Duration** in that run's **Measurements**.
+
+- **If the duration jumps at one run,** open that run and
+  [find out whether your change caused it](#find-out-whether-your-change-made-a-query-slower).
+- **If the duration rises gradually,** open the earliest run on the chart whose
+  request Query History
+  [still keeps](/admin/account-billing/pricing#query-history-tiers), and
+  [compare it with the latest run](#find-out-whether-your-change-made-a-query-slower).
+  Two runs next to each other differ too little to show the cause.
+
+A line can also move for
+[reasons other than your change](#which-run-its-compared-with), such as a run
+that used someone else's data access.
+
+## When there's nothing to compare with {#when-theres-nothing-to-compare-with}
+
+The first time a run measures something, there's nothing to compare it with. If
+an earlier run already ran the query, the agent probably wrote it differently
+this time, or the earlier query [wasn't measured](#what-a-run-measures).
+
+Cube treats two queries as the same if they differ only in formatting, in the
+`LIMIT` number, or in the dates and values that `WHERE` and `HAVING` compare
+with. A renamed column or another sort order makes it a different query. To keep
+a query comparable, put its SQL in the automation's instructions, and tell the
+agent to change nothing except the dates. The comparison starts with the second
+run that uses this SQL.
+
+An eval has its own conditions: see
+[which run it's compared with](#which-run-its-compared-with).
+
+## Find out whether your change made a query slower
+
+If you changed the data model between the two runs, a **Better** or **Worse**
+duration doesn't prove that your change caused it. To rule out other causes,
+select **Open in Query History** under the query's values in this run and in the
+earlier one, and compare the two
+[requests](/admin/monitoring/query-history#inspecting-api-queries):
+
+1. On the **Query** tab, compare the dates, the other filter values and the row
+   limit. On the **Security context** tab, see whether the runs used different
+   people's data access. Then compare the branches of the data model: if a request
+   used another branch than the one you have selected, a notice under the tiles
+   names it. Any of these differences can change the duration on its own.
+2. On the **Pre-Aggregation** tab, see whether a pre-aggregation served the
+   query. If it served only one of the two, that's the likely cause. Your
+   change can be behind it even if you didn't edit the pre-aggregation: a change
+   to a measure, a dimension or an access policy can make a query start or stop
+   [matching it](/docs/pre-aggregations/matching-pre-aggregations). If it served
+   both, look for a notice that one request triggered or waited for a
+   pre-aggregation build, which can make it slower.
+
+   <Frame>
+     <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/83fa6f8b-c554-4f89-826a-e47dee5f6ab5/-/format/auto/-/quality/smart/preagg-pre-aggregation-light.png" alt="Pre-Aggregation tab of a request in Query History showing the pre-aggregation that served the query" />
+     <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1cd8b5fc-e126-4cdd-8f95-a77bc6cdba3d/-/format/auto/-/quality/smart/preagg-pre-aggregation-dark.png" alt="Pre-Aggregation tab of a request in Query History showing the pre-aggregation that served the query" />
+   </Frame>
+
+3. If no pre-aggregation served either query, compare the times of each request.
+   A **Refresh time** before the **Request time** means that Cube reused an
+   earlier result, so the duration doesn't show how long the query takes to run.
+
+If none of this explains the difference, the cause may be your change, or more
+data in your data source since the earlier run. Check that the next runs show it
+too, because durations also depend on how busy your data source is.
+
+You need [access to Query History](/admin/monitoring/query-history). For a run
+that used someone else's data access, a custom role also needs **View all query
+history**. Your [tier](/admin/account-billing/pricing#query-history-tiers) sets
+how long Query History keeps the earlier request.

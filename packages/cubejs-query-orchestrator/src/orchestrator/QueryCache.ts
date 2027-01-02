@@ -812,7 +812,7 @@ export class QueryCache {
 
     try {
       if (client.stream) {
-        tableData = await client.stream(this.traceQuery(q), q.values, q);
+        tableData = await client.stream(this.traceQuery(q), q.values, { ...q, forImport: true });
         const errors: Error[] = [];
         await pipeline(tableData.rowStream, writer, (err) => {
           if (err) {
@@ -1051,11 +1051,11 @@ export class QueryCache {
             delete queue.handles[req.cancelHandler];
           }
         },
-        stream: async (req) => {
+        stream: async (req, reason) => {
           req.queryKey.persistent = true;
           const queryKeyHash = queue.redisHash(req.queryKey);
           if (queue.streams.has(queryKeyHash)) {
-            queue.streams.get(queryKeyHash).destroy();
+            queue.streams.get(queryKeyHash).destroy(new Error(`Query stream was cancelled (reason: ${reason})`));
           }
         },
       },

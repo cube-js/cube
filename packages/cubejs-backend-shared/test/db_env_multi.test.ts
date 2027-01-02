@@ -1488,8 +1488,11 @@ describe('Multiple datasources', () => {
   });
 
   test('getEnv("bigqueryReadOnly")', () => {
-    expect(getEnv('bigqueryReadOnly', { dataSource: 'default' })).toEqual(true);
-    expect(getEnv('bigqueryReadOnly', { dataSource: 'postgres' })).toEqual(true);
+    expect(getEnv('bigqueryReadOnly', { dataSource: 'default' })).toEqual(false);
+    expect(getEnv('bigqueryReadOnly', { dataSource: 'postgres' })).toEqual(false);
+
+    process.env.CUBEJS_DB_BQ_READ_ONLY = 'true';
+    expect(getEnv('bigqueryReadOnly', { dataSource: 'postgres' })).toEqual(false);
 
     process.env.CUBEJS_DB_BQ_READ_ONLY = 'false';
     process.env.CUBEJS_DS_POSTGRES_DB_BQ_READ_ONLY = 'true';
@@ -2238,5 +2241,25 @@ describe('Multiple datasources', () => {
     expect(() => getEnv('prestoCatalog', { dataSource: 'wrong' })).toThrow(
       'The wrong data source is missing in the declared CUBEJS_DATASOURCES.'
     );
+  });
+
+  test('getEnv("prestoHeaders")', () => {
+    try {
+      process.env.CUBEJS_DB_PRESTO_HEADERS = '{"X-Env": "default"}';
+      process.env.CUBEJS_DS_POSTGRES_DB_PRESTO_HEADERS = '{"X-Env": "postgres"}';
+      expect(getEnv('prestoHeaders', { dataSource: 'default' })).toEqual({ 'X-Env': 'default' });
+      expect(getEnv('prestoHeaders', { dataSource: 'postgres' })).toEqual({ 'X-Env': 'postgres' });
+
+      process.env.CUBEJS_DS_POSTGRES_DB_PRESTO_HEADERS = '{';
+      expect(() => getEnv('prestoHeaders', { dataSource: 'postgres' })).toThrow(
+        'The CUBEJS_DS_POSTGRES_DB_PRESTO_HEADERS environment variable is not valid JSON.'
+      );
+
+      delete process.env.CUBEJS_DS_POSTGRES_DB_PRESTO_HEADERS;
+      expect(getEnv('prestoHeaders', { dataSource: 'postgres' })).toBeUndefined();
+    } finally {
+      delete process.env.CUBEJS_DB_PRESTO_HEADERS;
+      delete process.env.CUBEJS_DS_POSTGRES_DB_PRESTO_HEADERS;
+    }
   });
 });

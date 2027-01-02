@@ -473,9 +473,9 @@ cube(`orders`, {
 
 Aggregates each data point over a window of time around it, for running totals,
 moving averages and period-to-date values. Cube computes the window over the
-time dimension of the query. Some data sources also need a date range in the
-query, as [Limitations](#limitations) lists. See
-[rolling windows][ref-rolling-window] for examples.
+time dimension of the query. Some queries also need a date range, as
+[Limitations](#limitations) lists. See [rolling windows][ref-rolling-window] for
+examples.
 
 #### `type` and `granularity`
 
@@ -644,7 +644,9 @@ over period, percent of total and ranking. Defaults to `false`.
 
 [`time_shift`](#time_shift), [`grain`](#grain), [`filter`](#filter),
 [`order_by`](#order_by), [`case`](#case), and the `number_agg` and `rank`
-[types](#type) need `multi_stage: true`. A measure with
+[types](#type) need `multi_stage: true`. So does a cube's measure that references
+a measure of another cube when neither cube has a join path to the other, as in
+[combining facts in one measure][ref-multi-fact-combine]. A measure with
 [`rolling_window`](#rolling_window) is computed in stages without it.
 
 <CodeGroup>
@@ -700,7 +702,8 @@ cube(`orders`, {
 The dimensions that the inner stage of a [multi-stage](#multi_stage) measure
 groups by: the _grain_ at which Cube computes the measures it references before
 it aggregates them to the dimensions of the query. `grain` takes one or two of
-these keys, each a list of dimensions of the cube:
+these keys, each a list of dimensions of the cube or of cubes it joins, such as
+`products.category`:
 
 - `keep_only`: only those dimensions of the query that are listed. A listed
   dimension that isn't in the query is ignored. Time dimensions count too: to
@@ -870,8 +873,8 @@ filter of the query: see [share of total][ref-share-of-total].
 | `include` | Filters that the inner stage adds, whatever the query filters by. |
 | `mode` | How the change combines with the filters of a multi-stage measure that references this one: `relative`, the default, or `fixed`. |
 
-`exclude` and `keep_only` take dimensions and segments of the cube. They can't be
-combined, but each can be combined with `include` and `mode`.
+`exclude` and `keep_only` take dimensions and segments of the cube or of cubes it
+joins, such as `products.category`. They can't be combined, but each can be combined with `include` and `mode`.
 
 Dropping a filter never makes the inner stage stricter than the query. When a
 dropped filter is a branch of an `or` group, the inner stage drops the whole
@@ -1110,6 +1113,7 @@ cubes:
         sql: date
         type: time
         primary_key: true
+        public: true
         time_shift:
           - name: prior_retail_year
             sql: "{CUBE}.same_day_prior_retail_year"
@@ -1151,6 +1155,7 @@ cube(`retail_calendar`, {
       sql: `date`,
       type: `time`,
       primary_key: true,
+      public: true,
       time_shift: [
         {
           name: `prior_retail_year`,
@@ -1692,7 +1697,8 @@ The members that a [drilldown][ref-drilldowns] into the measure shows: the rows
 behind a value, such as the orders behind a monthly revenue total. A drilldown
 query groups by the listed dimensions and computes the listed measures for each
 row. Name members of the cube as `status`, and members of a joined cube as
-`products.name`.
+`products.name`. For members reached through a [join alias][ref-join-alias], see
+[Limitations](#limitations).
 
 The measure you drill into isn't added on its own: list it to show it. Cube
 ignores other member types, such as segments. For several drilldowns on one
@@ -1752,9 +1758,10 @@ Conditions that narrow the rows of a [drilldown][ref-drilldowns] into the
 measure, without changing its value. A drilldown applies the measure's
 [`filters`](#filters) to its rows through the
 [`measureFilter`][ref-measure-filter] filter, and adds `drill_filters` to those
-filters. Each `drill_filters` entry is a SQL condition, set in `sql`. In the
-example below, the drilldown lists only the orders with a positive amount,
-though `count` counts every order.
+filters. For a measure that a view includes from a cube, see
+[Limitations](#limitations). Each `drill_filters` entry is a SQL condition, set
+in `sql`. In the example below, the drilldown lists only the orders with a
+positive amount, though `count` counts every order.
 
 <CodeGroup>
 
@@ -1795,9 +1802,9 @@ cube(`orders`, {
 Several named [drilldowns][ref-drilldowns] on one measure, such as the recent
 orders and the completed orders behind a total. Each drill query has its own
 members, sort, limit and filters. The drilldown from
-[`drill_members`](#drill_members) stays the default. Call
-[`ResultSet.drillDown()`][ref-client-drilldown] with a drill query's name to
-build its query.
+[`drill_members`](#drill_members) stays the default. To build the query of a
+drill query, call [`ResultSet.drillDown()`][ref-client-drilldown] with the drill
+query's name.
 
 | Key | Required | Description |
 | --- | --- | --- |
@@ -1898,9 +1905,10 @@ reference.
 
 A drill query runs under the access policies of every view and cube it names.
 [`/v1/meta`][ref-meta] lists the drill queries of each measure in
-`drillQueries`, with qualified member names. It leaves out a drill query that
-names a member the user can't access. A member reached through a join alias is
-checked as the joined cube's member.
+`drillQueries`, with qualified member names, and so does the `annotation` of a
+[`/v1/load`][ref-load] result. Both leave out a drill query that names a member
+the user can't access. A member reached through a join alias is checked as the
+joined cube's member.
 
 As with `drill_members`, a drilldown query on the cube fails if the drill
 query's `members` include a member that isn't [`public`][ref-public], such as
@@ -1909,17 +1917,38 @@ the primary key. Set `public: true` on those members. Members used only in
 
 ## Limitations
 
+- A drilldown into a measure reached through a [join alias][ref-join-alias],
+  such as `orders.customer.count`, fails. If `orders` also reaches the same cube
+  through joins without an alias, the drilldown can return the wrong rows
+  instead. Include the measure and its drill members in a view, and query the
+  measure there.
+- A drilldown fails if the query groups by a member reached through a join
+  alias, such as `orders.customer.city`. Include that member, the measure and
+  its drill members in a view, and query the view.
+- A drilldown from [`drill_members`](#drill_members) on a cube leaves out
+  members reached through a join alias, such as `customer.city`. Name them in a
+  [drill query](#drill_queries) instead.
+- A drilldown into a measure that a view includes from a cube doesn't apply the
+  measure's [`filters`](#filters) and [`drill_filters`](#drill_filters). Add a
+  [`measureFilter`][ref-measure-filter] on the cube's measure, such as
+  `orders.count`, to the `filters` of the drilldown query. For a measure included
+  through a join alias, use its full path, such as `orders.customer.count`.
 - [`/v1/sql`][ref-sql-endpoint] still returns the SQL of a query that selects a
   measure with `public: false`.
 - A [rolling window](#rolling_window) without a date range in the query needs
   the data source to generate the time series in SQL. Amazon Athena,
-  Databricks, Google BigQuery, Microsoft SQL Server, Postgres, Presto,
+  Cube Store, Databricks, Google BigQuery, Microsoft SQL Server, Postgres, Presto,
   Snowflake and Trino do, and so does MySQL 8.0 or later. With other data
   sources, and with [custom granularities][ref-custom-granularities] on Google
   BigQuery, Microsoft SQL Server and Snowflake, add a date range to the query.
   On MySQL older than 8.0, set
   [`CUBEJS_DB_MYSQL_USE_GENERATED_TIME_SERIES`][ref-mysql] to `false` and add a
   date range to the query.
+- When a rollup serves a rolling window or a time shift, more limitations apply.
+  For example, with a rollup in Cube Store, a rolling window by a granularity
+  needs a date range with any data source, and an interval in quarters fails.
+  See the [limitations of matching multi-stage queries][ref-matching-limitations]
+  for all of them and the workarounds.
 - The legacy SQL planner, used with
   [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to `false`, generates
   broken SQL for `number_agg` measures, `rank` measures with `grain`, `case`
@@ -1938,12 +1967,13 @@ the primary key. Set `public: true` on those members. Members used only in
 [ref-public]: /reference/data-modeling/dimensions#public
 [ref-client-drilldown]: /reference/javascript-sdk/reference/cubejs-client-core#drilldown
 [ref-meta]: /api-reference/data/load-metadata
+[ref-load]: /api-reference/data/json-query
 [ref-sql-endpoint]: /api-reference/data/generate-sql
 [ref-view-includes]: /reference/data-modeling/view#includes-and-excludes
 [ref-naming]: /docs/data-modeling/concepts/syntax#naming
 [ref-playground]: /docs/explore-analyze/playground
 [ref-member-tooltip]: /docs/explore-analyze/workbooks/querying-data
-[ref-apis]: /reference
+[ref-apis]: /reference/core-data-apis
 [ref-access-control]: /docs/data-modeling/access-control
 [ref-core-dev-mode]: /reference/configuration/environment-variables#cubejs_dev_mode
 [ref-rolling-window]: /docs/data-modeling/measures#rolling-windows
@@ -1955,7 +1985,8 @@ the primary key. Set `public: true` on those members. Members used only in
 [ref-filtered-measures]: /docs/data-modeling/measures#filtered-measures
 [ref-conditional-measures]: /docs/data-modeling/measures#conditional-measures
 [ref-additivity]: /docs/data-modeling/measures#additivity
-[ref-matching-time-shift]: /docs/pre-aggregations/matching-pre-aggregations#matching-time-shift-measures
+[ref-matching-time-shift]: /docs/pre-aggregations/matching-multi-stage-queries#time-shift-measures
+[ref-matching-limitations]: /docs/pre-aggregations/matching-multi-stage-queries#limitations
 [ref-nested-aggregate]: /docs/data-modeling/measures#nested-aggregates
 [ref-calendar-cubes]: /docs/data-modeling/concepts/calendar-cubes
 [ref-switch-dimensions]: /reference/data-modeling/dimensions#type
@@ -1978,3 +2009,4 @@ the primary key. Set `public: true` on those members. Members used only in
 [ref-mysql]: /admin/connect-to-data/data-sources/mysql
 [link-tabler-icons]: https://tabler.io/icons
 [ref-join-alias]: /reference/data-modeling/joins#alias
+[ref-multi-fact-combine]: /docs/data-modeling/multi-fact-views#combining-facts-in-one-measure

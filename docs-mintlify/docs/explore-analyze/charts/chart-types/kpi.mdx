@@ -26,7 +26,7 @@ blocks or line them up in a row.
 When you choose the KPI chart type, the tile starts with one **Number** block
 that shows the first measure from the first row of the query result.
 
-Click **Design** to open the chart builder. It lists the blocks of the tile as
+Click **Design** to open the configuration panel. It lists the blocks of the tile as
 cards, in the order the tile shows them. Each card has a **Data** tab, where you
 choose what the block shows, and a **Style** tab, where you choose how it looks
 (see [Style a block](#style-a-block)).
@@ -39,12 +39,12 @@ choose what the block shows, and a **Style** tab, where you choose how it looks
   <img
     className="block dark:hidden"
     src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-builder-light.png"
-    alt="KPI chart with the Design panel listing its Number and Comparison blocks as cards, each with a drag handle and a remove button, above the Add block button and the Chart layout settings"
+    alt="KPI chart with the configuration panel listing its Number and Comparison blocks as cards, each with a drag handle and a remove button, above the Add block button and the Chart layout settings"
   />
   <img
     className="hidden dark:block"
     src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-builder-dark.png"
-    alt="KPI chart with the Design panel listing its Number and Comparison blocks as cards, each with a drag handle and a remove button, above the Add block button and the Chart layout settings"
+    alt="KPI chart with the configuration panel listing its Number and Comparison blocks as cards, each with a drag handle and a remove button, above the Add block button and the Chart layout settings"
   />
 </Frame>
 
@@ -201,8 +201,9 @@ shows the `count` column from the 2nd row. Rows count from 0.
 For a larger editor, click **Open in fullscreen mode**. It opens the same
 editor as the HTML chart's
 [fullscreen mode](/docs/explore-analyze/charts/chart-types/html#edit-in-fullscreen-mode),
-whose **Handlebars reference** tab lists the binding for each column of the
-query under **Data bindings in current query**, ready to copy.
+whose **Handlebars reference** tab lists, under **Data bindings in current
+query**, the path to each column's value in the first row, such as
+`data.0.[count]`. To show the value in the text, wrap the path in `{{ }}`.
 
 ```markdown
 ### Order volume

@@ -891,6 +891,72 @@ describe('pre-aggregations', () => {
     expect(preAggregationsDescription[0].invalidateKeyQueries[0][1]).toEqual(['__FROM_PARTITION_RANGE', '__TO_PARTITION_RANGE']);
   });
 
+  it('keeps the refresh keys of pre-aggregations that differ only in refresh_key.sql apart', async () => {
+    const rollup = (name: string, refreshKey: Record<string, string>) => ({
+      name,
+      measures: ['count'],
+      timeDimension: 'CUBE.created_at',
+      granularity: 'day',
+      refresh_key: refreshKey,
+    });
+    const compilers = prepareYamlCompiler(
+      createSchemaYaml({
+        cubes: [
+          {
+            name: 'orders',
+            sql_table: 'orders',
+            measures: [{
+              name: 'count',
+              type: 'count',
+            }],
+            dimensions: [
+              {
+                name: 'id',
+                sql: 'id',
+                type: 'number',
+                primary_key: true,
+              },
+              {
+                name: 'created_at',
+                sql: 'created_at',
+                type: 'time',
+              },
+            ],
+            preAggregations: [
+              rollup('every_only', { every: '1 hour' }),
+              rollup('first', { every: '1 hour', sql: 'SELECT 111 AS k' }),
+              rollup('second', { every: '1 hour', sql: 'SELECT 222 AS k' }),
+            ],
+          },
+        ],
+      })
+    );
+
+    await compilers.compile();
+
+    // One compiler cache serves all three, as it does in the refresh worker
+    const refreshKeySql = (preAggregationId: string) => {
+      const query = compilers.createQuery(PostgresQuery, {
+        measures: ['orders.count'],
+        timeDimensions: [{
+          dimension: 'orders.created_at',
+          granularity: 'day',
+          dateRange: ['2023-01-01', '2023-01-10'],
+        }],
+        preAggregationId,
+        timezone: 'UTC',
+      });
+      const [description]: any = query.preAggregations?.preAggregationsDescription();
+      expect(description.preAggregationId).toEqual(preAggregationId);
+
+      return description.invalidateKeyQueries.map(([sql]: [string]) => sql);
+    };
+
+    expect(refreshKeySql('orders.every_only')).toEqual([expect.stringContaining('EXTRACT(EPOCH')]);
+    expect(refreshKeySql('orders.first')).toEqual(['SELECT 111 AS k']);
+    expect(refreshKeySql('orders.second')).toEqual(['SELECT 222 AS k']);
+  });
+
   it('pre-aggregation match for only td query', async () => {
     const compilers = prepareYamlCompiler(
       createSchemaYaml({

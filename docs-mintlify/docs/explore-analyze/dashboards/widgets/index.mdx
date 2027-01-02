@@ -1,9 +1,9 @@
 ---
 title: Widgets
-description: Building blocks for dashboards — charts, text, controls, Analysis widgets, and layout elements that you arrange on the canvas to tell your data story.
+description: Add charts, text, controls, Analysis widgets and layout elements to a dashboard, then size and arrange them.
 ---
 
-Widgets are the building blocks of a dashboard. Each tile placed on the canvas in the [dashboard builder][ref-workbooks] is a widget — a chart, a block of text, a control that viewers interact with, an AI analysis, or a layout element such as a spacer, divider, stack, grid, or tabs container. Combine them to assemble polished, interactive views of your data.
+Widgets are the tiles that make up a dashboard. Add them in the [dashboard builder][ref-dashboards] to show charts and text, give viewers controls, and group related content.
 
 <iframe
   width="100%"
@@ -17,8 +17,6 @@ Widgets are the building blocks of a dashboard. Each tile placed on the canvas i
 
 ## Widget types
 
-The dashboard builder supports the following widget types:
-
 - [Charts](/docs/explore-analyze/dashboards/widgets/charts) — Visualize reports from your workbook
 - [Text](/docs/explore-analyze/dashboards/widgets/text) — Add titles, descriptions, and rich formatting in Markdown
 - [Controls](/docs/explore-analyze/dashboards/widgets/controls) — Let viewers filter the data, switch the time granularity, swap which field the charts are built on, or drive several controls at once — or, with a [Dynamic controls](/docs/explore-analyze/dashboards/widgets/dynamic-controls) widget, add their own
@@ -27,27 +25,34 @@ The dashboard builder supports the following widget types:
 
 ## Adding widgets
 
-Add widgets from the toolbar at the top of the dashboard builder, in the order the buttons sit there: pick reports from the **Charts** picker to add charts, or [create a new one](/docs/explore-analyze/dashboards/widgets/charts#creating-a-chart-from-the-builder) in the workbook, then **Controls** for **Filter**, **Time granularity**, **Field switcher** and **Parent** controls and the [**Dynamic controls**](/docs/explore-analyze/dashboards/widgets/dynamic-controls#setting-up-dynamic-controls) widget, **Containers** for **Tabs**, **Horizontal stack**, **Vertical stack** and **Grid**, and **Other** for **Text**, **[Analysis](/docs/explore-analyze/dashboards/widgets/analysis)**, **Spacer** and **Divider**.
+Add widgets from the toolbar at the top of the dashboard builder:
 
-Each item — a toolbar button, or an option inside the **Controls**, **Containers** or **Other** menus — can be added in two ways. **Dynamic controls** follows its own placement rules for both; see [Setting up the widget](/docs/explore-analyze/dashboards/widgets/dynamic-controls#setting-up-dynamic-controls):
+- **Charts** adds reports from your workbook. You can also [create a new one](/docs/explore-analyze/dashboards/widgets/charts#creating-a-chart-from-the-builder) in the workbook.
+- **Controls** adds a **Filter**, **Time granularity**, **Field switcher** or **Parent** control, or the [**Dynamic controls**](/docs/explore-analyze/dashboards/widgets/dynamic-controls#setting-up-dynamic-controls) widget.
+- **Containers** adds **Tabs**, a **Horizontal stack**, a **Vertical stack** or a **Grid**.
+- **Other** adds **Text**, [**Analysis**](/docs/explore-analyze/dashboards/widgets/analysis) (when [it's available](/docs/explore-analyze/dashboards/widgets/analysis#add-an-analysis-widget)), a **Spacer** or a **Divider**.
 
-- **Click** it to drop the widget into the first open spot on the canvas.
-- **Drag** it from the toolbar onto the canvas to place it exactly where you want. As you drag, a full-size placeholder previews the widget's footprint and the surrounding widgets reflow to open a slot; release to drop it there. Dragging is especially handy on dense dashboards, where clicking would otherwise place the new widget far down the page.
+{/* TODO: screenshot — the dashboard builder's toolbar on desktop with the Charts, Controls, Containers and Other buttons */}
 
-Starting a drag from a menu option closes the menu, so it doesn't cover the canvas while you place the widget.
+Each item — a toolbar button, or an option inside the **Controls**, **Containers** or **Other** menus — can be added in two ways:
 
-When the window is narrower than 920 pixels, for example on a phone, the toolbar takes two rows. The first row holds **Charts** and **Controls**, then **Design**, the freshness indicator, **Refreshes, deliveries and alerts**, **Dashboard options** and the chat; **Containers** and **Other** wrap to the second. **Controls**, **Containers** and **Other** collapse to an icon and a chevron, **Charts** shows its icon and count, and the **Add:** label is hidden. In a narrow desktop window, hover a button to see its name in a tooltip. On a phone, tap **Controls**, **Containers** or **Other** to open its menu, which lists every item by name.
+- **Click** it to let Cube place the widget. A control goes into the rows of controls at the top. Any other widget goes into an open spot or below the widgets already there.
+- **Drag** it from the toolbar onto the canvas to place it exactly where you want. Dragging is especially handy on dense dashboards, where clicking would otherwise place the new widget far down the page.
+
+**Dynamic controls** follows its own placement rules: see [Setting up the widget](/docs/explore-analyze/dashboards/widgets/dynamic-controls#setting-up-dynamic-controls).
+
+When the window is narrower than 920 pixels, for example on a phone, the toolbar takes two rows, and its buttons collapse to icons. In a narrow desktop window, hover a button to see its name in a tooltip. On a phone, tap **Controls**, **Containers** or **Other** to open its menu, which lists every item by name.
 
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/builder-on-a-phone-v2-light.png"
+    src="https://lgo0ecceic.ucarecd.net/15ca0a8c-ece0-4d52-9945-2a1c0fd15d24/-/format/auto/-/quality/smart/builder-on-a-phone-light.png"
     alt="Dashboard builder on a phone with the toolbar collapsed to icons"
     width="390"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/builder-on-a-phone-v2-dark.png"
+    src="https://lgo0ecceic.ucarecd.net/5c9db132-84fe-4b96-b06d-a9d209f92aaa/-/format/auto/-/quality/smart/builder-on-a-phone-dark.png"
     alt="Dashboard builder on a phone with the toolbar collapsed to icons"
     width="390"
   />
@@ -60,7 +65,7 @@ You can also start from the canvas itself. Hover an empty part of the board — 
 - **Click** the cell to open the insert menu there.
 - **Drag** across empty cells to select a rectangle of them. The highlight grows to cover the whole region, and the insert menu opens when you release. Press <kbd>Esc</kbd> before you release to cancel.
 
-The menu lists every widget type, in the toolbar's groups: **KPI** and **Charts**; **Filter**, **Time granularity**, **Field switcher**, **Parent** and **Dynamic controls**; **Tabs**, **Horizontal stack**, **Vertical stack** and **Grid**; then **Text**, **Analysis** (where the toolbar offers it), **Spacer** and **Divider**. **KPI** opens a second list of the workbook's KPI reports that aren't on the dashboard yet, and **Charts** a list of its other reports that aren't on it yet; pick one to add it. Press <kbd>Esc</kbd> or click outside the menu to close it without adding anything.
+The menu lists every widget type, in the toolbar's groups: **KPI** and **Charts**; **Filter**, **Time granularity**, **Field switcher**, **Parent** and **Dynamic controls**; **Tabs**, **Horizontal stack**, **Vertical stack** and **Grid**; then **Text**, **Analysis** (when [it's available](/docs/explore-analyze/dashboards/widgets/analysis#add-an-analysis-widget)), **Spacer** and **Divider**. **KPI** opens a second list of the workbook's KPI reports that aren't on the dashboard yet, and **Charts** a list of its other reports that aren't on it yet; pick one to add it.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/insert-menu-light.png" alt="Highlighted cell with a plus on an empty part of the canvas and the insert menu open under it, listing KPI, Charts, controls, containers, Text, Analysis, Spacer and Divider" />
@@ -78,11 +83,11 @@ The widgets already on the board never move to make room. A type that can't go t
 
 The empty cells of a [grid](/docs/explore-analyze/dashboards/widgets/layout#grid) container work the same way, and a widget you add there takes the grid's own cells.
 
-If a widget is selected, your first click on an empty cell only clears the selection; click again to open the menu. The canvas offers no highlight and no menu while the **Mobile (414px)** or **Tablet (768px)** device preview is chosen in the dashboard options; the **Desktop (1280px)** preview keeps it.
+If a widget is selected, your first click on an empty cell only clears the selection; click again to open the menu. The canvas offers no highlight and no menu while the board shows the Tablet or Mobile layout. That happens when you choose the **Tablet (768px)** or **Mobile (414px)** device preview in the dashboard options, or when the board is [too narrow for the Desktop layout](#arranging-widgets). The **Desktop (1280px)** preview always shows the Desktop layout.
 
 ## Widget size
 
-Widgets are sized in the dashboard's grid cells. Each type is added at its own size on a 12-column dashboard, and has a minimum it can't be dragged below. The one exception to the added size is [adding a widget at a spot on the canvas](#adding-a-widget-at-a-spot-on-the-canvas), which falls back to the minimum where that's all the room there is, and fills a region you drag out:
+Widgets are sized in the dashboard's grid cells. On a 12-column dashboard, each type is added at its own size. A new widget can get another size when you [add it at a spot on the canvas](#adding-a-widget-at-a-spot-on-the-canvas) or drop it on a [container](/docs/explore-analyze/dashboards/widgets/layout). Each type also has a minimum that you can't drag it below, except [near the board's right edge](#limitations):
 
 | Widget | Added at | Minimum |
 | --- | --- | --- |
@@ -90,15 +95,22 @@ Widgets are sized in the dashboard's grid cells. Each type is added at its own s
 | Text | 6×6 | 2×2 |
 | Analysis | 6×10 | 2×4 |
 
-A [KPI chart](/docs/explore-analyze/charts/chart-types/kpi) is added smaller, at 3×3, and carries the same minimum as any other chart. A control resizes by width only — its height is fixed by the input it renders — and never narrows below 2 columns. The [Dynamic controls](/docs/explore-analyze/dashboards/widgets/dynamic-controls) widget is added at 12×2 and can't be resized at all. The [layout widgets](/docs/explore-analyze/dashboards/widgets/layout) carry their own sizes, listed on their page.
-
-A minimum only constrains a resize you make in the builder. A dashboard that already stores a widget smaller than its minimum keeps that size — in the builder and on the published dashboard alike — until you resize that widget yourself. The board's edge outranks a minimum too, so a widget with less room than its minimum between it and the right edge is held to the room it has rather than pushed off the board.
+A [KPI chart](/docs/explore-analyze/charts/chart-types/kpi) is added smaller, at 3×3, and carries the same minimum as any other chart. A control resizes by width only, because the input it renders fixes its height. Its minimum width is 2 columns. The [Dynamic controls](/docs/explore-analyze/dashboards/widgets/dynamic-controls) widget is added at 12×2. The [layout widgets](/docs/explore-analyze/dashboards/widgets/layout) carry their own sizes, listed on their page.
 
 ## Arranging widgets
 
-Drag any widget to move it, and use the handle in its bottom-right corner to resize it — the surrounding widgets shift to make room.
+Drag any widget to move it, and use the handle in its bottom-right corner to resize it. On the dashboard, the surrounding widgets shift to make room. You can't resize a [divider](/docs/explore-analyze/dashboards/widgets/layout#divider) or the [Dynamic controls](/docs/explore-analyze/dashboards/widgets/dynamic-controls) widget. A widget in a stack, or directly in a tab, takes its size from that container.
 
-The builder shows the layout that fits the board's width. When the board is narrower than 800 pixels, for example with the side chat open, it shows the Tablet layout, the one the **Tablet (768px)** device preview shows. When the board is narrower than 500 pixels, for example on a phone, it shows the Mobile layout, the one the **Mobile (414px)** device preview shows. Either layout is fitted to the board. Dragging or resizing a widget there changes only that layout; the Desktop positions stay as they are. [Adding a widget at a spot on the canvas](#adding-a-widget-at-a-spot-on-the-canvas) works only while the board shows the Desktop layout; add widgets from the toolbar instead.
+The builder shows the layout that fits the board's width. When the board is narrower than 800 pixels, for example with the side chat open, it shows the Tablet layout, the one the **Tablet (768px)** device preview shows. When the board is narrower than 500 pixels, for example on a phone, it shows the Mobile layout, the one the **Mobile (414px)** device preview shows. Either layout is fitted to the board. Dragging or resizing a widget there changes only that layout; the Desktop positions stay as they are.
+
+In these cases, you can't move or resize the widgets placed directly on the dashboard in the Tablet or Mobile layout:
+
+- **A container with a grid is narrower there than in the Desktop layout.** The Tablet layout has 6 columns and the Mobile layout has 3, so a wider [grid](/docs/explore-analyze/dashboards/widgets/layout#grid), or a wider [tabs container](/docs/explore-analyze/dashboards/widgets/layout#tabs) with a grid in one of its tabs, is narrowed to fit.
+- **A horizontal stack on the dashboard holds two or more widgets.** This applies only to the Mobile layout, which shows the widgets of such a [stack](/docs/explore-analyze/dashboards/widgets/layout#stack) one below the other.
+
+Arrange the widgets in the Desktop layout instead: make the board at least 800 pixels wide, or choose the **Desktop (1280px)** device preview.
+
+[Adding a widget at a spot on the canvas](#adding-a-widget-at-a-spot-on-the-canvas) works only while the board shows the Desktop layout. In the other layouts, click a widget in the toolbar instead.
 
 To work with several widgets at once, select them first:
 
@@ -116,4 +128,9 @@ With a selection in place:
 - **Move the group** — drag any selected widget and the whole selection moves together, keeping its relative arrangement.
 - **Delete the group** — press **Delete** or **Backspace** to remove every selected widget at once. If the selection holds a container that still has widgets in it, Cube [asks you to confirm first](/docs/explore-analyze/dashboards/widgets/layout#deleting-a-container).
 
-[ref-workbooks]: /docs/explore-analyze/workbooks
+## Limitations
+
+- A widget that is already smaller than its [minimum size](#widget-size) stays smaller until you resize it or move it into a grid. In the Tablet and Mobile layouts of a published dashboard, it can grow to fit its content.
+- Near the board's right edge, you can make a widget narrower than its minimum width, because it can't extend past the edge. To make it wider, move it left first.
+
+[ref-dashboards]: /docs/explore-analyze/dashboards

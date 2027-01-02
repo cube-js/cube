@@ -29,9 +29,8 @@ model no longer has. So does **Open Content Validator** in the ⋯ menu of a
   <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/content-validator/content-validator-dark.png" alt="Content Validator page with the search field, the All, Draft, Published and Scheduled tasks filters, and a table of broken field and view references with Replace and Delete actions" />
 </Frame>
 
-Validation runs each time you open the page: there's no job to schedule or
-wait for. On a deployment with many workbooks, findings appear while the rest
-are still being checked.
+Validation runs each time you open the page. On a deployment with many
+workbooks, findings appear while the rest are still being checked.
 
 ## What gets validated
 
@@ -40,6 +39,8 @@ that you can access. In each workbook, it checks the draft reports and the
 report snapshots of its published [dashboard][ref-dashboards]. Each report's
 query is checked with the same parser the report editor uses, so a reference
 flagged here is the broken reference a viewer hits when opening that report.
+[Source SQL tabs](/docs/explore-analyze/workbooks/source-sql-tabs) are an
+exception: they can be flagged by mistake (see [Limitations](#limitations)).
 
 It also checks the conditions of the scheduled tasks you can see. A task is
 flagged when the **Measure** or **Time dimension** of its condition no longer
@@ -79,26 +80,40 @@ A broken reference is one of these:
 To narrow the list, search by report, workbook, task, field or error, or pick
 **Draft**, **Published** or **Scheduled tasks** next to **All**.
 
-If the scheduled tasks fail to load, a warning says they weren't checked. If
-some workbooks fail to load, their reports aren't checked. When the page has
-findings, the line above the table counts the workbooks that failed.
+Some content can go unchecked, so *No broken references found* doesn't prove that
+nothing breaks. For what the page doesn't tell you about, see
+[Limitations](#limitations). It does tell you about these cases:
 
-If every reference resolves, the page shows *No broken references found*. Some
-content can still be unchecked: see [Limitations](#limitations).
+- **Workbooks that fail to load:** a warning above the result says how many,
+  and their reports aren't checked. Reload the page to validate again.
+- **Reports that couldn't be checked:** mostly reports with
+  [advanced semantic queries][ref-advanced-queries]. The line above the table
+  counts them. With no findings, a warning above *No broken references found*
+  gives the count.
+- **Scheduled tasks that fail to load:** a warning says they weren't checked.
+  Reload the page to validate again.
 
 ## Finding broken dashboard links
 
 A dimension's [`dashboard` link][ref-dimension-links] points to a dashboard by
 its [slug][ref-dashboard-slug]. When no published dashboard in the deployment
 has the slug, the link opens a not-found page. The Content Validator lists
-such links in a warning above the table, each as the dimension and the slug it
-points to.
+such links in a warning above the result, each as the dimension and the slug
+it points to.
+
+A link isn't listed if any published dashboard in the deployment has its slug,
+even one you can't open. Viewers who can't open that dashboard still get the
+not-found page. A link to a dashboard in the Trash is listed. If the check
+fails, a warning says the links couldn't be checked. Reload the page to
+validate again.
 
 {/* TODO: screenshot — the Content Validator with the warning about data model dashboard links whose slug no dashboard holds */}
 
 To fix one, open the target dashboard in the builder, fill **Slug** in the
 options sidebar and publish it, or change the link's `dashboard` value in the
-data model.
+data model. If the dashboard that has the link's slug is in the Trash,
+[restore it](/docs/organize-content/trash#restoring-items) instead: it keeps the
+slug.
 
 ## Comparing a branch with production {#comparing-with-production-in-dev-mode}
 
@@ -118,6 +133,10 @@ breakage your changes cause from what was already broken:
   references.
 
 {/* TODO: screenshot — the Content Validator on a branch, with New badges and the All, Introduced here and Pre-existing filter */}
+
+For a change request that an automation opened, you can also
+[see which reports would break](/docs/explore-analyze/automations/review-changes#see-which-reports-would-break)
+on the request itself.
 
 ## Fixing broken references
 
@@ -174,19 +193,28 @@ report is deleted, and validation runs again afterwards.
   parser can't fully read, such as a `WITH` clause, a join or a subquery. For
   these, the Content Validator checks only the views: every `FROM` and `JOIN`
   target that is neither a view nor a CTE of the query is flagged as a missing
-  view. It doesn't check their fields.
-- A report the parser can't fully read, and that has no missing view, is
-  neither flagged nor counted, so the page doesn't say it wasn't checked. Open
-  such reports yourself after a change that removes or renames members.
-- If some workbooks fail to load and the rest have no broken references, the
-  page shows *No broken references found* without saying that those workbooks
-  weren't checked. Reload the page to validate again.
-- Slugs are checked only against the dashboards you can access. A link to a
-  dashboard in a workbook that isn't shared with you is listed as broken too.
-  Before you change such a link, ask an admin to check whether a dashboard has
-  the slug.
-- If AI isn't turned on for your account, or you can't use the agent, the page
-  checks reports only and doesn't say that scheduled tasks were skipped.
+  view. It doesn't check their fields. Such a report is counted as not checked,
+  unless it's flagged for a missing view.
+- The page counts the reports it couldn't check but doesn't say which ones they
+  are. A report isn't counted if its draft or its published chart could be
+  checked. After a change that removes or renames members, check your advanced
+  semantic queries yourself: open the reports in their workbooks, and their
+  charts on the published dashboards.
+- The page doesn't check [segments](/reference/data-modeling/segments),
+  [custom granularities](/docs/data-modeling/dimensions#custom-granularities), or
+  fields that a report uses only in a calculation, for sorting, in a
+  [custom SQL filter](/docs/explore-analyze/workbooks/filtering#custom-sql-filters),
+  or in a filter with a
+  [SQL parameter](/docs/explore-analyze/workbooks/sql-parameters#using-a-parameter-in-a-filter).
+  It doesn't count these reports either. After a change that removes or renames
+  any of these, open the reports that use them, and their charts on the published
+  dashboards.
+- [Source SQL tabs](/docs/explore-analyze/workbooks/source-sql-tabs) are checked
+  as if they queried views, so they can be flagged for missing views or fields.
+  Ignore these findings: these tabs query tables, not the views and fields of the
+  data model.
+- If AI isn't turned on for your account, or you can't use the agent, scheduled
+  tasks aren't checked, and the page doesn't say so.
 
 
 [ref-workbooks]: /docs/explore-analyze/workbooks

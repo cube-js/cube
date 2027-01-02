@@ -1,0 +1,74 @@
+name: Cube Store image
+
+# Builds the image and doesn't push it. One definition for PRs (rust-cubestore.yml) and master
+# (rust-cubestore-master.yml). A PR can only reuse dependencies compiled on master or in the same PR, so
+# master runs this with deps-only.
+on:
+  workflow_call:
+    inputs:
+      deps-only:
+        description: 'Only compile and keep the dependencies if they changed, and build no image'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read # find and download dependencies from earlier runs
+
+jobs:
+  image:
+    name: ${{ inputs.deps-only && 'Dependencies of the image' || 'Build only :latest image' }} (${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            arch: amd64
+            with-avx2: 1
+          - os: ubuntu-24.04-arm
+            arch: arm64
+            with-avx2: 0
+    env:
+      # Full optimization is a big part of the build. cubestore_linux keeps it in PRs, and
+      # rust-cubestore-master.yml and publish.yml keep it for the image.
+      BUILD_ARGS: |
+        WITH_AVX2=${{ matrix.with-avx2 }}
+        CARGO_PROFILE_RELEASE_OPT_LEVEL=1
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Restore dependencies
+        id: deps
+        continue-on-error: true
+        timeout-minutes: 15
+        uses: ./.github/actions/cubestore-image-deps
+        with:
+          command: restore
+          arch: ${{ matrix.arch }}
+          build-args: ${{ env.BUILD_ARGS }}
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+      - name: Build only
+        if: ${{ !inputs.deps-only }}
+        uses: docker/build-push-action@v7
+        with:
+          context: ./rust/
+          file: ./rust/cubestore/Dockerfile
+          platforms: linux/${{ matrix.arch }}
+          build-args: ${{ env.BUILD_ARGS }}
+          build-contexts: ${{ steps.deps.outputs.build-contexts }}
+          push: false
+      # After the image, whose build has left the compiled dependencies in the builder
+      - name: Save dependencies
+        if: steps.deps.outputs.missing == 'true'
+        continue-on-error: true
+        # A stalled upload would otherwise fail the job. With deps-only, this step also compiles.
+        timeout-minutes: ${{ inputs.deps-only && 45 || 15 }}
+        uses: ./.github/actions/cubestore-image-deps
+        with:
+          command: save
+          arch: ${{ matrix.arch }}
+          build-args: ${{ env.BUILD_ARGS }}
+          artifact: ${{ steps.deps.outputs.artifact }}

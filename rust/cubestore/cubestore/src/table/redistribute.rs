@@ -1,3 +1,5 @@
+use crate::iceberg::batch_size;
+use crate::store::ROW_GROUP_BYTES;
 use crate::table::data::concat_record_batches;
 use crate::CubeError;
 use datafusion::arrow::record_batch::RecordBatch;
@@ -44,6 +46,7 @@ where
 struct BatchBuffer {
     pending: Vec<RecordBatch>,
     num_pending_rows: usize,
+    num_pending_bytes: usize,
     rows_per_group: usize,
 }
 
@@ -53,26 +56,37 @@ impl BatchBuffer {
         BatchBuffer {
             pending: Vec::new(),
             num_pending_rows: 0,
+            num_pending_bytes: 0,
             rows_per_group,
         }
     }
 
     pub fn append(&mut self, r: RecordBatch) {
         self.num_pending_rows += r.num_rows();
+        self.num_pending_bytes += batch_size(&r);
         self.pending.push(r);
     }
 
     pub fn prepend(&mut self, r: RecordBatch) {
         self.num_pending_rows += r.num_rows();
+        self.num_pending_bytes += batch_size(&r);
         self.pending.insert(0, r);
     }
 
     pub fn has_group(&self) -> bool {
-        self.rows_per_group <= self.num_pending_rows
+        self.rows_per_group <= self.num_pending_rows || self.has_large_group()
+    }
+
+    /// Long values fill a group before its number of rows does.
+    fn has_large_group(&self) -> bool {
+        self.num_pending_rows > 0 && self.num_pending_bytes >= ROW_GROUP_BYTES
     }
 
     pub fn take_group(&mut self) -> RecordBatch {
         assert!(self.has_group());
+        if self.num_pending_rows <= self.rows_per_group {
+            return self.take_rest().unwrap();
+        }
 
         // Take enough batches.
         let mut last_batch_i = 0;
@@ -99,6 +113,7 @@ impl BatchBuffer {
                 .collect_vec();
         }
         self.num_pending_rows -= self.rows_per_group;
+        self.num_pending_bytes = self.pending.iter().map(batch_size).sum();
 
         // The last batch still has some extra rows.
         *batches.last_mut().unwrap() = batches
@@ -119,7 +134,48 @@ impl BatchBuffer {
 
         self.pending.clear();
         self.num_pending_rows = 0;
+        self.num_pending_bytes = 0;
 
         r
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use datafusion::arrow::array::StringArray;
+    use datafusion::arrow::datatypes::{DataType, Field, Schema};
+    use datafusion::physical_plan::stream::RecordBatchStreamAdapter;
+    use std::sync::{Arc, Mutex};
+
+    #[tokio::test]
+    async fn long_texts_end_groups_by_size() {
+        const BATCHES: usize = 100;
+        const BATCH_ROWS: usize = 10;
+        let schema = Arc::new(Schema::new(vec![Field::new("s", DataType::Utf8, false)]));
+        // 1 MB each
+        let texts = StringArray::from_iter_values((0..BATCH_ROWS).map(|_| "x".repeat(100_000)));
+        let batch = RecordBatch::try_new(schema.clone(), vec![Arc::new(texts)]).unwrap();
+        let stream = futures::stream::iter((0..BATCHES).map(move |_| Ok(batch.clone())));
+        let stream = Box::pin(RecordBatchStreamAdapter::new(schema, stream));
+
+        let groups = Mutex::new(Vec::new());
+        redistribute(stream, 16_384, |group| {
+            groups
+                .lock()
+                .unwrap()
+                .push((group.num_rows(), batch_size(&group)));
+            async { Ok(None) }
+        })
+        .await
+        .unwrap();
+
+        let groups = groups.into_inner().unwrap();
+        assert!(groups.len() >= 3, "{:?}", groups);
+        for (_, bytes) in &groups {
+            assert!(*bytes <= ROW_GROUP_BYTES + 2_000_000, "{:?}", groups);
+        }
+        let rows = groups.iter().map(|(rows, _)| rows).sum::<usize>();
+        assert_eq!(rows, BATCHES * BATCH_ROWS);
     }
 }

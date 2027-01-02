@@ -1,7 +1,7 @@
 use super::filter_params_callback::{FilterParamsCallback, NativeFilterParamsCallback};
 use crate::utils::UniqueVector;
 use cubenativeutils::wrappers::inner_types::InnerTypes;
-use cubenativeutils::wrappers::object::{NativeFunction, NativeStruct, NativeType};
+use cubenativeutils::wrappers::object::{NativeBoolean, NativeFunction, NativeStruct, NativeType};
 use cubenativeutils::wrappers::serializer::{NativeDeserialize, NativeSerialize};
 use cubenativeutils::wrappers::NativeContextHolderRef;
 use cubenativeutils::wrappers::NativeObjectHandle;
@@ -11,12 +11,14 @@ use std::any::Any;
 use std::rc::Rc;
 
 /// Result of evaluating a member's `sql` JS function: a single SQL
-/// string, or — for pre-aggregation `dimensions:` / `measures:`
-/// reference lists — one string per referenced member.
+/// string, for pre-aggregation `dimensions:` / `measures:` reference
+/// lists one string per referenced member, or for a static boolean
+/// mask the value itself, rendered as the dialect's boolean literal.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SqlTemplate {
     String(String),
     StringVec(Vec<String>),
+    Boolean(bool),
 }
 
 impl<IT: InnerTypes> NativeDeserialize<IT> for SqlTemplate {
@@ -29,6 +31,8 @@ impl<IT: InnerTypes> NativeDeserialize<IT> for SqlTemplate {
                 result.push(string_value);
             }
             Ok(SqlTemplate::StringVec(result))
+        } else if let Ok(value) = v.to_boolean() {
+            Ok(SqlTemplate::Boolean(value.value()?))
         } else {
             let val = v.convert_to_string()?;
 

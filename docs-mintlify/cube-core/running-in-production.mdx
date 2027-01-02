@@ -76,14 +76,22 @@ Then add `CUBEJS_CUBESTORE_HOST=localhost` to your project's `.env` file.
 A single Cube Store instance is enough for development. In production, run a
 cluster, so you can scale it.
 
-<div style={{ textAlign: "center" }}>
-  <img
-    alt="Cube Store cluster with Cube"
-    src="https://static.cube.dev/docs/shared/28747c64.png"
-    style={{ border: "none" }}
-    width="100%"
-  />
-</div>
+```mermaid actions={false}
+flowchart TB
+  accTitle: Cube Store cluster with Cube
+  accDescr: Cube connects to the Cube Store router, which sends queries to the Cube Store workers. The router keeps snapshots of its metadata, and the workers keep pre-aggregations, in the same persistent storage, such as AWS S3 or GCS.
+  C["<img class=on-light src='https://static.cube.dev/icons/cube-icon-light.svg' /><img class=on-dark src='https://static.cube.dev/icons/cube-icon-dark.svg' /><b>Cube</b>"]:::hub
+  R["<b>Cube Store router</b>"]:::tile
+  W1["<b>Cube Store worker</b>"]:::tile
+  W2["<b>Cube Store worker</b>"]:::tile
+  S["<b>Persistent storage</b><br/>AWS S3 or GCS"]:::tile
+  C -.->|queries| R
+  R -.-> W1
+  R -.-> W2
+  R -.->|metadata| S
+  W1 -.->|pre-aggregations| S
+  W2 -.->|pre-aggregations| S
+```
 
 A cluster has one router and one or more workers. The router accepts
 connections from Cube, keeps the metadata, and serves simple queries. It sends
@@ -331,8 +339,14 @@ To keep pre-aggregations under a prefix in the bucket, set
 #### Use AWS roles instead of access keys {#aws}
 
 On AWS, you can leave out `CUBESTORE_AWS_ACCESS_KEY_ID` and
-`CUBESTORE_AWS_SECRET_ACCESS_KEY`. Cube Store then gets credentials from the
-instance metadata. On Amazon EKS, use IAM roles for service accounts: set
+`CUBESTORE_AWS_SECRET_ACCESS_KEY`. Cube Store then takes the first credentials it
+finds, in [this order][ref-env-aws-access-key]. On EC2, these can be the
+credentials of the instance's role, which Cube Store gets from the instance
+metadata. This also works on instances that require IMDSv2. If Cube Store runs in a
+container on such an instance, set the instance's metadata response hop limit to at
+least 2.
+
+On Amazon EKS, use IAM roles for service accounts: set
 [`CUBESTORE_AWS_WEB_IDENTITY_TOKEN_FILE`][ref-env-web-identity] and
 [`CUBESTORE_AWS_ROLE_ARN`][ref-env-role-arn] to the values EKS injects into the
 pod as `AWS_WEB_IDENTITY_TOKEN_FILE` and `AWS_ROLE_ARN`.
@@ -439,7 +453,9 @@ Error: Query execution timeout after 10 min of waiting
 
 To unblock the build, raise the timeout
 for all queries that Cube runs against your data source with
-[`CUBEJS_DB_QUERY_TIMEOUT`][ref-env-db-query-timeout].
+[`CUBEJS_DB_QUERY_TIMEOUT`][ref-env-db-query-timeout]. Some drivers, such as
+Databricks, have a [fixed limit][ref-data-sources-limitations] that a higher
+timeout doesn't raise.
 
 Then make the pre-aggregation lighter:
 
@@ -449,7 +465,7 @@ Then make the pre-aggregation lighter:
 - Use [partitions][ref-pre-agg-partitions]. Cube then builds each partition with
   a separate query.
 - Build pre-aggregations [incrementally][ref-pre-agg-incremental]. Cube then
-  rebuilds only the partitions that changed.
+  rebuilds only the latest partitions.
 - Set a [build range][ref-pre-agg-build-range] if you don't query the whole date
   range. Cube then includes only that range.
 - Include only the dimensions your queries need. A primary key, for example,
@@ -528,6 +544,7 @@ Configure MinIO for strong consistency, or switch to AWS S3 or GCS.
 [ref-export-bucket]: /docs/pre-aggregations/using-pre-aggregations#export-bucket
 [ref-cmk]: /admin/deployment/encryption-keys
 [ref-data-sources]: /admin/connect-to-data/data-sources
+[ref-data-sources-limitations]: /admin/connect-to-data/data-sources#limitations
 [ref-pre-agg-partitions]: /docs/pre-aggregations/using-pre-aggregations#partitioning
 [ref-pre-agg-incremental]: /reference/data-modeling/pre-aggregations#incremental
 [ref-pre-agg-build-range]: /reference/data-modeling/pre-aggregations#build_range_start-and-build_range_end

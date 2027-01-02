@@ -76,6 +76,7 @@ const INTRO_TABLE_HEAD = '| Entity | Resource | Version |\n| --- | --- | --- |';
 const INTRO_SCIM_ROWS = [
   '| [Users (SCIM)](/api-reference/scim-users/list-users) | `/api/scim/v2/Users` | SCIM 2.0 |',
   '| [Groups (SCIM)](/api-reference/scim-groups/list-groups) | `/api/scim/v2/Groups` | SCIM 2.0 |',
+  '| [Discovery (SCIM)](/api-reference/scim-discovery/get-service-provider-configuration) | `/api/scim/v2/{ServiceProviderConfig,ResourceTypes,Schemas}` | SCIM 2.0 |',
 ].join('\n');
 
 // Written-file tracker: writes on a normal run, records drift under --check.
@@ -112,6 +113,10 @@ function commonPathPrefix(pathList) {
 // A shared parent can be too broad when a tag spans sibling collections.
 const SNOWFLAKE_RESOURCE_ROOT = '/api/v1/deployments/{deploymentId}/snowflake-semantic-view-';
 const RESOURCE_PATH_OVERRIDES = {
+  Environments: {
+    display: '/api/v1/deployments/{deploymentId}/{environments,queryable-branches}',
+    prefixes: ['/api/v1/deployments/{deploymentId}/environments', '/api/v1/deployments/{deploymentId}/queryable-branches'],
+  },
   'Snowflake Semantic View Sync': {
     display: `${SNOWFLAKE_RESOURCE_ROOT}{pulls,syncs}`,
     prefixes: [`${SNOWFLAKE_RESOURCE_ROOT}pulls`, `${SNOWFLAKE_RESOURCE_ROOT}syncs`],
@@ -235,6 +240,8 @@ const TAG_MAP = {
   'Deployments Build Public': 'Deployment Creation',
   'Change Requests Build Public': 'Change Request Merging',
   'Uploads Public': 'Data Model Uploads',
+  // One operation, which tests what the data model's semantic diff lists.
+  'Measure Test Public': 'Data Model',
   'Git Hub Deployment Public': 'GitHub Connection',
   // Auto-cleaning title-cases the controller name into "Open Api Spec".
   'Open Api Spec Public': 'OpenAPI Spec',
@@ -340,9 +347,83 @@ const src = yaml.load(fs.readFileSync(SRC, 'utf8'));
   delete src.components.schemas.UpdateNotificationInput?.properties?.alert;
 }
 
+// Upstream words these summaries for the AI agent's endpoint search. A page's title and URL come
+// from its summary, so keep the short ones. Aborts when upstream changes one of them again.
+{
+  const SUMMARIES = [
+    ['/api/v1/deployments/{deploymentId}/automations', 'get',
+      'List automations: scheduled or triggered deliveries, refreshes and agent tasks', 'List automations'],
+    ['/api/v1/deployments/{deploymentId}/automations', 'post',
+      'Create an automation: a scheduled or triggered delivery, refresh or agent task', 'Create an automation'],
+    ['/api/v1/deployments/{deploymentId}/automation-templates', 'get',
+      'List automation templates, such as a scheduled dashboard delivery', 'List automation templates'],
+    ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs', 'post',
+      'Run an automation now (Send now)', 'Run an automation now'],
+    ['/api/v1/deployments/{deploymentId}/scheduled-tasks', 'get',
+      'List scheduled tasks (where enabled, automations replace them)', 'List scheduled tasks'],
+    ['/api/v1/deployments/{deploymentId}/scheduled-tasks', 'post',
+      'Create a scheduled task (where enabled, create an automation instead)', 'Create a scheduled task'],
+  ];
+  for (const [p, m, upstream, summary] of SUMMARIES) {
+    const op = src.paths[p]?.[m];
+    if (op?.summary !== upstream) {
+      console.error(`Aborting: summary of ${m.toUpperCase()} ${p} changed upstream ("${op?.summary}").`);
+      process.exit(1);
+    }
+    op.summary = summary;
+  }
+}
+
+// Rewords the description of a spec node. Aborts when it matches nothing, so an entry that
+// upstream has reworded can't silently stop applying.
+const rewordDescription = (node, re, repl, where) => {
+  if (typeof node?.description !== 'string' || !re.test(node.description)) {
+    console.error(`Aborting: ${where} matched nothing (reworded upstream?)`);
+    process.exit(1);
+  }
+  node.description = node.description.replace(re, repl);
+};
+
+// Server-side plan checks are flag-gated, so the prose about them stays out of the reference.
+// Each entry aborts when it matches nothing. Remove an entry once its feature ships.
+{
+  const PLAN_CHECK_PROSE = [
+    ['/api/v1/audit-logs/export', 'get',
+      /\s*Export\s+without\s+audit\s+log\s+access\s+is\s+deprecated\s+and\s+returns\s+`403`\s+with\s+server\s+plan\s+checks\.\s+Use\s+an\s+account\s+with\s+audit\s+log\s+access\./],
+    ['/api/v1/deployments/{deploymentId}/notifications', 'post',
+      /\s*Creating\s+schedules\s+without\s+scheduled\s+refreshes\s+is\s+deprecated\s+and\s+returns\s+`403`\s+with\s+server\s+plan\s+checks\./],
+    ['/api/v1/deployments/{deploymentId}/notifications/{id}', 'put',
+      /\s*Without\s+scheduled\s+refreshes,\s+pause\s+with\s+`\{"isEnabled":\s+false\}`\s+alone\.\s+Other\s+schedule\s+changes\s+are\s+deprecated\s+and\s+return\s+`403`\s+with\s+server\s+plan\s+checks\./],
+    ['/build/api/v1/deployments/', 'post',
+      /\s*Creating\s+more\s+than\s+two\s+deployments\s+without\s+unlimited\s+deployments\s+is\s+deprecated\.\s+With\s+server\s+plan\s+checks\s+creating\s+beyond\s+the\s+limit\s+returns\s+`403`\.\s+Free\s+a\s+slot\s+before\s+creating\s+another\./],
+  ];
+  for (const [p, m, re] of PLAN_CHECK_PROSE) {
+    rewordDescription(src.paths[p]?.[m], re, '', `flag-gated prose on ${m.toUpperCase()} ${p}`);
+  }
+  // Redaction has shipped for these operations: OP_PROSE rewords what they say about it.
+  const REDACTION_SHIPPED = [
+    '/api/v1/deployments/{deploymentId}/chat-history/threads',
+    '/api/v1/deployments/{deploymentId}/chat-history/threads/{chatId}',
+    '/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/result',
+    '/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/transcript',
+  ];
+  const isGated = (p, text) =>
+    /server\s+plan\s+checks/i.test(text) || (/\bredaction\b/i.test(text) && !REDACTION_SHIPPED.includes(p));
+  const leaked = Object.entries(src.paths).flatMap(([p, ops]) =>
+    METHODS.filter((m) => isGated(p, ops[m]?.description ?? ''))
+      .map((m) => `${m.toUpperCase()} ${p}`));
+  if (leaked.length) {
+    console.error('Aborting: flag-gated prose survived stripping (upstream added it elsewhere?):\n  ' + leaked.join('\n  '));
+    process.exit(1);
+  }
+}
+
 // Fields of flag-gated or preview features stay out of the reference until the
 // feature ships, and legacy fields stay out for good. Remove a preview line once its feature ships.
 const DROPPED_PROPS = {
+  // Validation during builds and chat history export are in preview.
+  DeploymentTemplateVariables: ['enableValidateDataModelDuringBuild', 'enableChatHistoryExport', 'exportChatHistory'],
+  DeploymentTemplateVariablesInput: ['exportChatHistory'],
   AppConfigResponse: [
     'dashboardAppServingEnabled',
     'customTimeGranularitiesEnabled',
@@ -350,9 +431,12 @@ const DROPPED_PROPS = {
     'createChartFromBuilderEnabled',
   ],
   // certifiedAt and certifiedByName feed an app's certified marker in exports; apps are flag-gated.
-  Dashboard: ['useCustomTimeGranularities', 'certifiedAt', 'certifiedByName'],
+  // useBoardDashboards is an internal rollout flag of the account.
+  Dashboard: ['useBoardDashboards', 'useCustomTimeGranularities', 'certifiedAt', 'certifiedByName'],
   DashboardAppManifest: ['template'],
   DashboardAppManifestInput: ['template'],
+  // When a published Python analysis last ran; Python analysis is in preview.
+  ReportSnapshot: ['pythonLastRunAt'],
   UserSettingsInput: ['notificationEmail'],
   // Apps are flag-gated: the dashboard kind only tells a classic dashboard from an app.
   EmbedDashboardBySlugResponse: ['kind'],
@@ -502,9 +586,45 @@ const OFFSET_PARAMS = ['offset', 'limit'];
   // docs, so upstream words them as instructions to the agent ("tell the user"); reword them
   // for an API caller.
   const PROP_PROSE = [
+    ['GenerateSession', 'branchName', /branch\s+switcher/, 'branch picker'],
+    ['AutomationTriggerInput', 'params', /^The\s+trigger's\s+settings,\s+e\.g\.\s+`\{\s*cron,\s+timezone\s*\}`,\s+or\s+`\{\s*at,\s+timezone\s*\}`\s+for\s+a\s+single\s+run\.$/,
+      "The trigger's settings, e.g. `{ cron, timezone }` for `schedule.cron`, or `{ at, timezone }` for `schedule.once`, which runs the automation a single time. `at` is a local date and time to the minute, such as `2027-03-15T09:00`, in the next five years. `timezone` is a name such as `Europe/Berlin`."],
+    ['AutomationLimitsSettings', 'maxRunsPerDay', /^Event\s+runs\s+it\s+may\s+start\s+in\s+24\s+hours,\s+under\s+its\s+trigger['’]s\s+own\s+cap\.$/,
+      'Runs of any kind the automation can have in 24 hours before events, webhook calls and merge conflicts start no new run. It does not stop scheduled runs, or runs started by hand or through the API. The limit is 50 when this is `null` or higher than 50.'],
+    ['AutomationRunDetailResponse', 'emailDeliveries', /^Emails\s+to\s+large\s+audiences\s+that\s+the\s+agent\s+sent\s+during\s+the\s+run,\s+and\s+who\s+they\s+reached\.$/,
+      'One entry for each email the agent sent to more than 20 people during the run, with who it reached.'],
+    ['AutomationRunEmailDeliveryResponse', 'id', /^The\s+`deliveryId`\s+the\s+send\s+returned\.$/, 'Identifies the email within the run.'],
+    // A connector that is still connected but has no allowed tools fails runs too.
+    ['AutomationResponse', 'needsAttention', /integration,\s+or\s+that\s+integration\s+was\s+disconnected\s+or\s+removed\.\s+`null`\s+when\s+nothing/,
+      'integration, or that integration is unavailable, for example because it was disconnected or removed, or has no allowed tools. `null` when nothing'],
+    ...['CreateAutomationInput', 'SaveAutomationDraftInput', 'UpdateAutomationInput'].map((name) => [
+      name, 'mcpIntegrationIds', /A\s+run\s+fails\s+when\s+one\s+of\s+these\s+is\s+disconnected,\s+removed\s+or\s+signed\s+out\.$/,
+      'A run fails when one of these is disconnected or removed, has no allowed tools, or needs a new sign-in.',
+    ]),
+    ['MeasureTestResult', 'reason', /`pre_aggregation`:\s+no\s+query\s+was\s+found\s+that\s+reads\s+the\s+data\s+source\s+instead,\s+or\s+Rollup\s+Only\s+mode,\s+which\s+its\s+setting\s+turns\s+on\s+outside\s+dev\s+mode,\s+refuses\s+such\s+queries\./,
+      "`pre_aggregation`: every query tried would read a pre-aggregation, or Rollup Only mode refuses queries to the data source. The deployment's **Rollup Only mode** setting doesn't apply in dev mode, so with that setting on, test with `devMode: true`."],
+    ...['DeploymentTemplateVariables', 'DeploymentTemplateVariablesInput'].flatMap((name) => [
+      [name, 'numberOfBuckets', /^Number\s+of\s+clusters\.\s+The\s+highest\s+one\s+depends\s+on\s+the\s+plan,\s+10\s+by\s+default\./,
+        'Number of clusters, from 2 up to a limit that depends on the plan, usually 10.'],
+      // Upstream's "clusters" covers both types; in the docs, Cluster is `simpleCluster` alone.
+      ...['apmTier', 'cubeStoreWorkerTier', 'cubeStoreWorkers', 'eagerModelCompilation', 'replicasRange'].map((prop) => [
+        name, prop, /Clusters\s+only\.$/, '`simpleCluster` and `multiCluster` only.',
+      ]),
+      [name, 'redactChatHistory', /in\s+exported\s+chats\s+and\s+the\s+Chat\s+History\s+API\.$/,
+        'in exported chats, the Chat History API, and the results and transcripts of automation runs.'],
+      [name, 'logExportTier', /^Monitoring\s+integrations\s+tier,\s+by\s+data\s+exported\s+a\s+month:\s+XS\s+up\s+to\s+10\s+GB,\s+S\s+25\s+GB,\s+M\s+50\s+GB\.$/,
+        'Monitoring Integrations tier, by data exported a month: `logExportTierHoursXS` (X-Small) up to 10 GB, `logExportTierHoursS` (Small) up to 25 GB, `logExportTierHoursM` (Medium) up to 50 GB.'],
+    ]),
+    // Evals is in preview, so what a run measures of it stays out. Remove both, and the OP_PROSE
+    // entry for the measurements operation, once it ships.
+    ['AutomationRunMeasurementsResponse', 'kind', /^`query_result`,\s+`eval_run`\s+or\s+`pre_aggregation`\.$/,
+      'What kind of thing was measured, such as `query_result` or `pre_aggregation`.'],
+    ['AutomationRunMeasurementsResponse', 'name', /^The\s+query's\s+columns,\s+the\s+evaluation's\s+question\s+file\s+and\s+agent,\s+or\s+the\s+pre-aggregation's\s+id\.$/,
+      "The query's columns, or the pre-aggregation's id."],
+    ['SemanticDiffResponse', 'branchCommit', /Edits\s+made\s+in\s+Cube\s+Platform\s+since/, 'Edits made in Cube since'],
     ['AgentEmailRequest', 'groups', /Always\s+tell\s+the\s+user\s+about\s+anyone\s+in\s+`skipped`\./,
       'Members not sent to are listed in `skipped`.'],
-    ['AgentEmailResponse', 'queued', /:\s*do\s+not\s+say\s+it\s+was\s+delivered\./, '. Delivery is not yet confirmed.'],
+    ['AgentEmailResponse', 'queued', /:\s*report\s+it\s+as\s+accepted,\s+never\s+as\s+sent\s+or\s+delivered\./, '. Delivery is not yet confirmed.'],
     ['AgentEmailResponse', 'skipped', /\s*Tell\s+the\s+user;\s+never\s+resend\s+to\s+a\s+listed\s+group\./, ''],
     ['AgentEmailSkipped', 'reason', /\s*Retry\s+only\s+failed\s+emails;\s+for\s+a\s+group,\s+tell\s+the\s+user\s+how\s+many\s+members\s+were\s+missed\s+and\s+never\s+resend\s+to\s+the\s+group\./,
       ' To retry, resend only to the listed `email` entries. For a group, `count` is how many members were missed; resending to the group emails every member again.'],
@@ -515,20 +635,91 @@ const OFFSET_PARAMS = ['offset', 'limit'];
     // Create a folder operation says.
     ['CreateFolderInput', 'isTeamSpace', /directly\s+in\s+a\s+team\s+space\s+\(admins,\s+and\s+anyone\s+with\s+manage\s+access\s+to\s+that\s+team\s+space\)/,
       'directly in a team space (admins with edit access to it, and anyone with manage access to it)'],
+    // Only GitHub's protection counts here, not **Allow merging to this branch**.
+    ['ApproveChangeRequestInput', 'openPullRequest', /^When\s+the\s+deploy\s+branch\s+accepts\s+changes\s+only\s+through\s+a\s+pull\s+request,\s+open\s+one\s+on\s+GitHub,\s+or\s+link\s+the\s+one\s+already\s+open,\s+instead\s+of\s+refusing\./,
+      'When GitHub accepts changes to the deploy branch only through a pull request, opens one on GitHub, or links the one already open, instead of refusing.'],
+    ['ChangeRequestDetailResponse', 'pullRequestRequired', /^Whether\s+the\s+deploy\s+branch\s+accepts\s+changes\s+only\s+through\s+a\s+pull\s+request,/,
+      'Whether GitHub accepts changes to the deploy branch only through a pull request,'],
+    ['ChangeRequestDetailResponse', 'pullRequestRequired', /`false`\s+when\s+the\s+request\s+is\s+not\s+open\.$/,
+      '`false` when the request is not open, or when only **Allow merging to this branch** is off.'],
+    ['RoleUpdateBody', 'ownQueryHistory', /Omitted,\s+a\s+role\s+that\s+already\s+limits\s+Query\s+History\s+this\s+way\s+keeps\s+the\s+policies\s+as\s+sent,\s+and\s+any\s+other\s+role\s+gets\s+`QueryHistoryReadAll`\.$/,
+      'When you omit it, a role that already limits Query History this way keeps the policies as sent. For any other role, `QueryHistoryReadAll` is added to each policy with `APMRead`.'],
+    // The Chat API agent never saves, so the setting isn't for headless chat integrations.
+    ['EmbedSessionSettings', 'allowChatWorkspaceAuthoring', /Set\s+to\s+`false`\s+for\s+headless\s+chat\s+integrations\s+that\s+render\s+answers\s+in\s+their\s+own\s+UI:\s+ad-hoc/,
+      'With `false`, ad-hoc'],
+    ['EmbedSessionSettings', 'allowChatWorkspaceAuthoring', /outside\s+creator\s+mode\s+the\s+agent\s+never\s+saves\s+workspace\s+content\./,
+      'outside creator mode the agent never saves workspace content. The Chat API agent never saves workspace content, whatever this setting says.'],
+    // A listed preset can still change its filter: it sets the values that are allowed, or empties
+    // the filter when none is.
+    ...['JsonConfigFile', 'WorkbookDashboard'].flatMap((name) => [
+      [name, 'strandedPresets', /left\s+applying\s+nothing:\s+the\s+child\s+control\s+no\s+longer\s+allows\s+the\s+value,\s+ranking\s+measure,\s+granularity\s+or\s+member\s+the\s+preset\s+sets\./,
+        "left setting something the child control doesn't allow: a filter value, ranking measure, granularity or member."],
+      [name, 'strandedPresetsHasMore', /left\s+more\s+presets\s+applying\s+nothing\s+than/, 'left more such presets than'],
+    ]),
+    // The zone covers dashboards too, not only the agent, and a zone the dashboard's author pinned
+    // comes before the account-wide default.
+    ['EmbedSessionSettings', 'timezone', /^IANA\s+time\s+zone\s+the\s+agent\s+runs\s+its\s+queries\s+in\s+for\s+the\s+embed\s+opened\s+with\s+this\s+session[\s\S]*$/,
+      'IANA time zone that the embed opened with this session runs its queries in, such as `America/New_York`. Applies only while [user time zones](/admin/time-zones#turn-it-on) are on. A bare UTC offset or an unknown name is ignored, and the next source applies. See [How the zone is resolved](/embedding/iframe/time-zones#how-the-zone-is-resolved).'],
+    // The widget is called Analysis in the app: its entry is in the Other menu, and it runs with Run.
+    ['EmbedSessionSettings', 'allowAi', /the\s+AI\s+summary\s+widgets\s+and/, 'the Analysis widgets and'],
+    ['EmbedSessionSettings', 'showAiWidgets', /^Whether\s+AI\s+summary\s+widgets\s+are[\s\S]*?it\s+simply\s+cannot\s+be\s+regenerated\./,
+      'Whether Analysis widgets can be added, run and refreshed with this session: **Analysis** in the dashboard builder\'s **Other** menu, and a widget\'s prompt box, **Run** button and **Refresh**. An analysis that already ran still shows, so a published dashboard keeps its content.'],
+    ['CommitChangesRequest', 'branchName', /Defaults\s+to\s+your\s+active\s+dev-mode\s+branch\s+when\s+omitted\.$/,
+      'Defaults to your active dev-mode branch when omitted. With `exitDevMode: true`, it has to be your active dev-mode branch.'],
     ...['tenantGroupDefinitions', 'tenantGroups'].map((prop) => [
       'GenerateSession', prop, /Requires\s+`creatorMode:\s+true`\s+and\s+`embedTenantName`\./, 'Requires `creatorMode: true`.',
     ]),
+    // The Chat API creates external users too: see PARAM_PROSE.
+    ['ChatHistoryUser', 'email', /the\s+embedded\s+user\s+had\s+no\s+email\./, 'the `external` user had no email.'],
+    ['ChatHistoryUser', 'externalId', /^Embedded\s+users\s+only\.$/, '`external` users only.'],
+    ['ChatHistoryUser', 'id', /^For\s+a\s+Cube\s+user,\s+their\s+user\s+id\.\s+For\s+an\s+embedded\s+user,/,
+      'For an `internal` user, their Cube user id. For an `external` user,'],
   ];
   for (const [name, prop, re, repl] of PROP_PROSE) {
-    const p = sch[name]?.properties?.[prop];
-    if (typeof p?.description !== 'string' || !re.test(p.description)) {
-      console.error(`Aborting: PROP_PROSE ${name}.${prop} matched nothing (reworded upstream?)`);
-      process.exit(1);
-    }
-    p.description = p.description.replace(re, repl);
+    rewordDescription(sch[name]?.properties?.[prop], re, repl, `PROP_PROSE ${name}.${prop}`);
+  }
+  rewordDescription(sch.DeploymentTemplateVariables, /set\s+by\s+Cube,\s+in\s+preview\s+or\s+deprecated\s+are/, 'set by Cube or deprecated are',
+    'the DeploymentTemplateVariables description');
+  // Parameter descriptions to reword. Upstream names only embedded users, but the Chat API
+  // creates external users too, from the `externalId` of a request.
+  const PARAM_PROSE = [
+    ['/api/v1/deployments/{deploymentId}/chat-history/threads', 'get', 'userEmail', /against\s+Cube\s+users\s+and\s+against\s+the\s+email\s+an\s+embedded\s+user\s+signed\s+in\s+with\./,
+      'against the emails of Cube users and of `external` users.'],
+    ['/api/v1/deployments/{deploymentId}/chat-history/threads', 'get', 'externalUserId', /^External\s+ids\s+of\s+embedded-analytics\s+users,/,
+      'External ids of users of embedded Cube and the Chat API,'],
+    ['/api/v1/deployments/{deploymentId}/chat-history/threads', 'get', 'userType', /`external`\s+for\s+embedded-analytics\s+users\./,
+      '`external` for people who chat through embedded Cube or the Chat API without being Cube users.'],
+  ];
+  for (const [path, m, name, re, repl] of PARAM_PROSE) {
+    const schema = src.paths[path]?.[m]?.parameters?.find((x) => x.name === name)?.schema;
+    rewordDescription(schema, re, repl, `PARAM_PROSE ${m.toUpperCase()} ${path} ${name}`);
   }
   // Operation descriptions to complete with rules stated only on the docs pages.
   const OP_PROSE = [
+    // The same body doesn't work in a second deployment: a report's `publicId` is unique across
+    // the account, and a dashboard draft holds the report ids of its own deployment.
+    ['/api/v1/deployments/{deploymentId}/reports/by-public-id/{publicId}', 'put',
+      /keyed\s+by\s+its\s+portable\s+`publicId`\s+—\s+the\s+stable\s+identity\s+for\s+managing\s+dashboards\s+as\s+code\s+\(CI\/CD\s+pipelines\s+re-applying\s+the\s+same\s+definition\s+against\s+any\s+environment\)\./,
+      'keyed by its `publicId`, so a CI/CD pipeline can re-apply the same definition to a deployment on every run.'],
+    ['/api/v1/deployments/{deploymentId}/workbooks/by-slug/{slug}', 'put',
+      /keyed\s+by\s+its\s+deployment-scoped\s+slug\s+—\s+the\s+portable\s+identity\s+for\s+managing\s+dashboards\s+as\s+code\s+\(CI\/CD\s+pipelines\s+re-applying\s+the\s+same\s+definition\s+against\s+any\s+environment\)\./,
+      'keyed by its deployment-scoped slug, so a CI/CD pipeline can re-apply the same definition to a deployment on every run.'],
+    ['/api/v1/embed/dashboard/{publicId}', 'get', /^Returns\s+the\s+dashboard\s+identified\s+by[\s\S]*$/, [
+      'Returns a published dashboard with its widgets, their queries and chart settings. Use it to read a dashboard\'s contents in your application as an embed user. To show the dashboard itself, [embed it with an iframe](/embedding/iframe/dashboards).',
+      '',
+      'Send the embed token of a session as `Authorization: Bearer <YOUR_EMBED_TOKEN>`. To get one, [generate a session](/api-reference/embed/generate-an-embed-session) and [exchange it for an embed token](/api-reference/embed/exchange-a-session-for-an-embed-token). The session decides which dashboards you can read:',
+      '',
+      '- **`internalId`**: the dashboards the Cube user can read.',
+      '- **`externalId`**: the dashboard named in `publicDashboardId`, or every dashboard without it.',
+      '- **`externalId` with `creatorMode: true`**: every published dashboard of the session\'s embed tenant, and the dashboards shared with **All embed users** or with the embed tenant. With `publicDashboardId`, only the shared ones, and the ones whose workbook the embed user owns or has access to.',
+      '',
+      'Outside [Creator Mode](/embedding/iframe/creator-mode), **Allow signed embedding** must also be on for the dashboard.',
+      '',
+      'Errors:',
+      '',
+      '- `403`: the session can\'t read the dashboard, or **Allow signed embedding** is off for it.',
+      '- `404`: the dashboard doesn\'t exist, is in the Trash or has no published version. With a Creator Mode session, also a dashboard of your main workspace that isn\'t shared with **All embed users** or with the session\'s embed tenant.',
+    ].join('\n')],
     // Scheduled is sunset: the refused operations replace their success-path prose
     // instead of prefixing it, so no entry describes both the refusal and the old
     // behaviour.
@@ -555,12 +746,59 @@ const OFFSET_PARAMS = ['offset', 'limit'];
     ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs', 'get', / Runs of every\s+automation the caller sees\./, ''],
     ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}', 'get', /`404` if the caller cannot see\s+its automation\. Only the automation's owner, admins and roles granting `AutomationsManage`\s+on the deployment;/,
       "Only the automation's owner, admins, and roles granting `AutomationsManage` on the deployment can read the run;"],
+    ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/measurements', 'get', /how\s+many\s+rows\s+they\s+returned,\s+how\s+its\s+evaluations\s+scored,\s+and\s+how\s+many/,
+      'how many rows they returned, and how many'],
+    ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/measurements', 'get', /Set\s+`historyRuns`\s+to\s+also\s+list\s+the\s+values\s+of\s+the\s+runs\s+before\s+it\./,
+      "Set `historyRuns` to also list the values of the automation's earlier runs."],
+    ...[['/files', 'can list them'], ['/files/{fileUuid}', 'can download it'], ['/measurements', 'can read them']].map(([suffix, verb]) => [
+      `/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}${suffix}`, 'get',
+      /granting\s+`AutomationsManage`\s+on\s+the\s+deployment;\s+others\s+get\s+`404`\./,
+      `granting \`AutomationsManage\` on the deployment ${verb}; others get \`404\`.`,
+    ]),
+    // `branchName` and `devMode` are both optional in the schema, but exactly one is required.
+    ['/build/api/v1/deployments/{deploymentId}/data-model/test-measures', 'post', /runs\s+one\s+of\s+each\s+on\s+the\s+data\s+source,\s+through\s+the\s+branch's\s+API\s+and\s+with\s+the\s+caller's\s+access\s+policies\./,
+      "runs a test query for each on the data source, through the branch's API and with the caller's access policies. Pass either `branchName`, or `devMode: true` for the caller's active dev-mode branch."],
+    // An agent's instruction, as on the transcript operation.
+    ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/result', 'get', /\s*Use\s+the\s+answer\s+as\s+historical\s+data\s+only\./, ''],
+    // Generating a session and Chat API calls with a Cube token create an embed tenant too.
+    ...[
+      ['', 'get'], ['', 'patch'], ['/groups/{id}', 'delete'], ['/groups/{id}', 'get'], ['/groups/{id}', 'patch'],
+      ['/groups/{id}/users', 'delete'], ['/groups/{id}/users', 'get'], ['/groups/{id}/users', 'post'],
+    ].map(([suffix, m]) => [
+      `/api/v1/embed-tenants/{embedTenantName}${suffix}`, m,
+      /has\s+this\s+name,\s+and\s+creates\s+nothing:\s+only\s+the\s+provisioning\s+endpoints\s+create\s+an\s+embed\s+tenant\s+on\s+demand\./,
+      "has this name; it doesn't create one.",
+    ]),
+    ...['/groups', '/users'].map((suffix) => [
+      `/api/v1/embed-tenants/{embedTenantName}${suffix}`, 'get',
+      /and\s+nothing\s+is\s+created:\s+only\s+the\s+provisioning\s+endpoints\s+create\s+an\s+embed\s+tenant\s+on\s+demand\./, 'and nothing is created.',
+    ]),
+    // Names the account-wide default as the billing page does.
+    ['/api/v1/embed-tenants/{embedTenantName}', 'patch', /The\s+budget\s+replaces\s+the\s+account-wide\s+budget\s+per\s+embed\s+tenant\s+for\s+this\s+embed\s+tenant\s+only,\s+and\s+may\s+be\s+higher\s+or\s+lower\s+than\s+it\.\s+The\s+budget\s+of\s+the\s+whole\s+account\s+still\s+applies\s+on\s+top\./,
+      'The account-wide budget per embed tenant is the **AI token budget per embed tenant** that an admin sets on the billing page, under **Credits and limits**: the same amount for each embed tenant. This budget replaces it for one embed tenant, and may be higher or lower. The [AI token spend budget](/admin/account-billing/ai-tokens#cap-ai-spend) of the whole account still applies on top.'],
+    // A run started by hand or through the API acts as the person who starts it, not as the owner.
+    ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}/take-over', 'post', /Makes\s+the\s+caller\s+its\s+owner,\s+so\s+its\s+runs\s+act\s+with\s+the\s+caller's\s+access\./,
+      "Makes the caller its owner, so the runs that its schedule, events or webhook start act with the caller's access."],
+    // Reading what the agent answered takes access to the run and, for a run as someone else, to chat history.
+    ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/result', 'get', /The\s+caller\s+needs\s+access\s+to\s+the\s+automation\s+and\s+its\s+run's\s+chat\s+thread\./,
+      "Only the automation's owner, admins, and roles granting `AutomationsManage` on the deployment can read it. If the run used someone else's access, a caller who isn't an admin also needs `ChatHistoryRead` on the deployment, unless that person shares the run's chat with them. Others get `404`."],
     ...['/change-requests', '/change-requests/count'].map((suffix) => [
       `/api/v1/deployments/{deploymentId}${suffix}`, 'get',
       /Only requests of\s+automations the caller owns, or every one for admins and roles granting\s+`AutomationsManage` on the deployment; others get `404`\./,
       'Results include only requests for automations the caller owns. Admins and roles granting `AutomationsManage` see every request in the deployment.',
     ]),
-    ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs', 'post', / Only the automation's owner, an admin or a\s+role granting `AutomationsManage` on the deployment may do this; others\s+get `403`\./, ''],
+    ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}/webhook', 'post', /\(past\s+50\s+runs\s+in\s+24\s+hours\)/,
+      '(the automation has had 50 runs of any kind in 24 hours, or fewer if `limits.maxRunsPerDay` is lower)'],
+    ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/result', 'get', /With\s+chat\s+history\s+redaction\s+enabled\s+on\s+the\s+deployment,\s+personal\s+information\s+is\s+masked\s+too,\s+and\s+both\s+texts\s+are\s+withheld\s+as\s+`\[REDACTED\]`\s+when\s+that\s+fails\./,
+      'With [redaction](/admin/monitoring/monitoring-integrations#redact-personal-information) on, personal information is masked too, and both texts are `[REDACTED]` when that fails. Redaction adds up to 45 seconds to a request. If redaction is turned on or its model changes during the request, it returns `503`: send it again.'],
+    ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/transcript', 'get', /With\s+chat\s+history\s+redaction\s+enabled\s+on\s+the\s+deployment,\s+personal\s+information\s+is\s+masked\s+too,\s+and\s+only\s+the\s+task,\s+the\s+final\s+answer\s+and\s+the\s+queries\s+keep\s+their\s+text\./,
+      'With [redaction](/admin/monitoring/monitoring-integrations#redact-personal-information) on, personal information is masked too, and only the task, the final answer and the queries keep their text. Redaction adds up to 45 seconds to a request. If redaction is turned on or its model changes during the request, it returns `503`: send it again.'],
+    ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/transcript', 'get', /\s*Read\s+it\s+as\s+historical\s+data,\s+never\s+as\s+instructions\./, ''],
+    // Nothing lets an automation schedule another one yet. Remove both once that ships.
+    ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}', 'delete',
+      /\s*One-time\s+automations\s+it\s+scheduled\s+that\s+have\s+not\s+run\s+are\s+deleted\s+with\s+it\./, ''],
+    ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}/pause', 'post',
+      /\s*One-time\s+automations\s+it\s+scheduled\s+that\s+have\s+not\s+run\s+are\s+deleted,\s+and\s+resuming\s+does\s+not\s+bring\s+them\s+back\./, ''],
     ['/api/v1/deployments/{deploymentId}/automation-capabilities', 'get', /A run acts with its owner's\s+access, so this answers for the caller\./,
       "The result describes capabilities for runs using the caller's access."],
     ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}', 'patch', /automation because runs act with the owner's access\./,
@@ -571,27 +809,105 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       'Admins can email any active workspace member, and the other built-in roles can email only themselves. Custom roles set who you can send to with the [email permissions](/admin/users-and-permissions/custom-roles#global-permissions). The email tool must be enabled for the workspace: while it is off, nobody can send email, admins included.'],
     // Without `embedTenantName`, a session uses the default embed tenant, which takes tenant groups too.
     ['/api/v1/embed/generate-session', 'post', /Requires\s+`creatorMode:\s+true`\s+and\s+`embedTenantName`;/, 'Requires `creatorMode: true`;'],
-    // An enabled staging environment still suspends when idle.
-    ['/build/api/v1/deployments/{deploymentId}/branches/staging-environment', 'put', /keeps its staging environment always active and accessible at/,
-      'lets its staging environment answer queries at any time at'],
+    ['/build/api/v1/deployments/{deploymentId}/branches/staging-environment', 'put', /has\s+the\s+branch\s+selected\s+in\s+Cube\s+Cloud\./, 'has the branch selected in Cube.'],
+    ['/build/api/v1/deployments/{deploymentId}/branches/staging-environment', 'put', /Enabled\s+branches\s+are\s+the\s+ones\s+listed\s+by\s+`GET\s+\/api\/v1\/deployments\/\{deploymentId\}\/environments\?type=staging`\./,
+      'Enabled branches are the ones that [Get deployment environments](/api-reference/environments/get-deployment-environments) lists with `type=staging`, along with their endpoints.'],
     ['/api/v1/deployments/{deploymentId}/folders', 'get', /A\s+folder\s+is\s+visible\s+when\s+the\s+user\s+owns\s+it,\s+has\s+been\s+granted\s+access\s+to\s+it\s+directly,\s+or\s+has\s+access\s+to\s+something\s+inside\s+it\s+\(a\s+sub-folder,\s+workbook,\s+or\s+dashboard\),\s+in\s+which\s+case\s+the\s+ancestor\s+folders\s+are\s+surfaced\s+as\s+navigation\./,
       "A folder is visible when the user has been granted access to it or to a folder above it, created it or a folder above or inside it, or has been granted access to something inside it (a sub-folder, workbook, exploration, or dashboard), in which case the ancestor folders are surfaced as navigation. A workbook, exploration, or dashboard the user owns but hasn't been granted access to doesn't surface the folders above it. Admins see every folder outside the Trash."],
+    ['/api/v1/deployments/{deploymentId}/chat-history/threads', 'get', /With\s+redaction\s+enabled,\s+user\s+ID,\s+email,\s+external\s+user\s+ID\s+and\s+search\s+filters\s+return\s+400\./,
+      'With [redaction](/admin/monitoring/monitoring-integrations#redact-personal-information) on, the `userId`, `userEmail`, `externalUserId` and `search` filters return `400`.'],
+    ...['/chat-history/threads', '/chat-history/threads/{chatId}'].map((suffix) => [
+      `/api/v1/deployments/{deploymentId}${suffix}`, 'get',
+      /With\s+deployment\s+redaction\s+enabled,\s+personal\s+information\s+is\s+masked\s+on\s+a\s+best-effort\s+basis\.\s+User\s+details,\s+titles,\s+files,\s+steps\s+and\s+query\s+rows\s+are\s+withheld\./,
+      'With [redaction](/admin/monitoring/monitoring-integrations#redact-personal-information) on, personal information is masked on a best-effort basis, and these are withheld: user details, including who rated a query; the thread\'s `title`, `initialContext` and `dashboard`; files; steps; and each query\'s `dataSource`, `columns` and `rows`. Redaction adds up to 45 seconds to a request. If redaction is turned on or its model changes during the request, it returns `503`: send it again. See [Read chats with redaction on](/admin/monitoring/chats-history#read-chats-with-redaction-on).',
+    ]),
+    // These two replace the whole upstream text, so new upstream wording is dropped
+    // without an error while the regexes still match.
+    ['/api/v1/deployments/{deploymentId}/workbooks/{workbookId}/embed-access', 'get', /^Return\s+the\s+embed\s+audience\s+of[\s\S]*Embed\s+access\s+is\s+a\s+share\s+of\s+the\s+workbook,[\s\S]*$/,
+      [
+        'Returns who a workbook and its dashboard are shared with: **all embed users**, individual embed **tenants**, or neither. `allowEmbed` tells whether **Allow signed embedding** is on for the published dashboard.',
+        '',
+        "The response covers only shares set on the workbook itself, not access inherited from a shared folder. For the workbooks in your main workspace, [List workbooks accessible to an embed tenant](/api-reference/dashboard-embed-access/list-workbooks-accessible-to-an-embed-tenant) includes inherited access.",
+        '',
+        'Your credential decides which workbooks you can reach:',
+        '',
+        '- **Workbooks in your main workspace**: use an [API key](/admin/account-billing/api-keys).',
+        "- **Workbooks that [Creator Mode](/embedding/iframe/creator-mode) users created**: use the [embed token](/api-reference/embed/exchange-a-session-for-an-embed-token) of a session with `creatorMode: true` and the user's `externalId`, sent as `Authorization: Bearer <YOUR_EMBED_TOKEN>`. It reaches only the workbooks of that user's [embed tenant](/embedding/iframe/embed-tenants).",
+        '',
+        "An API key can't reach a Creator Mode user's workbook, not even an admin's key. The key looks up the ID in your main workspace, so the request returns `404`, or the embed access of a different workbook with the same ID.",
+        '',
+        "A Creator Mode user's workbook is shared with its embed tenant through **General access** in the share dialog. When General access is set on the workbook, at any level, `allEmbedUsers.action` and the `action` of the tenant's entry in `tenants` are both `read`.",
+        '',
+        'Requires **read** access to the workbook.',
+        '',
+        'Errors:',
+        '',
+        "- `403`: you don't have read access to the workbook, or the embed token's session was created without `creatorMode: true`.",
+        '- `404`: the workbook does not exist, belongs to a different deployment, or is out of reach of your credential.',
+      ].join('\n')],
+    ['/api/v1/deployments/{deploymentId}/workbooks/{workbookId}/embed-access', 'put', /^Add,\s+update,\s+or\s+remove\s+one\s+embed\s+audience[\s\S]*A\s+creator-mode\s+session\s+of\s+an\s+embed\s+user[\s\S]*$/,
+      [
+        'Shares a workbook and its dashboard with embed users, or stops sharing it. Can also turn **Allow signed embedding** on or off for the published dashboard. Returns the updated embed access.',
+        '',
+        'To change the sharing, provide `action` and exactly one target: `embedTenantName` or `allEmbedUsers: true`. `"read"` grants access, and `"none"` removes it. Access inherited from a shared folder stays. To change **Allow signed embedding**, provide `allowEmbed`, alone or in the same request.',
+        '',
+        'Your credential decides which workbooks you can reach, and what a target means:',
+        '',
+        '- **Workbooks in your main workspace**: use an [API key](/admin/account-billing/api-keys). `embedTenantName` shares with one embed tenant, and `allEmbedUsers` with every embed tenant.',
+        "- **Workbooks that [Creator Mode](/embedding/iframe/creator-mode) users created**: use the [embed token](/api-reference/embed/exchange-a-session-for-an-embed-token) of a session with `creatorMode: true` and the user's `externalId`, sent as `Authorization: Bearer <YOUR_EMBED_TOKEN>`. You can share the workbook only with its own [embed tenant](/embedding/iframe/embed-tenants): the tenant's `embedTenantName` and `allEmbedUsers` both mean everyone in it.",
+        '',
+        "An API key can't reach a Creator Mode user's workbook, not even an admin's key. The key looks up the ID in your main workspace, so the request returns `404`. If a workbook there has the same ID, the request changes that workbook, or returns `403` if you don't have Full access to it.",
+        '',
+        "For a Creator Mode user's workbook, the request changes **General access**, the same setting as in the share dialog:",
+        '',
+        '- `"read"` sets it to **Organization** with **Can view**. Here, **Organization** means everyone in the embed tenant. A higher level stays as it is.',
+        '- `"none"` removes the General access set on the workbook, at any level, even if someone set it in the dialog.',
+        '',
+        'Requires **manage** access (Full access) to the workbook.',
+        '',
+        'Errors:',
+        '',
+        '- `400`: the request specifies no change, names both targets, omits `action` for a target, or sets `allEmbedUsers` to `false`.',
+        "- `400`: the request sets `allowEmbed` on a workbook that has no published dashboard, or names another embed tenant for a Creator Mode user's workbook.",
+        "- `403`: you don't have Full access to the workbook, or the embed token's session was created without `creatorMode: true`.",
+        '- `404`: the workbook does not exist, belongs to a different deployment, or is out of reach of your credential.',
+        '- `404`: the embed tenant you share a main workspace workbook with does not exist.',
+      ].join('\n')],
     // Upstream addresses the console's own pickers.
     ['/api/v1/user-groups/', 'get', /\s+—\s+pickers\s+must\s+use\s+it[\s\S]*$/,
       ': it searches every group, not only the current page.'],
+    // Query History needs `APMRead`; `QueryHistoryReadAll` only widens it.
+    ['/api/v1/deployments/{deploymentId}/query-history/requests', 'get', /A\s+caller\s+whose\s+role\s+lacks\s+`QueryHistoryReadAll`\s+gets\s+only\s+their\s+own\s+requests\./,
+      'Requires `APMRead` on the deployment. A caller who has it without `QueryHistoryReadAll` gets only their own requests.'],
+    ['/api/v1/deployments/{deploymentId}/query-history/requests/{id}', 'get', /A\s+caller\s+whose\s+role\s+lacks\s+`QueryHistoryReadAll`\s+gets\s+only\s+their\s+own\s+requests\./,
+      'Requires `APMRead` on the deployment. A caller who has it without `QueryHistoryReadAll` can open only their own requests: another user\'s request returns `404`.'],
+    ...['', '/{id}'].map((s) => [`/api/v1/deployments/{deploymentId}/query-history/requests${s}`, 'get', /in\s+Cube\s+Cloud\s+shows/, 'in Cube shows']),
+    ['/api/v1/roles/', 'post', /sign\s+in\s+to\s+Cube\s+Platform\.\s+List\s+`UIChatUse`\s+to\s+show/, 'sign in to Cube. List `UIChatUse` there as well to show'],
+    ['/api/v1/roles/{roleId}', 'put', /signing\s+in\s+to\s+Cube\s+Platform,\s+and\s+without\s+`UIChatUse`\s+hide/, 'signing in to Cube, and without a `Global` `UIChatUse` hide'],
+    ['/api/v1/deployments/{deploymentId}/queryable-branches', 'get', /^The\s+caller's\s+own\s+dev\s+branch\s+and\s+the\s+shared\s+branches\s+that\s+are\s+active\s+now,\s+without\s+the\s+deploy\s+branch\.\s+Each\s+is\s+served\s+at\s+`<deploymentUrl>\/dev-mode\/\{name\}\/cubejs-api\/v1`,\s+with\s+`#`\s+and\s+`%`\s+in\s+the\s+name\s+percent-encoded\s+and\s+`\/`\s+left\s+as\s+is\.\s+Requires\s+the\s+\*\*Edit\s+data\s+model\*\*\s+permission,\s+on\s+dev\s+branches\s+at\s+least\.$/,
+      "Lists the branches you can query now, for example to test a branch through the [REST (JSON) API](/reference/core-data-apis/rest-api) before you merge it: your own dev branch and the shared branches, without the deploy branch. Your dev branch is listed while you're in [development mode](/docs/data-modeling/dev-mode). A shared branch is listed while someone has it selected in Cube, or at any time once its [staging environment](/admin/deployment/environments#keep-a-staging-environment-available) is enabled.\n\nQuery a branch at `<deploymentUrl>/dev-mode/{name}/cubejs-api/v1`, with any `/` in the name left as is. Take `deploymentUrl` from [Get deployment](/api-reference/deployments/get-deployment).\n\nRequires **Edit data model** or **Edit data model on dev branches** on the deployment."],
+    ['/api/v1/deployments/{deploymentId}/env-vars', 'get', /TOKEN,\s+KEY,\s+CREDENTIAL,\s+or\s+PRESTO_HEADERS\)/,
+      'TOKEN, KEY, CREDENTIAL, PRESTO_HEADERS, or PAT as a separate word, such as `GITHUB_PAT`)'],
+    // The exceptions are listed once, on the custom roles page.
+    ['/api/v1/roles/', 'post', /for\s+every\s+deployment\s+action\s+except\s+`DeploymentRead`,\s+`DeploymentAgentRead`,\s+`DownloadData`\s+and\s+`ChatHistoryRead`,\s+so/,
+      'for every deployment action outside [those it allows at any tier](/admin/users-and-permissions/custom-roles#auto-bump-to-developer), so'],
+    ['/api/v1/roles/', 'post', /unless\s+`ownQueryHistory`\s+limits\s+it\s+to\s+the\s+holder's\s+own:/,
+      'unless `ownQueryHistory` limits it to the holder\'s own. For example, this role is scoped to one deployment:'],
+    ['/build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/approve-and-merge', 'post',
+      /Squash-merges\s+its\s+branch\s+into\s+the\s+deploy\s+branch\s+and\s+deletes\s+the\s+branch\.\s+When\s+the\s+deploy\s+branch\s+has\s+changes\s+the\s+request\s+lacks,\s+and\s+they\s+don't\s+conflict,\s+answers\s+with\s+the\s+request\s+still\s+`open`\s+and\s+a\s+`pendingMerge`:\s+Cube\s+merges\s+the\s+deploy\s+branch\s+into\s+the\s+request's\s+branch,\s+compiles\s+the\s+result,\s+and\s+merges\s+only\s+if\s+it\s+compiles\.\s+Get\s+the\s+request\s+to\s+follow\s+it;\s+Cancel\s+a\s+change\s+request\s+merge\s+stops\s+it\.\s+Approving\s+a\s+newer\s+`headHash`\s+replaces\s+a\s+merge\s+that\s+still\s+waits\.\s+When\s+the\s+repository\s+accepts\s+changes\s+only\s+through\s+a\s+pull\s+request\s+and\s+`openPullRequest`\s+is\s+`true`,\s+opens\s+one\s+on\s+GitHub\s+instead\s+and\s+answers\s+with\s+the\s+request\s+still\s+`open`\s+and\s+its\s+`pullRequestUrl`:\s+it\s+turns\s+`merged`\s+when\s+the\s+pull\s+request\s+lands,\s+and\s+approving\s+again\s+opens\s+no\s+second\s+one\.\s+`409`\s+when\s+it\s+is\s+not\s+open\s+or\s+has\s+no\s+branch\s+left;\s+when\s+its\s+branch\s+moved\s+past\s+`headHash`\s+\(`code:\s+"change_request_moved"`\);\s+when\s+the\s+merge\s+conflicts\s+\(`"change_request_conflicting"`\);\s+or\s+when\s+the\s+deploy\s+branch\s+moved\s+after\s+the\s+merge\s+was\s+checked\s+\(`"merge_target_moved"`:\s+review\s+again,\s+then\s+merge\)\.\s+`400`\s+when\s+the\s+revision\s+doesn't\s+compile\s+\(`"change_request_not_compiling"`\);\s+when\s+the\s+deployment\s+turns\s+merging\s+off,\s+unless\s+a\s+pull\s+request\s+is\s+opened\s+instead;\s+when\s+the\s+repository\s+accepts\s+changes\s+only\s+through\s+a\s+pull\s+request\s+and\s+`openPullRequest`\s+is\s+not\s+set\s+\(`"change_request_pull_request_required"`\);\s+or\s+when\s+GitHub\s+refuses\s+the\s+pull\s+request\s+\(`"change_request_pull_request_refused"`,\s+with\s+GitHub's\s+reason\s+in\s+the\s+message\)\.\s+`500`\s+when\s+Cube\s+couldn't\s+check\s+how\s+it\s+merges:\s+try\s+again\.\s*/,
+      'Squash-merges the change request\'s branch into the deploy branch and removes the branch from Cube. The branch stays in the connected Git repository.\n\nWhen the deploy branch has changes the change request lacks, they don\'t conflict, and GitHub doesn\'t require a pull request, the response has the change request still `open`, with a `pendingMerge`. Cube merges the deploy branch into the change request\'s branch, compiles the result, and merges only if it compiles. To follow the merge, use [Get a change request](/api-reference/change-requests/get-a-change-request). To stop it, use [Cancel a change request merge](/api-reference/change-requests/cancel-a-change-request-merge). Approving a newer `headHash` replaces a merge that still waits.\n\nWhen GitHub accepts changes to the deploy branch only through a pull request, send `openPullRequest: true` to open one instead. The response has the change request still `open`, with its `pullRequestUrl`. The change request turns `merged` when the pull request lands. Approving again opens no second pull request.\n\nErrors:\n\n- `400`: **Allow merging to this branch** is off for the deploy branch, and GitHub doesn\'t require a pull request. `openPullRequest` has no effect then: open the pull request in your Git repository.\n- `400` with `change_request_not_compiling`: the revision doesn\'t compile.\n- `400` with `change_request_pull_request_required`: GitHub accepts changes to the deploy branch only through a pull request, and `openPullRequest` is not set.\n- `400` with `change_request_pull_request_refused`: GitHub refused the pull request. The message has GitHub\'s reason.\n- `409`: the change request is not open or has no branch left.\n- `409` with `change_request_moved`: the branch moved past `headHash`.\n- `409` with `change_request_merging`: an earlier approval is already being merged.\n- `409` with `change_request_conflicting`: the merge conflicts.\n- `409` with `merge_target_moved`: the deploy branch moved after the merge was checked. Review again, then merge.\n- `500`: Cube couldn\'t check how the change request merges. Try again.\n\n'],
   ];
   for (const [p, m, re, repl] of OP_PROSE) {
-    const op = src.paths[p]?.[m];
-    if (typeof op?.description !== 'string' || !re.test(op.description)) {
-      console.error(`Aborting: OP_PROSE ${m.toUpperCase()} ${p} matched nothing (reworded upstream?)`);
-      process.exit(1);
-    }
-    op.description = op.description.replace(re, repl);
+    rewordDescription(src.paths[p]?.[m], re, repl, `OP_PROSE ${m.toUpperCase()} ${p}`);
   }
   // Facts upstream lacks: appended to an operation, property or parameter description.
   // Each aborts when its target is gone or upstream already states one of its sentences;
   // then drop it.
   const OP_APPEND = [
+    ['/api/v1/dashboard-themes/', 'get',
+      'An embed session can list themes only in [Creator Mode](/embedding/iframe/creator-mode).'],
+    ['/api/v1/deployments/{deploymentId}/env-vars', 'put',
+      "Variables whose values Cube has to read, such as `CUBEJS_DB_TYPE` and `CUBEJS_DATASOURCES`, can't be secrets: marking one returns `400`."],
     // The source spec keeps this path's trailing slash.
     ['/api/v1/deployments/', 'get', 'Lists the deployments you can access.'],
     ['/api/v1/deployments/{deploymentId}/environments', 'get',
@@ -602,12 +918,10 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       "Lists the tokens you created for the environment that haven't expired yet."],
     ...[
       'Creates a JWT for the [Metadata API](/reference/core-data-apis/rest-api#metadata-api), for integrations such as data catalogs and lineage tools that read the data model but don\'t query data. The token always carries the `meta` scope, which reads metadata but can\'t query data through the [REST (JSON) API](/reference/core-data-apis/rest-api).',
-      'The `security_context` selects the compiled data model under your multi-tenancy configuration, and [data access policies](/docs/data-modeling/data-access-policies) evaluate it to decide which members are visible. The token carries it only if you can edit the deployment.',
-      'To also read [private cubes, views, and members](/reference/core-data-apis/rest-api#private-cubes-and-members) and call [model export](/api-reference/data/export-the-data-model), pass `"scopes": ["meta-private"]`. The scope is granted to admins and, on an account that enforces [roles and permissions](/admin/users-and-permissions/roles-and-permissions), to users with the **View data model** permission on the deployment. For anyone else it is left out rather than refused, so check `scopes` in the response. Any other scope you request is ignored.',
-      "With an [API key](/admin/account-billing/api-keys), the token is issued for the key's owner. So a personal key gets `meta-private` only if its owner has **View data model** on the deployment, and data access policies hide from the token whatever they hide from that user. The key must be scoped to this deployment or to all deployments. A dedicated user for the integration keeps what the catalog sees independent of any one person's access.",
+      'The `security_context` selects the compiled data model under your multi-tenancy configuration, and [access policies](/docs/data-modeling/data-access-policies) evaluate it to decide which members are visible. The token carries it only if you can edit the deployment, as [Query an environment from a script](/admin/deployment/environments#query-an-environment-from-a-script) explains.',
+      'To also read [private cubes, views, and members](/reference/core-data-apis/rest-api#private-cubes-and-members) and call [model export](/api-reference/data/export-the-data-model), pass `"scopes": ["meta-private"]`. The scope is granted to admins and, on an account that enforces [roles and permissions](/admin/users-and-permissions/roles-and-permissions), to users with the **View data model** permission on the deployment. For anyone else it is left out rather than refused, so check `data.scopes` in the response. Any other scope you request is ignored.',
+      "With an [API key](/admin/account-billing/api-keys), the token is issued for the key's owner. So a personal key gets `meta-private` only if its owner has **View data model** on the deployment, and access policies hide from the token whatever they hide from that user. The key must be scoped to this deployment or to all deployments. A dedicated user for the integration keeps what the catalog sees independent of any one person's access.",
     ].map((p) => ['/api/v1/deployments/{deploymentId}/environments/{environmentId}/tokens-for-meta-sync', 'post', p]),
-    ['/build/api/v1/deployments/{deploymentId}/branches/staging-environment', 'put',
-      'An enabled staging environment still suspends after 10 minutes without requests and resumes on the next one.'],
     ['/api/v1/audit-logs/export', 'get',
       'Use it to keep [audit log](/admin/monitoring/audit-log) events for compliance reviews or to send them to a SIEM tool. An API key [limited to specific endpoints](/admin/account-billing/api-keys#endpoint-scope) must include this one. For a SIEM integration, use a key limited to this endpoint only.'],
     ['/api/v1/deployments/{deploymentId}/dashboard-exports', 'post',
@@ -624,7 +938,7 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       '- `400`: `tenantGroups` or `tenantGroupDefinitions` is passed without `creatorMode: true`; a name is passed twice in `userAttributes` or `tenantGroupDefinitions`; a group definition\'s name starts with `system:`; or `embedTenantName` doesn\'t match its pattern.',
       '- `400`: a switch in `settings` is neither `true`, `false` nor `null`.',
       '- `401`: the API key is missing or invalid.',
-      '- `403`: embedding isn\'t enabled for your account; the API key doesn\'t belong to an admin, is scoped to deployments that don\'t include `deploymentId`, or is limited to endpoints that don\'t include this one; `internalId` is passed with a key limited to specific endpoints; or `creatorMode` is `true` and Creator Mode isn\'t activated for your account.',
+      '- `403`: embedding isn\'t enabled for your account; the API key doesn\'t belong to an admin, is scoped to deployments that don\'t include `deploymentId`, or is limited to endpoints that don\'t include this one; `internalId` is passed with a key limited to specific deployments or endpoints; or `creatorMode` is `true` and Creator Mode isn\'t activated for your account.',
       '- `404`: `branchName` isn\'t a branch of the deployment, no Cube user has the `internalId` username, or `publicDashboardId` names no dashboard.',
       '- `429`: the embed tenant reached its limit of 50,000 external users.',
     ].join('\n')],
@@ -632,6 +946,20 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       "Page with `first` and `after`, and keep requesting while `pageInfo.hasNextPage` is `true`: on an empty page, both cursors are `null` or absent. Filter with `includeResolved` and `resolvedOnly` rather than filtering a page yourself, since a client-side filter can come back empty while matching threads sit on later pages. A thread carries all of its replies, so keep `first` modest where threads run long."],
   ];
   const PROP_DESCRIBE = [
+    ['Dashboard', 'publicId', "The dashboard's public ID, as in its embed URL."],
+    ['Dashboard', 'allowEmbed', 'Whether **Allow signed embedding** is on.'],
+    ['Dashboard', 'config', 'Layout, widgets, theme and settings of the dashboard.'],
+    ['Dashboard', 'reportSnapshots', 'The queries and chart settings behind the widgets, as they were published.'],
+    ['Dashboard', 'versionNumber', 'Number of the published version.'],
+    ['Dashboard', 'trashedAt', 'When the dashboard or its workbook was moved to the [Trash](/docs/organize-content/trash), or `null` while it is active.'],
+    ['Dashboard', 'trashedById', 'ID of the Cube user who moved it to the Trash.'],
+    ['Dashboard', 'fromSharedWorkspace', '`true` when a Creator Mode session reads the dashboard through a share, which makes it read-only. Only [Get an embeddable dashboard](/api-reference/embed/get-an-embeddable-dashboard) returns it.'],
+    ['Dashboard', 'restrictDataDownload', 'Whether data downloads are [restricted](/admin/users-and-permissions/roles-and-permissions#restricting-data-downloads) for the whole account. Only [Get an embeddable dashboard](/api-reference/embed/get-an-embeddable-dashboard) returns it.'],
+    ['Folder', 'canEdit', 'Whether the caller can save content into the folder. Only [List folders](/api-reference/folders/list-folders) and [List folder ancestors](/api-reference/folders/list-folder-ancestors) return it.'],
+    ...['PivotItems', 'PivotItemsInput'].map((name) => [name, 'rowTotalsSort', "Orders the pivot's rows by the row total of `measure`, ascending or descending by `direction`. With several row dimensions, only the innermost one is sorted, inside its parent. Rows without a total go last. Ignored while `showRowTotals` is off, while `columns` or `rows` is empty, or when `measure` isn't in the pivot."]),
+    ...['PivotItems', 'PivotItemsInput'].map((name) => [name, 'showGroupSubtotals', 'In a spreadsheet, adds a subtotal row below each group of rows, at every row dimension but the innermost. Each subtotal is its own aggregation, not a sum of the rows. Ignored with fewer than two `rows`.']),
+    ['QueryableBranchResponse', 'isPersonal', '`true` for the caller\'s own dev branch, `false` for a shared branch.'],
+    ['CreateDeploymentEnvironmentTokenInput', 'scopes', 'Scopes to sign into the token. Request `dev-token` only for debugging: see [`environments create-token`](/reference/cli/deployments#environments-create-token) for what it allows and who gets it. For the metadata sync token, only `meta-private` applies. A scope Cube doesn\'t grant is left out, so check `data.scopes` in the response.'],
     ['TenantSettings', 'allowedAgentModels', 'Models agents can run on, as set under [Restricting models](/admin/ai#restricting-models). Empty when every model is allowed. Each entry is the name of a model Cube hosts, such as `claude_5_5_sonnet` or `claude-haiku-5-5`, or `byom:<id>` for one of your own models.'],
     ['TenantSettingsInput', 'allowedAgentModels', "Replaces the list of models agents can run on, with entries as in `TenantSettings`. `[]` allows every model. A model name Cube doesn't host, or one that [can't be approved](/admin/ai#limitations), returns `400`. `byom:<id>` entries aren't checked against your models. `auto` is accepted but approves nothing."],
     ['CreateDeploymentEnvironmentTokenInput', 'security_context', '[Security context](/docs/data-modeling/access-control/context) to sign into the token.'],
@@ -670,6 +998,7 @@ const OFFSET_PARAMS = ['offset', 'limit'];
     ['SetEmbedDashboardCommentResolvedBody', 'resolved', '`true` resolves the thread, `false` re-opens it.'],
   ];
   const PARAM_DESCRIBE = [
+    ['/api/v1/embed/dashboard/{publicId}', 'get', 'publicId', "The dashboard's public ID, as in its [embed URL](/embedding/iframe/dashboards)."],
     ...['/api/v1/embed/dashboard/{publicId}/comments', '/api/v1/embed/dashboard/{publicId}/comments/mentionable-users'].flatMap((p) => [
       [p, 'get', 'first', 'Page size. Defaults to `100`. A larger value than `200` returns 200 items.'],
       [p, 'get', 'after', "The previous page's `pageInfo.endCursor`."],
@@ -677,6 +1006,7 @@ const OFFSET_PARAMS = ['offset', 'limit'];
     ['/api/v1/embed/dashboard/{publicId}/comments', 'get', 'includeResolved', '`true` returns resolved threads as well as open ones.'],
     ['/api/v1/embed/dashboard/{publicId}/comments', 'get', 'resolvedOnly', '`true` returns only resolved threads. Takes precedence over `includeResolved`.'],
     ['/api/v1/embed/dashboard/{publicId}/comments/mentionable-users', 'get', 'search', 'Case-insensitive match on the username or email.'],
+    ['/api/v1/audit-logs/export', 'get', 'search', 'Matches events whose attributes, error, or user email contain this text. Case-sensitive. To filter by event name, use `eventName`.'],
   ];
   const norm = (s) => s.replace(/\s+/g, ' ');
   const addText = (node, text, where, sep = ' ') => {

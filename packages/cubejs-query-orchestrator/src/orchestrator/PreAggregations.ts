@@ -1905,6 +1905,6 @@ export class PreAggregations {
 
   public async cancelQueriesFromQueue(queryKeys: string[], dataSource: string) {
     const queue = await this.getQueue(dataSource);
-    return Promise.all(queryKeys.map(queryKey => queue.cancelQuery(queryKey as QueryKeyHash, null)));
+    return Promise.all(queryKeys.map(queryKey => queue.cancelQuery(queryKey as QueryKeyHash, null, 'cancelled_from_pre_aggregations_queue')));
   }
 }

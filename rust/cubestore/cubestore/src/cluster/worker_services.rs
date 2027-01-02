@@ -57,6 +57,11 @@ pub trait WorkerProcessing: Send + Sync + 'static {
 
     fn process_type() -> String;
 
+    /// Whether the pool's timeout applies to a request.
+    fn has_time_limit(_request: &Self::Request) -> bool {
+        true
+    }
+
     /// Names a request in logs, e.g. by the id of the query it serves.
     fn request_label(_request: &Self::Request) -> Option<String> {
         None

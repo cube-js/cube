@@ -136,7 +136,7 @@ Viewers see the published version, titled with the workbook's name.
 </Step>
 </Steps>
 
-To keep dashboard definitions in Git and apply them to several deployments, see
+To keep dashboard definitions in Git and apply them from a CI/CD pipeline, see
 [Dashboards as code][ref-dashboards-as-code].
 
 ## Folders
@@ -193,8 +193,9 @@ its workbooks and explorations move to the workspace root and lose the access
 that came from the folder and the folders above it. The command fails while
 such a folder holds subfolders, including ones in the Trash: move or delete
 them first, and delete any in the Trash permanently. When the folder or its
-subfolders hold workbooks and your role can't create and edit them, the command
-fails and names those workbooks.
+subfolders hold workbooks and your role can't create and edit workbooks, the
+command fails and changes nothing. The error names up to five of those
+workbooks and counts the rest.
 
 ```bash
 cube folders delete DEPLOYMENT_ID FOLDER_ID
@@ -279,7 +280,7 @@ cube workbooks update DEPLOYMENT_ID WORKBOOK_ID --name "Orders overview" --slug 
 | --- | --- |
 | `--name NAME` | The new name. |
 | `--folder FOLDER_ID` | Move the workbook into this folder. Pass `0` to move it to the workspace root. |
-| `--slug SLUG` | The dashboard's slug, unique in the deployment. |
+| `--slug SLUG` | The dashboard's slug, unique in the deployment. If another workbook holds it, the command fails unless you [take the slug over][ref-dashboard-slug]. |
 | [`-d`, `--data`](/reference/cli#request-bodies) | The request body of [Update a workbook](/api-reference/workbooks/update-a-workbook). `--name`, `--folder` and `--slug` win over the same fields in it. |
 
 ### `workbooks delete`
@@ -340,7 +341,7 @@ cube workbooks dashboard DEPLOYMENT_ID WORKBOOK_ID -d @dashboard.json
 
 | Option | Description |
 | --- | --- |
-| [`-d`, `--data`](/reference/cli#request-bodies) | Required. The request body of [Update workbook dashboard](/api-reference/workbooks/update-workbook-dashboard): the draft in `dashboardDraft`. With `expectedHash` set to the `dashboardDraftHash` you read, Cube refuses the write with `409` if someone changed the draft since. |
+| [`-d`, `--data`](/reference/cli#request-bodies) | Required. The request body of [Save the dashboard draft](/api-reference/workbooks/save-the-dashboard-draft): the draft in `dashboardDraft`. With `expectedHash` set to the `dashboardDraftHash` you read, Cube refuses the write with `409` if someone changed the draft since. |
 
 ### `workbooks ai-thread`
 

@@ -118,7 +118,7 @@ file yourself, and for the options shared by all syncs, such as
 
 Each run creates the database if it doesn't exist, then creates or updates a
 dataset named after each public cube and view that the sync can see under
-[data access policies][ref-sls-dap]:
+[access policies][ref-sls-dap]:
 
 - Each dimension becomes a column, and each measure becomes a metric that
   queries the measure with `MEASURE()`. Segments aren't synced.
@@ -144,7 +144,7 @@ user, whoever builds it. That user has no groups and no user attributes.
 {/* TODO: screenshot — Settings → API credentials, SQL API tab with Host, Port, Database, User, the masked Password and the Psql connection string */}
 
 Cube checks access only on cubes and views that have
-[data access policies][ref-dap], so the others need nothing. In each cube or
+[access policies][ref-dap], so the others need nothing. In each cube or
 view that has policies, grant the members that Superset users may query in a policy
 with `group: "*"` whose `conditions` and row-level filters don't use the
 security context or user attributes. Such a policy grants these members to
@@ -156,7 +156,7 @@ security context or user attributes, don't work for the SQL API user:
 
 - A query to a member that only policies for named groups, or policies with
   such conditions, grant is denied and returns no rows. The sync can still
-  publish that member, as [Data access policies][ref-sls-dap] describes, so its
+  publish that member, as [Access policies][ref-sls-dap] describes, so its
   charts come back empty.
 - A row-level filter that uses the security context or user attributes gets no
   value for the SQL API user, so the charts don't return the rows you expect.

@@ -42,10 +42,14 @@ still can't edit it or its dashboard.
 
 ### Workbooks and dashboards
 
-With **Can view** on a workbook that has a published dashboard, you see only
-the dashboard, not the workbook's tabs. On a workbook without one, a Viewer
-can't open the workbook. With a role that can edit workbooks, such as Explorer,
-you see the workbook itself, and you can [explore it][ref-read-only-workbooks]:
+With **Can view** on a workbook that has a published dashboard, opening the
+workbook in Cube shows you only the dashboard, not the workbook's tabs. On a
+workbook without one, a Viewer can't open the workbook in Cube. Either way, you
+can [open the dashboard's draft in an AI client][ref-mcp-draft].
+
+With a role that can edit workbooks, such as Explorer, **Can view** on a
+workbook without a published dashboard shows you the workbook itself, and you
+can [explore it][ref-read-only-workbooks]:
 
 - You can pick other fields and filters in its reports, but nothing you change
   is saved. Reloading the page brings back the shared version.
@@ -71,7 +75,8 @@ the **Workbook actions** menu, the down arrow after the workbook's name.
 
 On a workbook, **Can edit** lets a user rename it, edit its dashboard in the
 dashboard builder, and publish it. **Full access** is needed to delete or move
-the workbook, to change who it's shared with, to
+the workbook, to change who it's shared with, to [copy it to another
+deployment][ref-promoting] from the **Workspace** page, to
 [transfer its ownership](#transferring-ownership), to
 [deprecate it][ref-deprecation], and to [unpublish its
 dashboard][ref-workbook-menu], whoever published it.
@@ -93,15 +98,15 @@ dashboard's workbook.
 | Add a reaction | ✅ | ✅ | ✅ |
 | Resolve or re-open a thread you started | ✅ | ✅ | ✅ |
 | Start a thread or reply | ❌ | ✅ | ✅ |
-| Edit or delete your own comment | ❌ | ✅ | ✅ |
+| Edit, move or delete your own comment | ❌ | ✅ | ✅ |
 | Resolve or re-open any thread | ❌ | ✅ | ✅ |
-| Edit or delete another person's comment | ❌ | ❌ | ❌ |
+| Edit, move or delete another person's comment | ❌ | ❌ | ❌ |
 
 With **Can view**, the only threads you can resolve are ones you started
 before your access was lowered.
 
 Deleting a thread also deletes its replies, including other people's. See
-[Editing and deleting][ref-comments-delete].
+[Editing, moving and deleting][ref-comments-delete].
 
 When the account-wide [**Allow comments on dashboards**][ref-comments-toggle]
 setting is off, nobody can comment or react, whatever their access level.
@@ -214,7 +219,7 @@ edit**.
 To share several workbooks, explorations, or folders in one go (a workbook's
 dashboard is shared with it):
 
-{/* TODO: video — the Owner filter and sharing several items at once (GTM-378) */}
+{/* TODO: video — the Owner filter and sharing several items at once */}
 
 1. On the **Workspace** page, [select the items][ref-folders-several].
 2. Click **Share** in the bar at the bottom of the page. You need **Full
@@ -334,14 +339,15 @@ Trash, including those that aren't shared with them or have no owner.
 ### Duplicating shared content {#duplicates}
 
 A duplicate of a workbook or a dashboard doesn't get the original's sharing.
-Only you and the people with access to its folder can see it at first.
+Only you, admins and the people with access to its folder can see it at first.
 
 To give the copy the same sharing, select **Copy sharing and embedding
 settings** in the duplicate dialog. The copy then gets the original's users,
 groups, and organization access. If the original allows
 [signed embedding][ref-signed-embedding], so does the copy. Access that the
 original inherits from a folder isn't copied: the copy inherits from the
-folder you create it in.
+folder it goes into, if any. See [Duplicating workbooks][ref-duplicating] for
+where that is.
 
 <Frame>
   <img
@@ -373,7 +379,7 @@ to a workbook and admins can transfer it. The option is not available in
 [signed embedding][ref-signed-embedding] or for a workbook in the
 [Trash][ref-trash].
 
-{/* TODO: video — transferring a workbook's ownership from its row menu (GTM-378) */}
+{/* TODO: video — transferring a workbook's ownership from its row menu */}
 
 1. Open the workbook's menu in either of these places:
    - On the **Workspace** page, the row's action menu.
@@ -382,9 +388,8 @@ to a workbook and admins can transfer it. The option is not available in
      (see [Rename, transfer, unpublish or delete a dashboard][ref-workbook-menu]).
 2. Select **Transfer ownership**.
 3. In **New owner**, pick a user.
-4. To let the previous owner keep access, leave **Keep my Full access**
-   selected, or **Keep Full access for** and the owner's name when you aren't
-   the owner.
+4. To let the previous owner keep access, leave the checkbox under
+   **New owner** selected. If there's no checkbox, skip this step.
 5. Click **Transfer**.
 
 <Frame>
@@ -409,10 +414,19 @@ workbook is shown with a tag and can't be picked:
 | **No deployment access** | The user can't open the workbook's deployment. |
 | **Can only view** | The user's [role][ref-roles] can't edit workbooks, as with a Viewer. |
 
-With the checkbox selected, the previous owner keeps **Full access** to the
-workbook, or **Can view** if their role can't edit workbooks. With it
-cleared, they keep only the access they have in other ways, for example
-through a group, a folder, or the organization.
+The checkbox names the access that the previous owner keeps:
+
+- **Keep Full access for** and their name, or **Keep my Full access** when you
+  are the owner: they keep **Full access**.
+- **Keep view access for** and their name, or **Keep my view access** when you
+  are the owner: they keep **Can view**, because their role can't edit
+  workbooks.
+
+With the checkbox cleared, they keep only the access they have in other ways,
+for example through a group, a folder, or the organization. The same goes for a
+deactivated user or an external user from
+[signed embedding][ref-signed-embedding]: a transfer can't give them access, so
+there's no checkbox.
 
 ### What moves to the new owner
 
@@ -432,20 +446,23 @@ check after the move, and an **is unusual** alert only from its ninth.
 [Automations][ref-automations] that use the dashboard and
 [report deliveries][ref-report-deliveries] to Google Sheets don't move with
 the workbook. To become an automation's owner,
-[take it over][ref-take-over].
+[take it over][ref-take-over]. If the previous owner can no longer read a
+report in the workbook, their deliveries of it become
+[orphaned][ref-delivery-statuses] and stop running.
 
 ### Transferring an exploration {#explorations}
 
 Users with **Full access** to a saved exploration and admins can hand it to
 another user. Only the exploration moves: report deliveries to Google Sheets
-that use it keep their owner.
+that use it keep their owner. If a delivery's owner can no longer read
+the exploration, the delivery becomes [orphaned][ref-delivery-statuses] and
+stops running.
 
 1. On the **Workspace** page, open the exploration's action menu and select
    **Transfer ownership**.
 2. In **New owner**, pick a user.
-3. To let the previous owner keep access, leave **Keep my Full access**
-   selected, or **Keep Full access for** and the owner's name when you aren't
-   the owner.
+3. To let the previous owner keep access, leave the checkbox under
+   **New owner** selected. If there's no checkbox, skip this step.
 4. Click **Transfer**.
 
 <Frame>
@@ -463,7 +480,9 @@ that use it keep their owner.
 
 With the checkbox selected, the previous owner keeps **Full access** to the
 exploration, or **Can view** if their role can't edit explorations, as with a
-Viewer.
+Viewer. The checkbox names the access they keep.
+[Transferring ownership](#transferring-ownership) lists its labels and explains
+when there's no checkbox.
 
 ### Assigning an owner
 
@@ -653,7 +672,7 @@ and the decline email with **Access requests**, in their
 requester in any other way, for example through a group or a folder, also
 resolves the request.
 
-Requests aren't available to embedded users.
+Requests aren't available to external users from signed embedding.
 
 ## Limitations
 
@@ -666,6 +685,8 @@ Requests aren't available to embedded users.
 [ref-folders-several]: /docs/organize-content/folders#working-with-several-items
 [ref-groups]: /admin/users-and-permissions/user-groups
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-duplicating]: /docs/explore-analyze/workbooks#duplicating-workbooks
+[ref-promoting]: /docs/explore-analyze/workbooks#promoting-workbooks-to-another-deployment
 [ref-duplicate-added-controls]: /docs/explore-analyze/workbooks#duplicating-with-added-controls
 [ref-google-sheets]: /docs/integrations/google-sheets
 [ref-excel]: /docs/integrations/microsoft-excel
@@ -687,10 +708,12 @@ Requests aren't available to embedded users.
 [ref-alerts-reset]: /docs/explore-analyze/alerts#when-an-alert-notifies
 [ref-alerts-remembered]: /docs/explore-analyze/alerts#comparing-with-previous-checks
 [ref-report-deliveries]: /docs/explore-analyze/report-deliveries
+[ref-delivery-statuses]: /docs/explore-analyze/report-deliveries#statuses
 [ref-automations]: /docs/explore-analyze/automations
 [ref-take-over]: /docs/explore-analyze/automations/monitor-runs#take-over-an-automation
 [ref-transfer]: /admin/users-and-permissions/manage-users#transfer-content
-[ref-owner-filter]: /docs/organize-content/folders#filtering-the-workspace
+[ref-owner-filter]: /docs/organize-content/finding-content#filtering-the-workspace
 [ref-read-only-workbooks]: /docs/explore-analyze/workbooks#read-only-workbooks
 [ref-python]: /docs/explore-analyze/workbooks/python-analysis
 [ref-sql-parameters]: /docs/explore-analyze/workbooks/sql-parameters
+[ref-mcp-draft]: /docs/integrations/mcp-server/tools#review-and-publish-a-draft

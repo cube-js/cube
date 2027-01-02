@@ -118,13 +118,6 @@ fn results_path(deployment: i64, evaluation: i64) -> String {
     format!("{}/results", run_path(deployment, evaluation))
 }
 
-fn page_query(first: Option<u64>, after: &Option<String>) -> Query {
-    let mut query = Query::new();
-    util::push(&mut query, "first", &first);
-    util::push(&mut query, "after", after);
-    query
-}
-
 /// A run 404 is a wrong run or deployment id: keep the API's message, name `cube evals list`, and
 /// return a plain (non-`ApiError`) error so the "update the CLI" hint doesn't fire.
 fn with_list_hint(err: anyhow::Error, deployment: i64) -> anyhow::Error {
@@ -376,7 +369,7 @@ pub async fn command(args: Args, ctx: &Ctx) -> Result<()> {
             after,
         } => {
             let runs = api
-                .get(&base(deployment), &page_query(first, &after))
+                .get(&base(deployment), &util::page_query(first, &after))
                 .await?;
             if ctx.json {
                 output::print_json(&runs);
@@ -446,7 +439,7 @@ pub async fn command(args: Args, ctx: &Ctx) -> Result<()> {
             let results = api
                 .get(
                     &results_path(deployment, evaluation),
-                    &page_query(first, &after),
+                    &util::page_query(first, &after),
                 )
                 .await
                 .map_err(|err| with_list_hint(err, deployment))?;
@@ -674,9 +667,9 @@ mod tests {
 
     #[test]
     fn paging_sends_only_the_flags_given() {
-        assert!(page_query(None, &None).is_empty());
+        assert!(util::page_query(None, &None).is_empty());
         assert_eq!(
-            page_query(Some(20), &Some("c1".to_string())),
+            util::page_query(Some(20), &Some("c1".to_string())),
             vec![
                 ("first".to_string(), "20".to_string()),
                 ("after".to_string(), "c1".to_string())

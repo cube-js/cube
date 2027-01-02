@@ -17,7 +17,7 @@
 pub use crate::error::Result;
 use std::fmt::{Debug, Formatter};
 
-use dsrs::{HLLSketch, HLLType, HLLUnion};
+use dsrs::{HLLSketch, HLLType, HLLUnion, StaticThetaSketch, ThetaSketch, ThetaUnion};
 
 pub struct HLLDataSketch {
     pub(crate) instance: HLLSketch,
@@ -108,5 +108,63 @@ impl HLLUnionDataSketch {
         // This function is supposed to be exact, but it is not exact.
 
         32 + k
+    }
+}
+
+/// Counts distinct values. Its written form is the one that Iceberg keeps in statistics files.
+pub struct ThetaDataSketch {
+    values: ThetaSketch,
+    /// Other sketches that were added.
+    union: Option<ThetaUnion>,
+}
+
+// SAFETY: it owns its C++ objects, which have no ties to the thread that made them.
+unsafe impl Send for ThetaDataSketch {}
+// SAFETY: every method that uses the C++ objects takes `&mut self`.
+unsafe impl Sync for ThetaDataSketch {}
+
+impl Debug for ThetaDataSketch {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ThetaDataSketch").finish_non_exhaustive()
+    }
+}
+
+impl ThetaDataSketch {
+    pub fn new() -> Result<Self> {
+        Ok(Self {
+            values: ThetaSketch::new(),
+            union: None,
+        })
+    }
+
+    pub fn add(&mut self, value: &[u8]) {
+        self.values.update(value);
+    }
+
+    /// Adds the values of a written sketch.
+    pub fn merge(&mut self, sketch: &[u8]) -> Result<()> {
+        let sketch = StaticThetaSketch::deserialize(sketch)?;
+        self.union.get_or_insert_with(ThetaUnion::new).merge(sketch);
+        Ok(())
+    }
+
+    pub fn cardinality(&mut self) -> u64 {
+        self.all().estimate().round() as u64
+    }
+
+    pub fn write(&mut self) -> Vec<u8> {
+        self.all().serialize().as_ref().to_vec()
+    }
+
+    fn all(&mut self) -> StaticThetaSketch {
+        let values = self.values.as_static();
+        match &mut self.union {
+            Some(union) => {
+                // Adding the same values again later changes nothing.
+                union.merge(values);
+                union.sketch()
+            }
+            None => values,
+        }
     }
 }

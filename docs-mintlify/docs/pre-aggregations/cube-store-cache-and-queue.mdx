@@ -15,6 +15,11 @@ can't be delivered. For how Cube Store stores and queries
 pre-aggregations, see
 [Cube Store architecture](/docs/pre-aggregations/cube-store-architecture).
 
+In production, Cube uses this store by default. In development mode, each Cube
+process keeps its cache and queue in its own memory instead. To change where
+they're kept, set
+[`CUBEJS_CACHE_AND_QUEUE_DRIVER`](/reference/configuration/environment-variables#cubejs_cache_and_queue_driver).
+
 The cache and queue store runs on the Cube Store router and keeps its data on
 the router's disk, separate from the metastore, with recently used entries
 in memory. Cube talks to it over the same WebSocket interface as for
@@ -34,11 +39,14 @@ The cache is a key-value store. Each entry has:
 - an optional time to live, after which the entry expires. Expired entries
   are also removed in the background.
 
-When the cache grows past `CUBESTORE_CACHE_MAX_SIZE`, 4 GiB by default, or
-`CUBESTORE_CACHE_MAX_KEYS`, 100,000 entries by default, Cube Store evicts
+When the cache grows past
+[`CUBESTORE_CACHE_MAX_SIZE`](/reference/configuration/environment-variables#cubestore_cache_max_size),
+4 GiB by default, or
+[`CUBESTORE_CACHE_MAX_KEYS`](/reference/configuration/environment-variables#cubestore_cache_max_keys),
+100,000 entries by default, Cube Store evicts
 entries. The size limit counts the size of the entries themselves, not the
-memory or disk the router uses. `CUBESTORE_CACHE_POLICY` decides which
-entries stay:
+memory or disk the router uses. [`CUBESTORE_CACHE_POLICY`](/reference/configuration/environment-variables#cubestore_cache_policy)
+decides which entries stay:
 
 | Policy | Keeps |
 | --- | --- |
@@ -89,7 +97,9 @@ source. For example, with
 set to 4 and no other concurrency settings, at most 4 queries and 4
 pre-aggregation builds run on the default data source at once, for each
 orchestrator ID. This protects a data source with a
-connection or workload limit.
+connection or workload limit. A query that times out
+or is [removed as stalled](#stalled-and-orphaned-queries), but keeps running in
+the data source, comes on top of these.
 
 The query queue takes its concurrency from `CUBEJS_CONCURRENCY`, then from
 the data source driver's default, then 5. With
@@ -241,14 +251,15 @@ Store keeps on each item:
 ```mermaid actions={false}
 flowchart TB
   accTitle: Stalled and orphaned queue items
-  accDescr: Reconciliation checks each item. An Active item with no heartbeat for more than four heartbeat intervals is stalled. A Pending item past its orphaned deadline is orphaned. Both are removed from the queue. If the instance running a removed item is alive, it cancels the query in the data source on its next heartbeat. Any other item keeps running or waiting.
+  accDescr: Reconciliation checks each item. An Active item with no heartbeat for more than four heartbeat intervals is stalled. A Pending item past its orphaned deadline is orphaned. Both are removed from the queue. The query of a stalled item may keep running in the data source. Any other item keeps running or waiting.
   S(["<b>Reconciliation</b><br/>on any instance"]):::start
   ST{{"What is the item's status?"}}:::ask
   A{{"No heartbeat for over<br/>4 intervals?"}}:::ask
   P{{"Is it past its<br/>orphaned deadline?"}}:::ask
-  SQ["<b>Stalled</b><br/>The claiming instance died"]:::tile
+  SQ["<b>Stalled</b><br/>The claiming instance<br/>most likely died"]:::tile
   OQ["<b>Orphaned</b><br/>No client waits for it"]:::tile
-  K["<b>Removed from the queue</b><br/>A live instance running it cancels<br/>the query on its next heartbeat"]:::out
+  KS["<b>Removed from the queue</b><br/>Its query may keep running<br/>in the data source"]:::out
+  KO["<b>Removed from the queue</b>"]:::out
   N1["<b>Keeps running</b>"]:::out
   N2["<b>Keeps waiting</b>"]:::out
   S -.-> ST
@@ -258,12 +269,32 @@ flowchart TB
   A -.->|<b class=yes>Yes</b>| SQ
   P -.->|<b class=yes>Yes</b>| OQ
   P -.->|<b class=no>No</b>| N2
-  SQ -.-> K
-  OQ -.-> K
+  SQ -.-> KS
+  OQ -.-> KO
 ```
 
-An instance that is still running a removed item notices it on its next
-heartbeat and cancels the query in the data source.
+Removing a stalled item doesn't always stop its query in the data source. If
+the instance that runs the query has died, Cube can't cancel it. If the instance
+is still alive, whether the query stops depends on the driver and the kind of
+query:
+
+- **Athena, ClickHouse and Snowflake:** the instance cancels the query on its
+  next heartbeat. Pre-aggregation builds, streamed queries and the queries that
+  [lambda pre-aggregations](/docs/pre-aggregations/lambda-pre-aggregations) send
+  to the data source may keep running.
+- **Other drivers, such as Postgres:** the query usually keeps running.
+
+Postgres, Snowflake and some other data sources stop a query that keeps running
+at
+[`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout),
+10 minutes by default, even if the instance has died. Cube doesn't pass this
+timeout to some others, such as Athena, BigQuery and ClickHouse, so once the
+instance has died, a query there can run longer. [Some
+drivers](/admin/connect-to-data/data-sources#limitations) don't stop a query at
+the timeout even if the instance is alive.
+
+While such a query runs, it no longer counts toward the queue's concurrency, so
+the data source can run more queries at once than the limit.
 
 ## Queue size limit
 
@@ -284,10 +315,12 @@ tagged with the queue's prefix.
 
 Set a limit when bursts of queries that miss pre-aggregations pile up in a
 queue and the router's memory grows with them: each pending item stores its
-whole payload, and listing a queue returns every payload at once. Start
-with a value well above the number of queries you expect to wait at once, so
-that only a flood is refused. If `cs.queue.add.refused` grows during normal
-traffic, raise the limit.
+whole payload, and
+[`QUEUE LIST WITH_PAYLOAD`](/reference/cubestore/sql-commands#cache-and-queue),
+which Cube runs on build queues, returns all the payloads at once.
+Start with a value well above the number of queries you expect to
+wait at once, so that only a flood is refused. If `cs.queue.add.refused` grows
+during normal traffic, raise the limit.
 
 ```mermaid actions={false}
 flowchart TB
@@ -312,8 +345,8 @@ flowchart TB
 
 ## Message size limits
 
-Every cache entry, queue item and query result travels between Cube and Cube
-Store as one WebSocket message. A query result goes to Cube Store to reach
+Every cache entry and queue item, and every query result that isn't streamed,
+travels between Cube and Cube Store as one WebSocket message. A query result goes to Cube Store to reach
 every instance that waits for it, and to be cached, so a result larger than
 these limits can't be delivered, however fast the query was:
 
@@ -323,6 +356,11 @@ these limits can't be delivered, however fast the query was:
 | A frame of a message to Cube Store | [`CUBESTORE_TRANSPORT_MAX_FRAME_SIZE`](/reference/configuration/environment-variables#cubestore_transport_max_frame_size) | 64 MiB | 4–256 MiB |
 | One cache entry | [`CUBESTORE_CACHE_MAX_ENTRY_SIZE`](/reference/configuration/environment-variables#cubestore_cache_max_entry_size) | 63 MiB | Up to the message size minus 1 MiB |
 | Any message, checked by Cube | [`CUBEJS_CUBESTORE_MAX_MESSAGE_SIZE`](/reference/configuration/environment-variables#cubejs_cubestore_max_message_size) | 100 MiB, shown as `100 MB` in errors | |
+
+These limits don't apply to the whole result of a
+[streamed](/reference/core-data-apis/sql-api#streaming) SQL API query. Cube doesn't put
+its result in the cache or the queue, and a [Cube Store data
+source](/admin/connect-to-data/data-sources/cube-store#large-results) sends it in parts.
 
 A query whose message is over a limit fails with one of these errors. The
 `Unable to SET cache` error means `CUBESTORE_CACHE_MAX_ENTRY_SIZE`; the others
@@ -340,8 +378,10 @@ Most of these errors leave the connection up, so other queries aren't
 affected. Two cases close the connection instead: a response over Cube's
 limit, and a message to Cube Store over twice the lower of its two transport
 limits, which Cube Store refuses before it can tell which query sent it.
-Then Cube re-sends every query that was in flight on that connection once,
-on a new connection. If that connection closes again, the queries still in
+Then Cube re-sends the queries that were in flight on that connection once,
+on a new connection, except for [streamed
+queries](/admin/connect-to-data/data-sources/cube-store#large-results) that have
+already returned rows: these fail. If that connection closes again, the queries still in
 flight fail, so an oversized query can fail others sent at the same time.
 
 With the default values, Cube's limit, 100 MiB, is below twice the
@@ -352,14 +392,14 @@ sending it, and Cube Store answers a request between 64 and 100 MiB with the
 ```mermaid actions={false}
 flowchart TB
   accTitle: What happens to a message by its size
-  accDescr: Cube refuses to send a message over CUBEJS_CUBESTORE_MAX_MESSAGE_SIZE. Cube Store closes the connection on a message over twice the lower of its two transport limits, and Cube re-sends the other queries on a new one. A message over CUBESTORE_TRANSPORT_MAX_MESSAGE_SIZE gets an error and the connection stays up. A cache entry at or over CUBESTORE_CACHE_MAX_ENTRY_SIZE is rejected. Any other message is delivered.
+  accDescr: Cube refuses to send a message over CUBEJS_CUBESTORE_MAX_MESSAGE_SIZE. Cube Store closes the connection on a message over twice the lower of its two transport limits, and Cube re-sends the other queries that haven't returned rows yet on a new one. A message over CUBESTORE_TRANSPORT_MAX_MESSAGE_SIZE gets an error and the connection stays up. A cache entry at or over CUBESTORE_CACHE_MAX_ENTRY_SIZE is rejected. Any other message is delivered.
   M(["<b>A message from Cube<br/>to Cube Store</b>"]):::start
   J{{"Is it over<br/><code>CUBEJS_CUBESTORE_MAX_MESSAGE_SIZE</code>?"}}:::ask
   D{{"Is it over twice the lower<br/>of the two transport limits?"}}:::ask
   T{{"Is it over<br/><code>CUBESTORE_TRANSPORT_MAX_MESSAGE_SIZE</code>?"}}:::ask
   CE{{"Is it a cache entry at or over<br/><code>CUBESTORE_CACHE_MAX_ENTRY_SIZE</code>?"}}:::ask
   NS["<b>Not sent</b><br/>An error for this query"]:::out
-  CL["<b>The connection is closed</b><br/>Other queries on it are<br/>re-sent on a new one"]:::out
+  CL["<b>The connection is closed</b><br/>Other queries that haven't returned<br/>rows yet are re-sent on a new one"]:::out
   ER["<b>An error for this query</b><br/>The connection stays up"]:::out
   CR["<b>The cache entry is rejected</b>"]:::out
   OK["<b>Delivered</b>"]:::out
@@ -379,7 +419,9 @@ If a query hits a limit, make the message smaller:
 - For a query result that is too large, make the result smaller: add
   filters or a lower `limit`, drop dimensions, or split the query into
   several queries. This applies whether the error is about the response, the
-  cache entry, or the request that carries the result to Cube Store.
+  cache entry, or the request that carries the result to Cube Store. To get
+  the whole result through the SQL API instead, stream it, if your data source
+  [supports streaming](/reference/core-data-apis/sql-api#streaming).
 - For a query that is too large to send, send less data with it. A
   [lambda pre-aggregation](/docs/pre-aggregations/lambda-pre-aggregations)
   sends the rows it reads from the data source along with each query, as
@@ -394,5 +436,6 @@ too, up to the message size minus 1 MiB.
 
 ## Limitations
 
-- When the instance running a query dies, its query is removed from the
-  queue as stalled, but nothing cancels it in the data source.
+- A query removed from the queue as stalled can [keep running in the data
+  source](#stalled-and-orphaned-queries), with most drivers even if its instance
+  is alive ([#13927](https://github.com/cube-js/cube/issues/13927)).

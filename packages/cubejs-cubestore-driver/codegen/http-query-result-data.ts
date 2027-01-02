@@ -3,32 +3,36 @@
 /* eslint-disable @typescript-eslint/no-unused-vars, @typescript-eslint/no-explicit-any, @typescript-eslint/no-non-null-assertion */
 
 import { HttpQueryResultArrow } from './http-query-result-arrow.js';
+import { HttpQueryResultCompleted } from './http-query-result-completed.js';
 
 
 export enum HttpQueryResultData {
   NONE = 0,
-  HttpQueryResultArrow = 1
+  HttpQueryResultArrow = 1,
+  HttpQueryResultCompleted = 2
 }
 
 export function unionToHttpQueryResultData(
   type: HttpQueryResultData,
-  accessor: (obj:HttpQueryResultArrow) => HttpQueryResultArrow|null
-): HttpQueryResultArrow|null {
+  accessor: (obj:HttpQueryResultArrow|HttpQueryResultCompleted) => HttpQueryResultArrow|HttpQueryResultCompleted|null
+): HttpQueryResultArrow|HttpQueryResultCompleted|null {
   switch(HttpQueryResultData[type]) {
     case 'NONE': return null; 
     case 'HttpQueryResultArrow': return accessor(new HttpQueryResultArrow())! as HttpQueryResultArrow;
+    case 'HttpQueryResultCompleted': return accessor(new HttpQueryResultCompleted())! as HttpQueryResultCompleted;
     default: return null;
   }
 }
 
 export function unionListToHttpQueryResultData(
   type: HttpQueryResultData, 
-  accessor: (index: number, obj:HttpQueryResultArrow) => HttpQueryResultArrow|null, 
+  accessor: (index: number, obj:HttpQueryResultArrow|HttpQueryResultCompleted) => HttpQueryResultArrow|HttpQueryResultCompleted|null, 
   index: number
-): HttpQueryResultArrow|null {
+): HttpQueryResultArrow|HttpQueryResultCompleted|null {
   switch(HttpQueryResultData[type]) {
     case 'NONE': return null; 
     case 'HttpQueryResultArrow': return accessor(index, new HttpQueryResultArrow())! as HttpQueryResultArrow;
+    case 'HttpQueryResultCompleted': return accessor(index, new HttpQueryResultCompleted())! as HttpQueryResultCompleted;
     default: return null;
   }
 }

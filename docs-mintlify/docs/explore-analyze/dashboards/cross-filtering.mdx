@@ -41,13 +41,13 @@ Click a data point in a chart, or open a table cell's [menu][ref-cell-menu], and
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/cross-filtering/value-menu-filter-dashboard-light.png"
-    alt="Value menu of the us-ca bar on the Orders by state chart, with Copy value and Filter dashboard by this point"
+    src="https://lgo0ecceic.ucarecd.net/c72ec9c0-02b0-46eb-9a50-b72f73675338/-/format/auto/-/quality/smart/value-menu-filter-dashboard-break-out-light.png"
+    alt="Value menu of the us-ca bar on the Orders by state chart, with Break out by, Copy value and Filter dashboard by this point"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/cross-filtering/value-menu-filter-dashboard-dark.png"
-    alt="Value menu of the us-ca bar on the Orders by state chart, with Copy value and Filter dashboard by this point"
+    src="https://lgo0ecceic.ucarecd.net/94323a83-29c1-4b84-87e8-429eb74ba3fd/-/format/auto/-/quality/smart/value-menu-filter-dashboard-break-out-dark.png"
+    alt="Value menu of the us-ca bar on the Orders by state chart, with Break out by, Copy value and Filter dashboard by this point"
   />
 </Frame>
 
@@ -62,7 +62,7 @@ A data point on a bucket of a [custom granularity][ref-custom-granularities], su
 
 Every other chart that the cross-filter reaches re-runs its query with it. Most charts then show only the filtered numbers, including the totals of a table that filters and a KPI's comparison. Bar, pie and a few other charts [highlight](#highlighting) the filtered part of their data instead. The chart you clicked keeps all of its data: it shows the selected data at full strength and dims the rest. To pick another value of that chart instead, click the value, or open its cell's [menu][ref-cell-menu] on a table, and choose **Filter dashboard by this point** again.
 
-Bar, line, area, scatter, pie and composite charts, maps and tables can start a cross-filter, and the pointer turns into a hand over their data. Heatmaps, box plots, funnels, KPIs, Sankey charts and HTML charts can't start one, but they still take the other charts' cross-filters. A chart on an [advanced semantic query][ref-advanced-queries] can't start one either, and [isn't cross-filtered](#which-charts-a-cross-filter-reaches).
+Bar, line, area, scatter, pie and composite charts, maps and tables can start a cross-filter, and the pointer turns into a hand over their data. Heatmaps, box plots, funnels, KPIs, Sankey charts and HTML charts can't start one, but they still take the other charts' cross-filters. A chart on an [advanced semantic query][ref-advanced-queries] can't start one or take one, with [one exception](#which-charts-a-cross-filter-reaches).
 
 ### Adding and removing values
 
@@ -150,12 +150,12 @@ A table with inline bars draws the filtered value as a solid bar over each dimme
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/cross-filtering/table-bars-highlighting-light.png"
+    src="https://lgo0ecceic.ucarecd.net/4068ae89-6ee3-42cd-a86e-45f92e30fc28/-/format/auto/-/quality/smart/table-bars-highlighting-light.png"
     alt="Table of Orders by city with inline bars, cross-filtered by the completed bar of Orders by status: each bar is dimmed with a solid bar for completed orders, the counts stay full, and the San Antonio bar tooltip reads 90 of 194 (46%)"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/cross-filtering/table-bars-highlighting-dark.png"
+    src="https://lgo0ecceic.ucarecd.net/a1077bf3-ed86-494d-86b2-8674427cc50c/-/format/auto/-/quality/smart/table-bars-highlighting-dark.png"
     alt="Table of Orders by city with inline bars, cross-filtered by the completed bar of Orders by status: each bar is dimmed with a solid bar for completed orders, the counts stay full, and the San Antonio bar tooltip reads 90 of 194 (46%)"
   />
 </Frame>
@@ -179,7 +179,7 @@ Hover a chart to see its cross-filter buttons, next to its other buttons such as
     />
   </Frame>
 
-- **Filter with a check mark:** other charts' cross-filters filter or highlight this chart, and the tooltip names their fields. When one cross-filter reaches the chart, click the button to remove it from the whole dashboard, as the bolt on the chart that set it does. When several reach it, the button opens a menu. Each item names a cross-filter's fields and the chart that set it, such as **Status · Orders by status**. Pick one to remove it and keep the others.
+- **Filter with a check mark:** other charts' cross-filters filter or highlight this chart, and the tooltip names their fields. When one cross-filter reaches the chart, click the button to remove it from the whole dashboard, as the bolt on the chart that set it does.
 
   <Frame>
     <img
@@ -194,7 +194,12 @@ Hover a chart to see its cross-filter buttons, next to its other buttons such as
     />
   </Frame>
 
-{/* TODO: screenshot — the filter button's menu on a chart that two cross-filters reach, listing each by its fields and the chart that set it */}
+  When several cross-filters reach the chart, the button opens a menu. Each item names a cross-filter's fields and the chart that set it, such as **Status · Orders by status**. Pick one to remove it and keep the others.
+
+  <Frame>
+    <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/6a847846-93ed-46de-ac83-4ab6490e8b1e/-/format/auto/-/quality/smart/cross-filter-menu-light.png" alt="Orders by city chart with the menu of its filter button open, listing Status · Orders by status and Users State · Orders by state" />
+    <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/531fcd46-4deb-49b5-bf6c-618ad1b8797d/-/format/auto/-/quality/smart/cross-filter-menu-dark.png" alt="Orders by city chart with the menu of its filter button open, listing Status · Orders by status and Users State · Orders by state" />
+  </Frame>
 
 ### Resetting from the menu
 
@@ -203,13 +208,13 @@ You can also remove a chart's cross-filter from its menu: click one of its selec
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/cross-filtering/value-menu-reset-filter-light.png"
-    alt="Value menu of a selected bar on Orders by state, whose cross-filter holds two states, with Narrow filter to this point and Reset this filter"
+    src="https://lgo0ecceic.ucarecd.net/046ccec6-23d0-47ff-9921-7575fc7a2f21/-/format/auto/-/quality/smart/value-menu-reset-filter-break-out-light.png"
+    alt="Value menu of a selected bar on Orders by state, whose cross-filter holds two states, with Break out by, Copy value, Narrow filter to this point and Reset this filter"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/cross-filtering/value-menu-reset-filter-dark.png"
-    alt="Value menu of a selected bar on Orders by state, whose cross-filter holds two states, with Narrow filter to this point and Reset this filter"
+    src="https://lgo0ecceic.ucarecd.net/26046696-cee7-45b0-9c9d-f07b061ad5bf/-/format/auto/-/quality/smart/value-menu-reset-filter-break-out-dark.png"
+    alt="Value menu of a selected bar on Orders by state, whose cross-filter holds two states, with Break out by, Copy value, Narrow filter to this point and Reset this filter"
   />
 </Frame>
 
@@ -226,13 +231,13 @@ On a chart in a tab, the menu items read **Filter tab by this point** and **Filt
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/7523f145-a147-453a-afaf-5594851ce4ee/-/format/auto/-/quality/smart/value-menu-filter-tab-light.png"
-    alt="Value menu of the us-ca bar on the Orders by state chart in the Overview tab, with Copy value and Filter tab by this point"
+    src="https://lgo0ecceic.ucarecd.net/9bf7f4a6-ab4d-48b8-ac12-4c749b549650/-/format/auto/-/quality/smart/value-menu-filter-tab-break-out-light.png"
+    alt="Value menu of the us-ca bar on the Orders by state chart in the Overview tab, with Break out by, Copy value and Filter tab by this point"
   />
   <img
     className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/32ca171b-34b4-44c7-b9e9-7060a62690b1/-/format/auto/-/quality/smart/value-menu-filter-tab-dark.png"
-    alt="Value menu of the us-ca bar on the Orders by state chart in the Overview tab, with Copy value and Filter tab by this point"
+    src="https://lgo0ecceic.ucarecd.net/0a4a48e2-4932-43c0-9b64-cedcb175a396/-/format/auto/-/quality/smart/value-menu-filter-tab-break-out-dark.png"
+    alt="Value menu of the us-ca bar on the Orders by state chart in the Overview tab, with Break out by, Copy value and Filter tab by this point"
   />
 </Frame>
 
@@ -242,7 +247,7 @@ Several charts can each have a cross-filter, and every chart gets all of the one
 
 ### Which charts a cross-filter reaches
 
-A cross-filter reaches the charts on the same semantic view, and the charts on another semantic view that includes the same cube dimension exactly once. A cross-filter that holds several dimensions, such as a category and a color, reaches only the charts that can take all of them. A cross-filter from a chart in a tab stays in [that tab](#charts-in-tabs). [Python analysis][ref-python] reports and [Analysis widgets][ref-analysis] are never cross-filtered. Neither are charts on an [advanced semantic query][ref-advanced-queries].
+A cross-filter reaches the charts on the same semantic view, and the charts on another semantic view that includes the same cube dimension exactly once. A cross-filter that holds several dimensions, such as a category and a color, reaches only the charts that can take all of them. A cross-filter from a chart in a tab stays in [that tab](#charts-in-tabs). [Python analysis][ref-python] reports and [Analysis widgets][ref-analysis] are never cross-filtered. Neither are charts on an [advanced semantic query][ref-advanced-queries], with [one exception](/docs/explore-analyze/dashboards/widgets/controls-and-charts#advanced-queries). A chart that the exception covers takes cross-filters, and can start them if its chart type can.
 
 A [faceted filter][ref-faceted-filters] whose sources are left at **All** narrows its value list by the cross-filters that reach it. It isn't narrowed by a cross-filter on its own field, or by one holding several periods of a date.
 
@@ -253,7 +258,7 @@ A [faceted filter][ref-faceted-filters] whose sources are left at **All** narrow
 
 ## Sharing and the other dashboard features
 
-Setting a cross-filter never changes the dashboard for other viewers. Cross-filters live in the page's URL, so reloading the page or opening a bookmark keeps them. To share them, send a link copied with **Copy link** in the dashboard header. A link with cross-filters to a dashboard whose cross-filtering is off opens it unfiltered.
+Setting a cross-filter never changes the dashboard for other viewers. Cross-filters live in the page's URL, so reloading the page or opening a bookmark keeps them. To share them, send the page's address. On an embedded dashboard, viewers can't share them in a link, and reloading the page around the dashboard removes them. A link with cross-filters to a dashboard whose cross-filtering is off opens it without them.
 
 Other features apply your cross-filters as they apply your control selections:
 
@@ -280,6 +285,11 @@ Dashboard deliveries and alerts never pick up your cross-filters from the page:
 ### A chart couldn't find which rows belong to a bucket
 
 A cross-filter on a bucket of a custom granularity needs the data source to say which rows the bucket holds. When it can't, each chart the cross-filter reaches shows "Couldn't find which rows belong to the Fiscal Year bucket of this cross-filter, so this chart did not run." with the data source's error under it. A faceted filter's value list isn't narrowed by that cross-filter. To run the charts again, remove the cross-filter with the bolt button on the chart that set it, or with the filter button on a chart that didn't run.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/586fde68-934b-4bd6-8d6c-82482d556af1/-/format/auto/-/quality/smart/bucket-error-light.png" alt="Orders by status chart that couldn't find which rows belong to the Fiscal Year bucket, with the data source's error, its filter button and its menu button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/92b996e7-ea89-454c-a3e9-ea600df6da28/-/format/auto/-/quality/smart/bucket-error-dark.png" alt="Orders by status chart that couldn't find which rows belong to the Fiscal Year bucket, with the data source's error, its filter button and its menu button" />
+</Frame>
 
 ## Limitations
 

@@ -70,10 +70,33 @@ suggestions:
   - Show revenue by region
 ```
 
-Cube validates the YAML files under `agents/` with the data model. A key it doesn't know,
-or a value a key doesn't take, is a data model error: the data model on that
-branch doesn't compile until you fix it, and the IDE shows the error. Check the
-spelling against the table below.
+Cube validates `agents/config.yml` when it compiles the data model. If the file has an
+error, the data model on that branch doesn't compile, and the agent there can't answer
+until you fix it. The IDE shows the error under **Errors**. The same goes for any other
+YAML file that configures [spaces or agents](/admin/ai/multi-agent). Look for:
+
+- Invalid YAML, such as wrong indentation.
+- A property Cube doesn't know, or a value the property doesn't take. Check an agent's
+  properties against the table below. An entry in an `agents` list also takes the
+  properties under [Agents](/admin/ai/multi-agent#agents), but not `rules`,
+  `certified_queries` or `skills`. An entry in a `spaces` list takes only the properties
+  under [Spaces](/admin/ai/multi-agent#spaces).
+- An entry in an `agents` list without a `space`, or whose `space` names a space that
+  isn't declared.
+- Two agents, or two spaces, with the same `name`.
+- Agent properties at the root of a file that also has a `spaces` or `agents` list.
+- An invalid rule, certified query or skill listed in the file, such as a rule without
+  `type`.
+
+An invalid Markdown file under `agents/`, such as a [rule](/admin/ai/rules)
+without a `type`, doesn't stop the data model from compiling. Cube skips the
+file, and the agent works without it. To see which files were skipped and why,
+open the branch in the IDE in [development mode](/docs/data-modeling/dev-mode), click
+[**Logs**](/docs/data-modeling/data-model-ide#find-compile-errors-and-logs),
+and look for `Agents config files skipped`. Before Cube v1.8.48, an invalid
+Markdown file is a data model error too.
+
+{/* TODO: screenshot — Logs pane of the IDE in development mode, with an Agents config files skipped entry that names a rule, a skill and a certified query file */}
 
 ### Properties
 
@@ -152,8 +175,8 @@ pin one, set `embedding_llm` to
 `text-embedding-3-large`, `text-embedding-3-small`, or a
 [BYOM](/admin/ai/bring-your-own-model) reference.
 
-Memories saved with one embedding model aren't found with another, so changing
-`embedding_llm` starts the agent's memory over.
+The agent keeps its memories when you change `embedding_llm`: Cube indexes them
+again with the new model the next time the agent searches them.
 
 ## Restricting models
 
@@ -162,7 +185,8 @@ your company has cleared for its data, or to stop a development branch from
 switching an agent to a model nobody reviewed. The restriction covers every
 deployment, branch, chat, eval and automation in your account, and the
 [redaction model](/admin/monitoring/monitoring-integrations#redact-personal-information)
-of chat history export. It's available on every plan.
+of chat history export, the Chat History API, and automation run results and
+transcripts. You can restrict models on every plan.
 
 {/* TODO: video — restrict agents to approved models in Admin → Models (GTM-316) */}
 
@@ -260,23 +284,25 @@ runs only on hosted models. Under **Approved only**, in this order:
    set a default agent and turn off **Let users choose Auto**, as
    [Default agent and Auto](/admin/ai/multi-agent#default-agent-and-auto)
    describes.
-4. Remove approval from the hosted models. If you redact exported chats, keep
-   the redaction model approved, as described below. **Remove approval** is
-   available for the last hosted LLM only once one of your own LLMs is
-   approved.
+4. Remove approval from the hosted models. If you turn on **Redact personal
+   information in exported chats**, keep the redaction model approved, as
+   described below. **Remove approval** is available for the last hosted LLM
+   only once one of your own LLMs is approved.
 
 Approval doesn't cover [embedding models](#embedding-models), so agents still
 search memories and other context with Cube's built-in one. To keep those
 calls on your provider too, set `embedding_llm` to one of your own embedding
-models. This starts the agent's memory over.
+models.
 
 Approval does cover the
-[redaction model](/admin/monitoring/monitoring-integrations#redact-personal-information)
-of chat history export, and every redaction model is one Cube hosts. If you
-redact exported chats and remove approval from the redaction model, Cube
-exports every turn with its prompt, answer, SQL, query titles and errors
-replaced by `[REDACTED]`. Keeping the redaction model approved keeps the
-redaction working, and also lets agents use it.
+[redaction model](/admin/monitoring/monitoring-integrations#redact-personal-information),
+and every redaction model is one Cube hosts. If you turn on **Redact personal
+information in exported chats**, keep the redaction model approved. Without
+approval, Cube withholds the text of exported chats, Chat History API responses,
+and automation run results and transcripts instead of redacting it: see
+**Approved models** in [Redact personal
+information](/admin/monitoring/monitoring-integrations#redact-personal-information).
+Approving the redaction model also lets agents use it.
 
 ### Set the list from the CLI or API
 
@@ -331,10 +357,12 @@ The `runtime` property picks how the agent answers:
 - `chassis`, on Cube 1.8.45 or later, succeeds `plain` and `reasoning`. It
   places each
   [result card](/docs/explore-analyze/analytics-chat#reading-a-query-result) in
-  the paragraph of the answer that discusses it.
+  the paragraph of the answer that discusses it. With `chassis`, the agent can
+  also [open saved content, delete workbooks and saved explorations, and refresh a
+  dashboard](/docs/explore-analyze/analytics-chat#what-you-can-ask) from chat.
 
 ```yaml agents/config.yml
-runtime: reasoning
+runtime: chassis
 ```
 
 ## Memory
@@ -374,8 +402,9 @@ The timeout also applies to:
 - the data that [Python analysis](/docs/explore-analyze/workbooks/python-analysis)
   in chat loads. Without the property, it gets 120 seconds and no retry.
 - SQL that an MCP client runs with the [MCP server](/docs/integrations/mcp-server)'s
-  `run_query` tool. Without the property, it gets 300 seconds. `run_query` uses
-  the timeout of the agent
+  `run_query` and `run_source_query` tools. Without the property, `run_query`
+  gets 300 seconds and `run_source_query` gets 120 seconds. Both use the
+  timeout of the agent
   [pinned for the session](/docs/integrations/mcp-server/tools#pin-an-agent-for-the-session),
   or else of the deployment's
   [default agent or Auto](/admin/ai/multi-agent#default-agent-and-auto). The
@@ -396,6 +425,8 @@ suggestions:
   - How many orders shipped yesterday?
 ```
 
+{/* TODO: screenshot — empty Analytics Chat screen with the starter prompts from suggestions shown as buttons */}
+
 ## Customize the agent
 
 <CardGroup cols={2}>
@@ -408,8 +439,14 @@ suggestions:
   <Card title="Skills" icon="wand" href="/admin/ai/skills">
     Package reusable, named agent workflows that users can run on demand from chat.
   </Card>
+  <Card title="MCP connectors" icon="plug-connected" href="/admin/ai/mcp-connectors">
+    Let the agent use the tools of external MCP servers in chat (Premium and above plans).
+  </Card>
+  <Card title="Evals" icon="checklist" href="/admin/ai/evals">
+    Measure whether a data model or agent change makes the agent's answers better or worse (preview).
+  </Card>
   <Card title="Bring your own model" icon="brain" href="/admin/ai/bring-your-own-model">
-    Run the agent on your own LLM provider or model.
+    Run the agent on your own LLM provider or model (Enterprise plan).
   </Card>
   <Card title="Memories" icon="database" href="/admin/ai/memory-isolation">
     Learn how the agent stores and isolates memories.

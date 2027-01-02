@@ -10,8 +10,8 @@ environment runs. Staging and development [environments][ref-environments] run
 the newest version in the deployment's update channel.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/general-deployment-light.png" alt="Deployment section in Settings → General with the Name, Deployment ID and Type fields, the Update channel switch, the Version drop-down and the Auto-upgrade toggle" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/general-deployment-dark.png" alt="Deployment section in Settings → General with the Name, Deployment ID and Type fields, the Update channel switch, the Version drop-down and the Auto-upgrade toggle" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3ddf811c-708a-46fe-ba29-daf899ace8e6/-/format/auto/-/quality/smart/general-deployment-light.png" alt="Deployment section in Settings → General with the Name, Deployment ID and Type fields, the Update channel switch, the Version drop-down and the Auto-upgrade toggle" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/bd6ba3ec-f818-4457-b26a-ce22307f6ed7/-/format/auto/-/quality/smart/general-deployment-dark.png" alt="Deployment section in Settings → General with the Name, Deployment ID and Type fields, the Update channel switch, the Version drop-down and the Auto-upgrade toggle" />
 </Frame>
 
 ## Update channels
@@ -26,8 +26,10 @@ Pick one in the **Update channel** field. On the LTS channel, upgrade to the
 latest [LTS version][ref-lts] every few months.
 
 To switch the channel from a script, pass `release` for LTS or `latest` for
-Regular. This also moves the production environment to the newest version in
-the new channel. To land on a specific version, pass it with
+Regular. With [**Auto-upgrade**](#auto-upgrade) on, this also moves the
+production environment to the newest version in the new channel. With it off,
+production keeps its version, unless [Cube manages the
+version](#versions-that-cube-manages). To land on a specific version, pass it with
 `--release-channel-version` (`releaseChannelVersion`) in the same call. Replace
 `DEPLOYMENT_ID` with the **Deployment ID** from [Settings → General][ref-general]:
 
@@ -85,7 +87,7 @@ log][ref-activity-log] shows a **Cube version update** entry with the previous
 and the new version, at the time you changed it, not when the deployment
 started to serve requests on the new version.
 
-On [Dedicated][ref-deployment-types-dedicated] and
+On [Cluster][ref-deployment-types-dedicated] and
 [Multi-cluster][ref-deployment-types-multi-cluster] deployments, instances that
 run the previous version keep serving requests until instances that run the
 new version are ready.
@@ -154,10 +156,10 @@ is on; see [resource consumption][ref-resource-consumption].
 If **Version** or **Auto-upgrade** is disabled in **Settings → General**, you
 can tell why from which controls are disabled:
 
-- **Version** and **Auto-upgrade** are disabled on a Shared deployment, and
-  **Update channel** isn't: Cube manages the version of the account's Shared
-  deployments. To keep a deployment on a pinned version, change its **Type** to
-  [Dedicated][ref-deployment-types-dedicated] in [**Settings →
+- **Version** and **Auto-upgrade** are disabled on a Single-instance deployment, and
+  **Update channel** isn't: Cube manages the version of the account's
+  Single-instance deployments. To keep a deployment on a pinned version, change its **Type** to
+  [Cluster][ref-deployment-types-dedicated] in [**Settings →
   General**][ref-general].
 - All three controls are disabled, with no upgrade button: on some accounts on
   the Free plan, Cube manages the version of every deployment, and the update
@@ -168,6 +170,11 @@ can tell why from which controls are disabled:
   deployment keeps the version it runs. It upgrades to each new patch version
   while [Auto-upgrade](#auto-upgrade) is on, and to a supported version when it
   falls below the [minimum supported version](#minimum-supported-version).
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3f911be1-d0f0-478f-aab6-b243c095eafc/-/format/auto/-/quality/smart/deployment-managed-version-light.png" alt="Settings → General with the Update channel switch, the Version drop-down and the Auto-upgrade toggle disabled, and the upgrade button next to Update channel naming the plan" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/83f47427-d2b3-4f34-9f29-442f06d5edd6/-/format/auto/-/quality/smart/deployment-managed-version-dark.png" alt="Settings → General with the Update channel switch, the Version drop-down and the Auto-upgrade toggle disabled, and the upgrade button next to Update channel naming the plan" />
+</Frame>
 
 ## Minimum supported version
 
@@ -184,6 +191,11 @@ off:
    before.
 3. On that date, it upgrades the deployment, as if you had [changed the
    version](#changing-the-version) yourself.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1c5e457b-1010-4f42-85dd-8d738f228bc6/-/format/auto/-/quality/smart/deployment-end-of-support-light.png" alt="End of support notice in the inbox with the deployment, its Cube version, the upgrade date and the Go to settings button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/be701978-a680-4381-b05f-ab14a70b0768/-/format/auto/-/quality/smart/deployment-end-of-support-dark.png" alt="End of support notice in the inbox with the deployment, its Cube version, the upgrade date and the Go to settings button" />
+</Frame>
 
 To avoid the forced upgrade, change the version yourself before the date. If
 you later switch back to a version below the minimum, the notices start again.

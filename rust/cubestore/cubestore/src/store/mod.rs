@@ -1,11 +1,12 @@
 pub mod compaction;
+pub mod merge_memory;
 
+use crate::queryplanner::metadata_cache::new_parquet_source;
 use async_trait::async_trait;
 use datafusion::arrow::compute::{concat_batches, SortOptions};
 use datafusion::config::TableParquetOptions;
 use datafusion::datasource::listing::PartitionedFile;
-use datafusion::datasource::physical_plan::parquet::get_reader_options_customizer;
-use datafusion::datasource::physical_plan::{FileScanConfig, ParquetSource};
+use datafusion::datasource::physical_plan::FileScanConfigBuilder;
 use datafusion::execution::object_store::ObjectStoreUrl;
 use datafusion::physical_expr::{LexOrdering, PhysicalSortExpr};
 use datafusion::physical_plan::collect;
@@ -27,6 +28,7 @@ use crate::metastore::{
 };
 use crate::queryplanner::{try_make_memory_data_source, QueryPlannerImpl};
 use crate::remotefs::{ensure_temp_file_is_dropped, RemoteFs};
+use crate::store::merge_memory::{inputs_within_limit, merge_task_context, MergeInputSize};
 use crate::table::{Row, TableValue};
 use crate::util::batch_memory::columns_vec_buffer_size;
 use crate::CubeError;
@@ -65,6 +67,8 @@ use tokio::sync::RwLock;
 use tokio::task::JoinHandle;
 
 pub const ROW_GROUP_SIZE: usize = 16384; // TODO config
+/// Encoded size that ends a row group early. A merge holds a whole row group of each input.
+pub const ROW_GROUP_BYTES: usize = 32 * 1024 * 1024;
 
 #[derive(Serialize, Deserialize, Hash, Eq, PartialEq, Debug, DeepSizeOf)]
 pub struct DataFrame {
@@ -300,6 +304,13 @@ pub trait ChunkDataStore: DIService + Send + Sync {
         partition: IdRow<Partition>,
         index: IdRow<Index>,
     ) -> Result<Arc<dyn ExecutionPlan>, CubeError>;
+    /// What a merge holds in memory for a persisted chunk. Downloads the chunk's file.
+    async fn chunk_merge_size(
+        &self,
+        chunk: IdRow<Chunk>,
+        partition: IdRow<Partition>,
+        index: IdRow<Index>,
+    ) -> Result<MergeInputSize, CubeError>;
     async fn add_memory_chunk(
         &self,
         chunk_name: String,
@@ -650,7 +661,8 @@ impl ChunkDataStore for ChunkStore {
     // range into the parent's children, as a single RepartitionRange job. The range is
     // resolved through the start chunk's partition; the boundary chunks must share that
     // partition (Error::internal otherwise) and may be inactive (read for the partition
-    // only). Only active persisted chunks of the range are merged, in one atomic swap.
+    // only). Only active persisted chunks of the range are merged, in one or more passes
+    // with an atomic swap each, so a failed job can leave a part of the range active.
     async fn repartition_chunk_range(
         &self,
         start_chunk_id: u64,
@@ -810,23 +822,43 @@ impl ChunkDataStore for ChunkStore {
                 .metadata_cache_factory
                 .cache_factory()
                 .make_session_config();
-            let parquet_source = ParquetSource::new(
+            let parquet_source = new_parquet_source(
+                schema,
                 TableParquetOptions::default(),
-                get_reader_options_customizer(&session_config),
-            )
-            .with_parquet_file_reader_factory(
+                &session_config,
                 self.metadata_cache_factory
                     .cache_factory()
                     .make_noop_cache(),
             );
-            let file_scan = FileScanConfig::new(
+            let file_scan = FileScanConfigBuilder::new(
                 ObjectStoreUrl::local_filesystem(),
-                schema,
                 Arc::new(parquet_source),
             )
-            .with_file(PartitionedFile::from_path(local_file)?);
+            .with_file(PartitionedFile::from_path(local_file)?)
+            .build();
             Ok(Arc::new(DataSourceExec::new(Arc::new(file_scan))))
         }
+    }
+
+    async fn chunk_merge_size(
+        &self,
+        chunk: IdRow<Chunk>,
+        partition: IdRow<Partition>,
+        index: IdRow<Index>,
+    ) -> Result<MergeInputSize, CubeError> {
+        if chunk.get_row().in_memory() {
+            return Err(CubeError::internal(format!(
+                "Only files are sized for a merge, not in-memory chunk {:?}",
+                chunk
+            )));
+        }
+        let (local_file, index) = self.download_chunk(chunk, partition, index).await?;
+        MergeInputSize::read(
+            &local_file,
+            &arrow_schema(&index),
+            self.metadata_cache_factory.cache_factory().as_ref(),
+        )
+        .await
     }
 
     async fn has_in_memory_chunk(
@@ -968,8 +1000,9 @@ impl ChunkStore {
     // Streaming merge variant of repartition. The parent's persisted chunks are
     // merged k-way (in groups of <= max_group input files) and the sorted stream is
     // split directly into the parent's already-active children at the wal-split
-    // limit, producing full-size chunks in one streaming pass. Each group commits
-    // with a single atomic swap_chunks; correctness against a concurrent job racing
+    // limit, producing full-size chunks. A group takes as many passes as its memory
+    // needs. Each pass commits with an atomic swap_chunks of its own, so a failed job
+    // can leave a part of a group active; correctness against a concurrent job racing
     // for the same chunks rests on that swap rejecting an already-inactive source
     // (the loser's new chunks stay inactive and are GC'd). The anchor sits in the
     // last group so it stays active (holding the job dedup key) until the run
@@ -1132,11 +1165,8 @@ impl ChunkStore {
         Ok((children, boundaries))
     }
 
-    // Merge one group of (active) persisted chunks into the parent's children: k-way
-    // merge the chunks, stream-split the sorted output across the children at the
-    // wal-split limit, then commit a single atomic swap. An empty group (all sources
-    // had no rows) deactivates the sources directly. Losing the swap to a concurrent
-    // job that already repartitioned a source is tolerated (its new chunks are GC'd).
+    // Merges the group in as many passes as its memory needs, each with a swap of its own. The
+    // chunks of a finished pass are inactive, so a retried job goes on with the rest.
     async fn merge_chunk_group_into_children(
         &self,
         partition: &IdRow<Partition>,
@@ -1147,25 +1177,6 @@ impl ChunkStore {
         group: &[IdRow<Chunk>],
         data_loaded_size: Arc<DataLoadedSize>,
     ) -> Result<(), CubeError> {
-        if group.is_empty() {
-            return Ok(());
-        }
-        let key_size = index.get_row().sort_key_size() as usize;
-        let wal_split = table
-            .get_row()
-            .partition_split_threshold_or_default(self.config.partition_split_threshold())
-            as usize;
-        let unique_key = table.get_row().unique_key_columns();
-        let aggregate_columns = match index.get_row().get_type() {
-            IndexType::Regular => None,
-            IndexType::Aggregate => Some(table.get_row().aggregate_columns()),
-        };
-        // merge_chunks collapses rows only for aggregate indexes (group-by) and unique-key
-        // tables (last-row dedup). For a plain regular index it is a pure sort-merge that
-        // conserves the row count, so we keep the checked swap there as an integrity guard.
-        let merge_collapses_rows = unique_key.is_some() || aggregate_columns.is_some();
-        let schema = Arc::new(arrow_schema(index.get_row()));
-
         // Download the group's chunk parquets into the local cache concurrently before
         // building the merge inputs, so downloads overlap instead of running one-at-a-time
         // in chunk_exec below. The group is bounded by max_input_files and the download
@@ -1187,6 +1198,68 @@ impl ChunkStore {
             }
         }
 
+        let mut sizes = Vec::with_capacity(group.len());
+        for chunk in group.iter() {
+            sizes.push(
+                self.chunk_merge_size(chunk.clone(), partition.clone(), index.clone())
+                    .await?,
+            );
+        }
+        let limit = self.config.compaction_chunks_in_memory_size_threshold();
+        let mut start = 0;
+        while start < group.len() {
+            let end = start + inputs_within_limit(&sizes[start..], limit);
+            self.merge_chunks_into_children(
+                partition,
+                index,
+                table,
+                children,
+                boundaries,
+                &group[start..end],
+                &sizes[start..end],
+                data_loaded_size.clone(),
+            )
+            .await?;
+            start = end;
+        }
+        Ok(())
+    }
+
+    // Merge one group of (active) persisted chunks into the parent's children: k-way
+    // merge the chunks, stream-split the sorted output across the children at the
+    // wal-split limit, then commit a single atomic swap. An empty group (all sources
+    // had no rows) deactivates the sources directly. Losing the swap to a concurrent
+    // job that already repartitioned a source is tolerated (its new chunks are GC'd).
+    async fn merge_chunks_into_children(
+        &self,
+        partition: &IdRow<Partition>,
+        index: &IdRow<Index>,
+        table: &IdRow<Table>,
+        children: &[IdRow<Partition>],
+        boundaries: &[Row],
+        group: &[IdRow<Chunk>],
+        sizes: &[MergeInputSize],
+        data_loaded_size: Arc<DataLoadedSize>,
+    ) -> Result<(), CubeError> {
+        if group.is_empty() {
+            return Ok(());
+        }
+        let key_size = index.get_row().sort_key_size() as usize;
+        let wal_split = table
+            .get_row()
+            .partition_split_threshold_or_default(self.config.partition_split_threshold())
+            as usize;
+        let unique_key = table.get_row().unique_key_columns();
+        let aggregate_columns = match index.get_row().get_type() {
+            IndexType::Regular => None,
+            IndexType::Aggregate => Some(table.get_row().aggregate_columns()),
+        };
+        // merge_chunks collapses rows only for aggregate indexes (group-by) and unique-key
+        // tables (last-row dedup). For a plain regular index it is a pure sort-merge that
+        // conserves the row count, so we keep the checked swap there as an integrity guard.
+        let merge_collapses_rows = unique_key.is_some() || aggregate_columns.is_some();
+        let schema = Arc::new(arrow_schema(index.get_row()));
+
         let mut chunk_inputs: Vec<Arc<dyn ExecutionPlan>> = Vec::with_capacity(group.len());
         for chunk in group.iter() {
             let exec = self
@@ -1197,12 +1270,13 @@ impl ChunkStore {
                 data_loaded_size.clone(),
             )));
         }
-        let task_context = QueryPlannerImpl::make_execution_context(
+        let task_context = merge_task_context(
             self.metadata_cache_factory
                 .cache_factory()
                 .make_session_config(),
-        )
-        .task_ctx();
+            sizes,
+            self.config.compaction_chunks_in_memory_size_threshold(),
+        );
         // merge_chunks aggregates / last-row-dedups the group, the same way compaction
         // does. For unique-key tables the full sort key ends with the seq column, so the
         // surviving row is the one with the max seq (latest); group order only decides
@@ -2278,14 +2352,12 @@ mod tests {
 
     #[tokio::test]
     async fn repartition_chunk_range_merges_only_range() {
-        // repartition_chunk_range must merge only the active persisted chunks within
-        // [start, end], leaving the rest active, and conserve rows into the children.
-        // Run with batched metastore RPC off so the per-item insert_chunks path in
-        // merge_chunk_group_into_children is exercised (the batched path is the default and is
-        // covered by the other repartition tests).
+        // The memory limit lets it merge two chunks at once, so the range takes two passes.
+        // Batched metastore RPC is off to cover the creation of chunks one by one.
         let config =
             Config::test("repartition_chunk_range_merges_only_range").update_config(|mut c| {
                 c.metastore_batch_rpc = false;
+                c.compaction_chunks_in_memory_size_threshold = 1;
                 c
             });
         let path = "/tmp/test_repartition_range";
@@ -2351,8 +2423,10 @@ mod tests {
                 .clone();
 
             let mut chunk_ids = Vec::new();
-            for range in [0..10i64, 10..20i64, 20..30i64] {
-                let rows = range
+            for first in 0..5i64 {
+                // Every chunk has rows for both children.
+                let rows = (first..50)
+                    .step_by(5)
                     .map(|i| Row::new(vec![TableValue::Int(i)]))
                     .collect::<Vec<_>>();
                 let data = rows_to_columns(&col, &rows);
@@ -2378,7 +2452,7 @@ mod tests {
                 .create_partition(Partition::new_child(&partition, None))
                 .await
                 .unwrap();
-            let mid = Row::new(vec![TableValue::Int(15)]);
+            let mid = Row::new(vec![TableValue::Int(25)]);
             meta_store
                 .swap_active_partitions(
                     vec![(partition.clone(), vec![])],
@@ -2403,7 +2477,7 @@ mod tests {
                         .count()
                 }
             };
-            let child_rows = |dest_id: u64| {
+            let child_chunks = |dest_id: u64| {
                 let meta_store = meta_store.clone();
                 async move {
                     meta_store
@@ -2413,13 +2487,13 @@ mod tests {
                         .iter()
                         .filter(|c| c.get_row().active())
                         .map(|c| c.get_row().get_row_count())
-                        .sum::<u64>()
+                        .collect::<Vec<_>>()
                 }
             };
 
-            // Merge only [c1, c2]; c3 must stay active on the parent.
+            // Merge only the first four chunks; the last one must stay active on the parent.
             chunk_store
-                .repartition_chunk_range(chunk_ids[0], chunk_ids[1], DataLoadedSize::new())
+                .repartition_chunk_range(chunk_ids[0], chunk_ids[3], DataLoadedSize::new())
                 .await
                 .unwrap();
             assert_eq!(
@@ -2427,15 +2501,17 @@ mod tests {
                 1,
                 "only the chunk outside the range stays active"
             );
-            assert_eq!(
-                child_rows(dest1.get_id()).await + child_rows(dest2.get_id()).await,
-                20,
-                "the range's rows land in the children"
-            );
+            for dest in [&dest1, &dest2] {
+                assert_eq!(
+                    child_chunks(dest.get_id()).await,
+                    vec![10, 10],
+                    "each pass adds a chunk with the rows of its two source chunks"
+                );
+            }
 
             // Now merge the remaining chunk; the parent drains.
             chunk_store
-                .repartition_chunk_range(chunk_ids[2], chunk_ids[2], DataLoadedSize::new())
+                .repartition_chunk_range(chunk_ids[4], chunk_ids[4], DataLoadedSize::new())
                 .await
                 .unwrap();
             assert_eq!(
@@ -2443,8 +2519,9 @@ mod tests {
                 0,
                 "parent drains after the last range"
             );
-            assert_eq!(child_rows(dest1.get_id()).await, 15);
-            assert_eq!(child_rows(dest2.get_id()).await, 15);
+            for dest in [&dest1, &dest2] {
+                assert_eq!(child_chunks(dest.get_id()).await, vec![10, 10, 5]);
+            }
         }
         let _ = DB::destroy(&Options::default(), path);
         let _ = fs::remove_dir_all(chunk_store_path);
@@ -2788,6 +2865,8 @@ mod tests {
 
     #[tokio::test]
     async fn partition_rows_deactivates_table_on_column_count_mismatch() {
+        // Reports `cs.tables.deactivated`, which a metastore test asserts on.
+        let _exclusive = crate::util::metrics::test_capture::exclusive().await;
         let config = Config::test("partition_rows_column_count_mismatch");
         let path = "/tmp/test_partition_rows_mismatch";
         let chunk_store_path = path.to_string() + &"_store_chunk".to_string();
@@ -3064,8 +3143,11 @@ impl ChunkStore {
                 }
 
                 let input = Arc::new(DataSourceExec::new(Arc::new(
-                    memory_source_config
-                        .try_with_sort_information(vec![LexOrdering::new(lex_ordering)])?,
+                    memory_source_config.try_with_sort_information(
+                        LexOrdering::new(lex_ordering)
+                            .into_iter()
+                            .collect::<Vec<_>>(),
+                    )?,
                 )));
 
                 let aggregates = table

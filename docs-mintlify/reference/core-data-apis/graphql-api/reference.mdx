@@ -1,11 +1,18 @@
 ---
 title: GraphQL API reference
-description: "GraphQL API supports the following requests and parameters."
+description: "Look up the arguments, filter operators and response metadata of a GraphQL API query."
 ---
 
-[GraphQL API][ref-graphql-api] supports the following requests and parameters.
+Look up what a [GraphQL API][ref-graphql-api] query accepts and returns. For
+complete queries, see [Write a query][ref-write-a-query].
+
+The schema has types for each cube and view, named after it in PascalCase: for
+`order_items`, `OrderItemsWhereInput` and `OrderItemsOrderByInput`. This page
+calls them `CubeWhereInput` and `CubeOrderByInput`.
 
 ## `cube`
+
+Runs a query. Returns a list with one item per row.
 
 ```graphql
 query {
@@ -17,12 +24,25 @@ query {
 }
 ```
 
-| Key             | Schema                              | Description                                |
-| --------------- | ----------------------------------- | ------------------------------------------ |
-| `cubeQueryArgs` | [`CubeQueryArgs`](#cubequeryargs) | Options that apply to the entire query     |
-| `cubeArgs`      | [`CubeArgs`](#cubeargs)            | Options that apply only to a specific cube |
+| Key | Description |
+| --- | --- |
+| `cubeQueryArgs` | [`CubeQueryArgs`](#cubequeryargs), which apply to the whole query |
+| `cubeName` | The name of a cube or view. If it starts with an uppercase letter, write it with a lowercase one: `orders` for `Orders` |
+| `cubeArgs` | [`CubeArgs`](#cubeargs), whose members belong to that cube or view |
+| `cubeMember` | A measure or a dimension |
+
+The type of a member's field depends on the member's type. A measure counts as
+`number`, unless its [`type`][ref-measure-type] is `string`, `time` or `boolean`:
+
+| Member type | Field type |
+| --- | --- |
+| `number` | `Float` |
+| `time` | [`TimeDimension`](#timedimension) |
+| Any other | `String`, so a boolean is `"true"` or `"false"` |
 
 ## `no_queries_available`
+
+This field replaces `cube` in the schema when there is nothing to query:
 
 ```graphql
 query {
@@ -30,116 +50,148 @@ query {
 }
 ```
 
-This field replaces `cube` in the schema when there is nothing to query. It
-returns a `String!` with the reason, also given as the field description in
-introspection:
-
-- The data model has no cubes or views.
-- No cubes or views have members visible to the caller, e.g., because of
-  [access policies][ref-mls].
+It returns a `String!` with the reason, which is also the field's description in
+introspection. Either the data model has no cubes or views, or none of their
+members are visible to the user, for example because of
+[access policies][ref-mls].
 
 ## Response extensions
 
-In addition to the `data` field, the GraphQL response includes an `extensions`
-object with query metadata:
+Next to `data`, the response has an `extensions` object that describes the
+result:
 
-- `annotation` — metadata for the query members (titles, types), the same as the
-  `annotation` field of the [REST (JSON) API][ref-rest-api] response.
-- `lastRefreshTime` — an ISO 8601 timestamp indicating when the data was last
-  refreshed.
-- `usedPreAggregations` — the pre-aggregations the result was served from, the
-  same as the `usedPreAggregations` field of the [REST (JSON) API][ref-rest-api]
-  response. Absent when the query hit no pre-aggregation.
+| Key | Description |
+| --- | --- |
+| `annotation` | The title, type and format of each member in the query, as in the [`/v1/load`][ref-load] response |
+| `lastRefreshTime` | When the data was last refreshed, as an ISO 8601 timestamp |
+| `usedPreAggregations` | The pre-aggregations that served the result, as in the [`/v1/load`][ref-load] response. Absent when the query hit no pre-aggregation |
 
 ## `CubeQueryArgs`
 
-- **`where` ([`RootWhereInput`](#rootwhereinput)):** Represents a SQL `WHERE` clause.
-- **`limit` (`Int`):** A [row limit][ref-row-limit] for your query.
-- **`offset` (`Int`):** The number of initial rows to be skipped for your query. The default value is `0`.
-- **`timezone` (`String`):** The [time zone][ref-time-zone] for your query. You can set the
-desired time zone in the [TZ Database Name](https://en.wikipedia.org/wiki/Tz_database)
-format, e.g., `America/Los_Angeles`.
-- **`ungrouped` (`Boolean`):** If set to `true`, Cube will run an
-[ungrouped query][ref-ungrouped-query].
-
+| Key | Schema | Description |
+| --- | --- | --- |
+| `where` | [`RootWhereInput`](#rootwhereinput) | Filters on any cube or view |
+| `orderBy` | [`RootOrderByInput`](#rootorderbyinput) | The sort order, by members of any cube or view. If the query has no `orderBy`, the [default order][ref-default-order] applies |
+| `limit` | `Int` | The [row limit][ref-row-limit], 10,000 rows by default |
+| `offset` | `Int` | The number of rows to skip, `0` by default |
+| `timezone` | `String` | The time zone of the query, as a [TZ Database Name][link-tz], e.g., `America/Los_Angeles`. If not set, the [default time zone][ref-time-zone] of your deployment, which is `UTC` unless you change it |
+| `cache` | `String` | The [cache strategy][ref-cache-control], such as `must-revalidate`. `stale-if-slow` by default |
+| `ungrouped` | `Boolean` | Set to `true` to run an [ungrouped query][ref-ungrouped-query]. `false` by default |
 
 ## `RootWhereInput`
 
-| Key          | Schema                                   | Description |
-| ------------ | ---------------------------------------- | ----------- |
-| `AND`        | [`[RootWhereInput!]`](#rootwhereinput) |             |
-| `OR`         | [`[RootWhereInput!]`](#rootwhereinput) |             |
-| `<cubeName>` | [`CubeWhereInput`](#cubewhereinput)    |             |
+| Key | Schema | Description |
+| --- | --- | --- |
+| `AND` | [`[RootWhereInput!]`](#rootwhereinput) | Matches when every condition does |
+| `OR` | [`[RootWhereInput!]`](#rootwhereinput) | Matches when any condition does. Give each condition its own object: see [Limitations][ref-limitations] |
+| `<cubeName>` | [`CubeWhereInput`](#cubewhereinput) | Filters on one cube or view |
+
+## `RootOrderByInput`
+
+| Key | Schema | Description |
+| --- | --- | --- |
+| `<cubeName>` | [`CubeOrderByInput`](#cubeorderbyinput) | The sort order by members of one cube or view. Fails for a name that starts with a lowercase letter: see [Limitations][ref-limitations] |
 
 ## `CubeArgs`
 
-| Key       | Schema                                | Description |
-| --------- | ------------------------------------- | ----------- |
-| `where`   | [`CubeWhereInput`](#cubewhereinput) |             |
-| `orderBy` | `CubeOrderByInput`                    |             |
+| Key | Schema | Description |
+| --- | --- | --- |
+| `where` | [`CubeWhereInput`](#cubewhereinput) | Filters on this cube or view |
+| `orderBy` | [`CubeOrderByInput`](#cubeorderbyinput) | The sort order, by members of this cube or view |
 
 ## `CubeWhereInput`
 
-| Key            | Schema                                   | Description |
-| -------------- | ---------------------------------------- | ----------- |
-| `AND`          | [`[RootWhereInput!]`](#rootwhereinput) |             |
-| `OR`           | [`[RootWhereInput!]`](#rootwhereinput) |             |
-| `<cubeMember>` | [`Filter`](#filter)                      |             |
+| Key | Schema | Description |
+| --- | --- | --- |
+| `AND` | [`[CubeWhereInput!]`](#cubewhereinput) | Matches when every condition does |
+| `OR` | [`[CubeWhereInput!]`](#cubewhereinput) | Matches when any condition does. Give each condition its own object: see [Limitations][ref-limitations] |
+| `<cubeMember>` | [`Filter`](#filter) | Conditions on one measure or dimension |
 
 ## `CubeOrderByInput`
 
-| Key            | Schema                 | Description |
-| -------------- | ---------------------- | ----------- |
-| `<cubeMember>` | [`OrderBy`](#orderby) |             |
-
-## `Filter`
-
-[`DateTimeFilter`](#datetimefilter) | [`FloatFilter`](#floatfilter) |
-[`StringFilter`](#stringfilter)
-
-## `DateTimeFilter`
-
-| Key              | Schema     | Description |
-| ---------------- | ---------- | ----------- |
-| `equals`         | `String`   |             |
-| `notEquals`      | `String`   |             |
-| `in`             | `[String]` |             |
-| `notIn`          | `[String]` |             |
-| `inDateRange`    | `[String]` |             |
-| `notInDateRange` | `[String]` |             |
-| `beforeDate`     | `String`   |             |
-| `afterDate`      | `String`   |             |
-| `set`            | `Boolean`  |             |
-
-## `FloatFilter`
-
-| Key         | Schema    | Description |
-| ----------- | --------- | ----------- |
-| `equals`    | `Float`   |             |
-| `notEquals` | `Float`   |             |
-| `in`        | `[Float]` |             |
-| `notIn`     | `[Float]` |             |
-| `set`       | `Boolean` |             |
-
-## `StringFilter`
-
-| Key           | Schema     | Description |
-| ------------- | ---------- | ----------- |
-| `equals`      | `String`   |             |
-| `notEquals`   | `String`   |             |
-| `in`          | `[String]` |             |
-| `notIn`       | `[String]` |             |
-| `contains`    | `String`   |             |
-| `notContains` | `String`   |             |
-| `set`         | `Boolean`  |             |
+| Key | Schema | Description |
+| --- | --- | --- |
+| `<cubeMember>` | [`OrderBy`](#orderby) | The direction. The first member is sorted by first, with the exceptions in [Limitations][ref-limitations] |
 
 ## `OrderBy`
 
 `asc` | `desc`
 
+## `TimeDimension`
+
+| Key | Schema | Description |
+| --- | --- | --- |
+| `value` | `DateTime!` | The original time. The result is grouped by it |
+| `second`, `minute`, `hour`, `day`, `week`, `month`, `quarter`, `year` | `DateTime!` | The start of the period. The result is grouped by it |
+
+A `DateTime` is an ISO 8601 timestamp in UTC.
+
+## `Filter`
+
+The filter type depends on the member's type, as in [`cube`](#cube):
+
+| Member type | Filter |
+| --- | --- |
+| `number` | [`FloatFilter`](#floatfilter) |
+| `time` | [`DateTimeFilter`](#datetimefilter) |
+| Any other | [`StringFilter`](#stringfilter) |
+
+Each operator works as the [REST (JSON) API operator][ref-rest-operators] of the
+same name, except for these:
+
+- `in` and `notIn` are `equals` and `notEquals` with several values.
+- `set` with `true` matches members that have a value, and with `false`, members
+  that don't.
+
+Where an operator takes a list, you can write a single value, such as
+`in: "completed"`. A variable has to be a list, such as `$statuses: [String]`.
+
+## `FloatFilter`
+
+| Key | Schema |
+| --- | --- |
+| `equals`, `notEquals` | `Float` |
+| `in`, `notIn` | `[Float]` |
+| `gt`, `gte`, `lt`, `lte` | `Float` |
+| `set` | `Boolean` |
+
+## `StringFilter`
+
+| Key | Schema |
+| --- | --- |
+| `equals`, `notEquals` | `String` |
+| `in`, `notIn` | `[String]` |
+| `contains`, `notContains` | `[String]` |
+| `startsWith`, `notStartsWith` | `[String]` |
+| `endsWith`, `notEndsWith` | `[String]` |
+| `set` | `Boolean` |
+
+## `DateTimeFilter`
+
+| Key | Schema |
+| --- | --- |
+| `equals`, `notEquals` | `[String]` |
+| `in`, `notIn` | `[String]` |
+| `inDateRange`, `notInDateRange` | `[String]` |
+| `beforeDate`, `beforeOrOnDate` | `String` |
+| `afterDate`, `afterOrOnDate` | `String` |
+| `set` | `Boolean` |
+
+`inDateRange`, `notInDateRange` and the before and after operators also take a
+[relative date range][ref-relative-date-range], such as
+`inDateRange: "last week"`.
+
+[link-tz]: https://en.wikipedia.org/wiki/List_of_tz_database_time_zones
 [ref-graphql-api]: /reference/core-data-apis/graphql-api
-[ref-rest-api]: /api-reference/data/json-query
+[ref-write-a-query]: /reference/core-data-apis/graphql-api#write-a-query
+[ref-limitations]: /reference/core-data-apis/graphql-api#limitations
+[ref-load]: /api-reference/data/json-query
 [ref-mls]: /docs/data-modeling/access-control/member-level-security
+[ref-measure-type]: /reference/data-modeling/measures#type
+[ref-default-order]: /reference/core-data-apis/queries#order
 [ref-row-limit]: /reference/core-data-apis/queries#row-limit
 [ref-time-zone]: /reference/core-data-apis/queries#time-zone
 [ref-ungrouped-query]: /reference/core-data-apis/queries#ungrouped-query
+[ref-rest-operators]: /reference/core-data-apis/rest-api/query-format#filters-operators
+[ref-relative-date-range]: /reference/core-data-apis/rest-api/query-format#relative-date-range
+[ref-cache-control]: /reference/core-data-apis/rest-api#cache-control

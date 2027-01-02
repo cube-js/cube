@@ -1,6 +1,6 @@
 import { isQueryPresent, Meta, Query as TCubeQuery } from '@cubejs-client/core';
 
-import { StateSubject } from './common';
+import { StateSubject, withoutNoneOrder, withoutRemovedOrder } from './common';
 import { BaseMember, FilterMember, Order, TimeDimensionMember } from './query-members';
 
 export enum MemberType {
@@ -17,7 +17,9 @@ export enum MemberType {
 export type OnChangeCallback = (
   newQuery: TCubeQuery,
   oldQuery: TCubeQuery,
-  query: Query
+  query: Query,
+  // The fields that change, or undefined when `setQuery` replaces the query
+  partialQuery?: Partial<TCubeQuery>
 ) => TCubeQuery;
 
 export class Query extends StateSubject<TCubeQuery> {
@@ -55,20 +57,17 @@ export class Query extends StateSubject<TCubeQuery> {
   }
 
   public setQuery(query: TCubeQuery) {
-    this.subject.next(this._onBeforeChange(query, this.subject.getValue(), this));
+    this.subject.next(this._onBeforeChange(withoutNoneOrder(query), this.subject.getValue(), this));
   }
 
   public setPartialQuery(partialQuery: Partial<TCubeQuery>) {
-    this.subject.next(
-      this._onBeforeChange(
-        {
-          ...this.subject.getValue(),
-          ...partialQuery,
-        },
-        this.subject.getValue(),
-        this
-      )
+    const oldQuery = this.subject.getValue();
+    const newQuery = withoutRemovedOrder(
+      withoutNoneOrder({ ...oldQuery, ...partialQuery }),
+      oldQuery
     );
+
+    this.subject.next(this._onBeforeChange(newQuery, oldQuery, this, partialQuery));
   }
 
   public setLimit(limit: number) {

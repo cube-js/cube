@@ -6,7 +6,6 @@ import {
   ArgumentNode,
   DirectiveNode,
   FieldNode,
-  VariableNode,
   ValueNode,
   GraphQLSchema,
   DocumentNode,
@@ -154,18 +153,18 @@ function mapWhereOperator(operator: string, value: any) {
   }
 }
 
-function mapWhereValue(operator: string, value: any): undefined | string | string[] {
-  value = Array.isArray(value) ? value.map(v => v.toString()) : [value.toString()];
+function mapWhereValue(operator: string, value: any): undefined | string[] {
+  const values = Array.isArray(value) ? value.map(v => v.toString()) : [value.toString()];
 
-  if (operator === 'set') {
-    return undefined;
-  } else if (['inDateRange', 'notInDateRange'].includes(operator)) {
-    if (value.length === 1 && !/^\d\d\d\d-\d\d-\d\d/.test(value[0])) {
-      return value[0].toString();
-    }
-  }
+  return operator === 'set' ? undefined : values;
+}
 
-  return value;
+/**
+ * A time dimension takes a relative date range, such as `last week`, as a string. In a filter it's
+ * the only element of `values`.
+ */
+function valuesToDateRange(values: string[]): string | string[] {
+  return values.length === 1 && !/^\d\d\d\d-\d\d-\d\d/.test(values[0]) ? values[0] : values;
 }
 
 function safeName(name: string) {
@@ -195,11 +194,12 @@ function applyDirectives(
   return directives.reduce((result, directive) => {
     directive.arguments?.forEach((argument: ArgumentNode) => {
       if (argument.name.value === 'if') {
+        const condition = argument.value.kind === 'Variable'
+          ? values[argument.value.name.value]
+          : argument.value.kind === 'BooleanValue' && argument.value.value;
         if (
-          (directive.name.value === 'include' &&
-            !values[(argument.value as VariableNode).name.value]) ||
-          (directive.name.value === 'skip' &&
-            values[(argument.value as VariableNode).name.value])
+          (directive.name.value === 'include' && !condition) ||
+          (directive.name.value === 'skip' && condition)
         ) {
           result = false;
         }
@@ -215,6 +215,20 @@ function getFieldNodeChildren(node: FieldNode, infos: GraphQLResolveInfo) {
     childNode.name.value !== '__typename' &&
     applyDirectives(childNode.directives, infos.variableValues)
   )) || []) as FieldNode[];
+}
+
+/**
+ * Cubes whose every member is left out by a directive. No member of theirs is in the result, but
+ * `Result` needs an object for each. Members in a fragment are never queried, so a cube with one
+ * doesn't count: an object of nulls would hide that they're missing.
+ */
+function getCubesWithoutMembers(infos: GraphQLResolveInfo): string[] {
+  return getFieldNodeChildren(infos.fieldNodes[0], infos)
+    .filter((cubeNode) => (
+      getFieldNodeChildren(cubeNode, infos).length === 0 &&
+      cubeNode.selectionSet?.selections.every(({ kind }) => kind === 'Field')
+    ))
+    .map((cubeNode) => cubeNode.name.value);
 }
 
 function parseArgumentValue(value: ValueNode, variables?: Record<string, any>) {
@@ -404,17 +418,6 @@ export function getJsonQuery(metaConfig: any, args: Record<string, any>, infos: 
       filters = whereArgToQueryFilters(whereArg, cubeName).concat(filters);
     }
 
-    // Push down all inDateRange filters to time dimensions to leverage pre-aggregations
-    const dateRangeFilters = {};
-    filters = filters.filter((f) => {
-      if (f.operator === 'inDateRange' && !dateRangeFilters[f.member]) {
-        dateRangeFilters[f.member] = f.values;
-        return false;
-      }
-
-      return true;
-    });
-
     getFieldNodeChildren(cubeNode, infos).forEach(memberNode => {
       const memberName = memberNode.name.value;
       const memberType = getMemberType(metaConfig, cubeName, memberName);
@@ -433,9 +436,6 @@ export function getJsonQuery(metaConfig: any, args: Record<string, any>, infos: 
               timeDimensions.push({
                 dimension: key,
                 granularity: granularityName,
-                ...(dateRangeFilters[key] ? {
-                  dateRange: dateRangeFilters[key],
-                } : null)
               });
             }
           });
@@ -444,14 +444,31 @@ export function getJsonQuery(metaConfig: any, args: Record<string, any>, infos: 
         }
       }
     });
+  });
 
-    if (Object.keys(dateRangeFilters).length && !timeDimensions.length) {
-      Object.entries(dateRangeFilters).forEach(([dimension, dateRange]) => {
-        timeDimensions.push({
-          dimension,
-          dateRange
-        });
-      });
+  // Push down inDateRange filters to time dimensions to leverage pre-aggregations. This needs the
+  // members of every cube: a range no selected time dimension takes gets an entry of its own.
+  // A measure can't be a time dimension, so its range stays a filter.
+  const isMeasure = (member: string) => {
+    const [cubeName, memberName] = member.split('.');
+    return getMemberType(metaConfig, cubeName, memberName) === MemberTypeEnum.MEASURES;
+  };
+  const dateRanges = new Map<string, string | string[]>();
+  filters = filters.filter((f) => {
+    if (f.operator === 'inDateRange' && !dateRanges.has(f.member) && !isMeasure(f.member)) {
+      dateRanges.set(f.member, valuesToDateRange(f.values));
+      return false;
+    }
+
+    return true;
+  });
+
+  dateRanges.forEach((dateRange, dimension) => {
+    const selected = timeDimensions.filter((td) => td.dimension === dimension);
+    if (selected.length) {
+      selected.forEach((td) => { td.dateRange = dateRange; });
+    } else {
+      timeDimensions.push({ dimension, dateRange });
     }
   });
 
@@ -460,8 +477,8 @@ export function getJsonQuery(metaConfig: any, args: Record<string, any>, infos: 
     ...(dimensions.length && { dimensions }),
     ...(timeDimensions.length && { timeDimensions }),
     ...(Object.keys(order).length && { order }),
-    ...(limit && { limit }),
-    ...(offset && { offset }),
+    ...(limit != null && { limit }),
+    ...(offset != null && { offset }),
     ...(timezone && { timezone }),
     ...(filters.length && { filters }),
     ...(cache && { cache }),
@@ -736,6 +753,10 @@ export function makeSchema(metaConfig: any): GraphQLSchema {
             usedPreAggregations: results.usedPreAggregations,
           };
 
+          const emptyCubes = Object.fromEntries(
+            getCubesWithoutMembers(info).map((cubeName) => [cubeName, {}])
+          );
+
           return results.data.map(entry => R.toPairs(entry)
             .reduce((accum, pair) => {
               let path = pair[0].split('.');
@@ -747,7 +768,7 @@ export function makeSchema(metaConfig: any): GraphQLSchema {
 
               return (results.annotation.timeDimensions[pair[0]] && path.length !== 3)
                 ? accum : R.set(R.lensPath(path), pair[1], accum);
-            }, {}));
+            }, emptyCubes));
         }
       });
     }

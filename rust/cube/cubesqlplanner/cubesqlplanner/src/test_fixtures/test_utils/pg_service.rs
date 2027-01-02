@@ -1,6 +1,9 @@
 use std::mem::ManuallyDrop;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::process::Stdio;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::OnceLock;
+use std::time::Duration;
+use testcontainers::core::error::{ClientError, TestcontainersError};
 use testcontainers::core::{CmdWaitFor, ExecCommand};
 use testcontainers::runners::AsyncRunner;
 use testcontainers::ImageExt;
@@ -27,9 +30,16 @@ extern "C" fn cleanup_container() {
         // `-v` removes the container's anonymous volumes. Without it the
         // Postgres data dir accumulates as dangling volumes on every run
         // and eventually fills the Docker disk.
+        //
+        // Not waited for: deleting the databases of all tests takes about a
+        // minute. The output is closed, so that nothing that reads the output
+        // of the tests waits for it either.
         let _ = std::process::Command::new("docker")
             .args(["rm", "-fv", id])
-            .output();
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn();
     }
 }
 
@@ -46,12 +56,32 @@ fn register_atexit_cleanup(container_id: String) {
 static PG_INSTANCE: OnceCell<PgInstance> = OnceCell::const_new();
 static DB_COUNTER: AtomicU64 = AtomicU64::new(0);
 
+async fn start_pg_container() -> PgContainer {
+    const RETRY_DELAYS: [Duration; 2] = [Duration::from_secs(5), Duration::from_secs(10)];
+    // Per process: after a failed init every Postgres test gets here again and shouldn't wait too.
+    static RETRIES: AtomicUsize = AtomicUsize::new(0);
+
+    loop {
+        let err = match Postgres::default().with_tag("16-bookworm").start().await {
+            Ok(container) => return container,
+            Err(err) => err,
+        };
+        let is_pull = matches!(
+            err,
+            TestcontainersError::Client(ClientError::PullImage { .. })
+        );
+        let delay = RETRY_DELAYS.get(RETRIES.load(Ordering::Relaxed));
+        let Some(delay) = delay.filter(|_| is_pull) else {
+            panic!("Failed to start Postgres container: {err:?}");
+        };
+        RETRIES.fetch_add(1, Ordering::Relaxed);
+        eprintln!("Failed to pull the Postgres image, next attempt in {delay:?}: {err}");
+        tokio::time::sleep(*delay).await;
+    }
+}
+
 async fn init_pg() -> PgInstance {
-    let container = Postgres::default()
-        .with_tag("16-bookworm")
-        .start()
-        .await
-        .expect("Failed to start Postgres container");
+    let container = start_pg_container().await;
 
     // Install HLL extension for countDistinctApprox support
     container
@@ -109,8 +139,13 @@ pub async fn connect_and_seed(seed_file: &str) -> Client {
     let db_name = format!("test_{}", id);
 
     let admin = connect_to("postgres").await;
+    // FILE_COPY doesn't write the new database to the WAL as well. The checkpoints
+    // it needs are cheap, because the container runs with fsync off.
     admin
-        .execute(&format!("CREATE DATABASE \"{db_name}\""), &[])
+        .execute(
+            &format!("CREATE DATABASE \"{db_name}\" STRATEGY FILE_COPY"),
+            &[],
+        )
         .await
         .unwrap_or_else(|e| panic!("Failed to create database {}: {}", db_name, e));
     drop(admin);

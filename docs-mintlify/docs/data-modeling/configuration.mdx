@@ -18,12 +18,46 @@ To open it, go to **Settings → Configuration** in the deployment and find the
 </Frame>
 
 Each setting writes an environment variable, and the section shows its name
-under the field. This section is the only place to change these variables: once
-set, they show on the [Environment variables][ref-env-vars-page] page under
-**Managed configuration**, where you can't edit them. If one of them was set on
-that page before, its field here shows the value, and you change it here. A
-field left empty, or set to its default, removes its variable, so Cube uses the
-built-in default.
+under the field. In the Cube UI, this section is the only place to change these
+variables: once set, they show on the [Environment
+variables][ref-env-vars-page] page under **Managed configuration**, where you
+can't edit them. If one of them was set on that page before, its field here
+shows the value, and you change it here. A field left empty, or set to its
+default, removes its variable, so Cube uses the built-in default.
+
+To set the time zone, row limits or query timeout from a script, set their
+variables. The fields in this section then show the new values. Replace
+`DEPLOYMENT_ID` with the **Deployment ID** from [Settings →
+General][ref-general]:
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube variables set DEPLOYMENT_ID \
+  CUBEJS_DEFAULT_TIMEZONE=America/New_York \
+  CUBEJS_DB_QUERY_LIMIT=20000
+```
+
+See [`variables set`][ref-cli-variables-set] in the CLI reference.
+
+</Tab>
+<Tab title="API">
+
+```bash
+curl -X PUT \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"env_variables": [{"name": "CUBEJS_DEFAULT_TIMEZONE", "value": "America/New_York"}, {"name": "CUBEJS_DB_QUERY_LIMIT", "value": "20000"}]}' \
+  "https://YOUR_CUBE_HOST/api/v1/deployments/DEPLOYMENT_ID/env-vars"
+```
+
+Replace `YOUR_CUBE_HOST` with the host you open Cube at, e.g.,
+`TENANT.cubecloud.dev`. The API takes an [API key][ref-api-keys]. See [Set
+environment variables][ref-api-set-env-vars] in the API reference.
+
+</Tab>
+</Tabs>
 
 ## Prerequisites
 
@@ -103,6 +137,9 @@ that build [pre-aggregations][ref-pre-aggregations], within the limits under
 legitimate query, so that runaway queries stop instead of holding your data
 source's resources.
 
+Some drivers [don't stop a query at the timeout, or have a fixed
+limit][ref-data-sources-limitations] that a higher timeout doesn't raise.
+
 The value is a whole number of seconds, such as `600`, or a whole number followed
 by `s`, `m` or `h`, such as `30s`, `10m` or `2h`. The default is `10m`.
 
@@ -141,13 +178,15 @@ environment][ref-environments-dev] of the branch you have open.
   variable, so set it for each named data source on the [Environment
   variables][ref-env-vars-page] page.
 - If pre-aggregations are built with [separate
-  credentials][ref-pre-aggregations-credentials], a build is cancelled at the
-  query timeout. With the same drivers, a lower
-  `CUBEJS_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT` cancels it sooner. For a named data
+  credentials][ref-pre-aggregations-credentials], a build fails at the query
+  timeout. With the same drivers, it fails sooner if
+  `CUBEJS_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT` is lower. For a named data
   source, that variable is `CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT`.
-  It defaults to `10m`, and this section doesn't manage it. To let such a build run longer, raise
-  both: the variable on the [Environment variables][ref-env-vars-page] page,
-  and the query timeout here.
+  It defaults to `10m`, and this section doesn't manage it. To let such a build
+  run longer, raise both: the variable on the [Environment
+  variables][ref-env-vars-page] page, and the query timeout here. Some drivers,
+  such as Databricks, also have a [fixed limit][ref-data-sources-limitations]
+  that these settings don't raise.
 - A query that loads pre-aggregation data into Cube Store stops after 20
   minutes, whatever the query timeout. If a build hits this limit, split the
   pre-aggregation into [partitions][ref-partitions], or use an [export
@@ -155,6 +194,10 @@ environment][ref-environments-dev] of the branch you have open.
 
 [ref-deployment-types]: /admin/deployment/deployment-types
 [ref-env-vars-page]: /admin/deployment/settings#environment-variables
+[ref-general]: /admin/deployment/settings#general
+[ref-api-keys]: /admin/account-billing/api-keys
+[ref-cli-variables-set]: /reference/cli/deployments#variables-set
+[ref-api-set-env-vars]: /api-reference/env-variables/set-environment-variables-including-connecting-or-changing-a-database
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-time-zones]: /admin/time-zones
 [ref-rest-api]: /reference/core-data-apis/rest-api
@@ -166,7 +209,7 @@ environment][ref-environments-dev] of the branch you have open.
 [ref-pre-aggregations]: /docs/pre-aggregations/using-pre-aggregations
 [ref-pre-aggregations-credentials]: /docs/pre-aggregations/refreshing-pre-aggregations#pre-aggregation-data-source
 [ref-partitions]: /reference/data-modeling/pre-aggregations#partition_granularity
-[ref-heavy-pre-aggregations]: /docs/pre-aggregations/running-in-production#heavy-pre-aggregations
+[ref-heavy-pre-aggregations]: /cube-core/running-in-production#heavy-pre-aggregations
 [ref-explore]: /docs/explore-analyze/explore
 [ref-workbooks]: /docs/explore-analyze/workbooks/querying-data
 [ref-workbooks-limiting]: /docs/explore-analyze/workbooks/querying-data#limiting
@@ -174,6 +217,7 @@ environment][ref-environments-dev] of the branch you have open.
 [ref-view-auto-run]: /reference/data-modeling/view#auto_run
 [ref-environments-prod]: /admin/deployment/environments#production-environment
 [ref-environments-dev]: /admin/deployment/environments#development-environments
+[ref-data-sources-limitations]: /admin/connect-to-data/data-sources#limitations
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
 [ref-env-default-timezone]: /reference/configuration/environment-variables#cubejs_default_timezone
 [ref-env-default-limit]: /reference/configuration/environment-variables#cubejs_db_query_default_limit

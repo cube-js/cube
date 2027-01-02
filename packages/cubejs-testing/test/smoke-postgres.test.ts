@@ -3,6 +3,7 @@ import { StartedTestContainer } from 'testcontainers';
 // eslint-disable-next-line import/no-extraneous-dependencies
 import { afterAll, beforeAll, expect, jest } from '@jest/globals';
 import cubejs, { CubeApi, Query } from '@cubejs-client/core';
+import WebSocketTransport from '@cubejs-client/ws-transport';
 import { PostgresDBRunner } from '@cubejs-backend/testing-shared';
 import { BirdBox, getBirdbox } from '../src';
 import {
@@ -144,6 +145,63 @@ describe('postgres pa', () => {
     expect(timeAndStatusIndexSql).toContain('orders_p_a_index_granularity__status');
   });
 
+  test('refreshes a rollup over cubes that join each other', async () => {
+    const id = 'PaymentsPA.byDay';
+
+    const { preAggregationPartitions } = await (await fetch(`${birdbox.configuration.systemUrl}/pre-aggregations/partitions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: DEFAULT_SYSTEM_TOKEN },
+      body: JSON.stringify({
+        query: {
+          preAggregations: [{ id }]
+        }
+      }),
+    })).json();
+
+    expect(preAggregationPartitions).toHaveLength(1);
+    // A rollup its own refresh query doesn't match is reported as `Unused pre-aggregation`
+    expect(preAggregationPartitions[0].errors).toEqual([]);
+    expect(preAggregationPartitions[0].partitions.map((p: { tableName: string }) => p.tableName)).toEqual([
+      expect.stringMatching(/payments_p_a_by_day20240101$/),
+      expect.stringMatching(/payments_p_a_by_day20240201$/),
+    ]);
+
+    const result = await client.load({
+      measures: ['PaymentsPAView.totalAmount'],
+      dimensions: ['PaymentsPAView.name'],
+      order: { 'PaymentsPAView.name': 'asc' },
+    });
+    expect(result.rawData()).toEqual([
+      { 'PaymentsPAView.name': 'acme', 'PaymentsPAView.totalAmount': '300' },
+      { 'PaymentsPAView.name': 'globex', 'PaymentsPAView.totalAmount': '300' },
+    ]);
+    expect(Object.keys(result.serialize().loadResponse.results[0].usedPreAggregations || {})).toEqual([
+      expect.stringMatching(/payments_p_a_by_day/),
+    ]);
+  });
+
+  test('pre-aggregations that differ only in refreshKey.sql are refreshed by their own keys', async () => {
+    const { preAggregationPartitions } = await (await fetch(`${birdbox.configuration.systemUrl}/pre-aggregations/partitions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: DEFAULT_SYSTEM_TOKEN },
+      body: JSON.stringify({
+        query: {
+          preAggregations: [
+            { id: 'OrdersPARefreshKeySql.first' },
+            { id: 'OrdersPARefreshKeySql.second' },
+          ]
+        }
+      }),
+    })).json();
+
+    expect(preAggregationPartitions.map(
+      ({ preAggregation, invalidateKeyQueries }: any) => [preAggregation.id, invalidateKeyQueries.map(([sql]: [string]) => sql)]
+    )).toEqual([
+      ['OrdersPARefreshKeySql.first', ['SELECT 111 AS k']],
+      ['OrdersPARefreshKeySql.second', ['SELECT 222 AS k']],
+    ]);
+  });
+
   test('preview', async () => {
     const id = 'OrdersPA.ordersByStatus';
 
@@ -237,5 +295,61 @@ describe('postgres pa', () => {
 
     // An unforced job for an up-to-date partition reports it without a rebuild
     expect(await buildUnforced()).toEqual(built);
+  });
+});
+
+describe('postgres over WebSocket', () => {
+  jest.setTimeout(60 * 5 * 1000);
+  let db: StartedTestContainer;
+  let birdbox: BirdBox;
+  let transport: WebSocketTransport;
+  let client: CubeApi;
+
+  beforeAll(async () => {
+    db = await PostgresDBRunner.startContainer({});
+    birdbox = await getBirdbox(
+      'postgres',
+      {
+        ...DEFAULT_CONFIG,
+        CUBEJS_DB_HOST: db.getHost(),
+        CUBEJS_DB_PORT: `${db.getMappedPort(5432)}`,
+        CUBEJS_DB_NAME: 'test',
+        CUBEJS_DB_USER: 'test',
+        CUBEJS_DB_PASS: 'test',
+        CUBEJS_WEB_SOCKETS: 'true',
+      },
+      {
+        schemaDir: 'websocket/schema',
+        cubejsConfig: 'websocket/cube.js',
+      },
+    );
+    const { apiUrl, wsUrl } = birdbox.configuration;
+    transport = new WebSocketTransport({
+      apiUrl: wsUrl,
+      authorization: DEFAULT_API_TOKEN,
+    });
+    client = new CubeApi({ apiUrl, transport });
+  }, JEST_BEFORE_ALL_DEFAULT_TIMEOUT);
+
+  afterAll(async () => {
+    await stopIfStarted('transport', transport && (() => transport.close()));
+    await stopIfStarted('birdbox', birdbox);
+    await stopIfStarted('db', db);
+  }, JEST_AFTER_ALL_DEFAULT_TIMEOUT);
+
+  test('load() of a query slower than Continue wait returns before the next heartbeat', async () => {
+    const started = Date.now();
+    let continueWaits = 0;
+
+    const result = await client.load({ measures: ['SlowOrders.count'] }, {
+      progressCallback: () => {
+        continueWaits++;
+      },
+    });
+
+    expect(result.rawData()).toEqual([{ 'SlowOrders.count': '1' }]);
+    expect(continueWaits).toBeGreaterThan(0);
+    // The heartbeat is 60 seconds, the query takes about 4
+    expect(Date.now() - started).toBeLessThan(30 * 1000);
   });
 });

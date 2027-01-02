@@ -66,8 +66,9 @@ The top of a pre-aggregation's page shows how it's refreshed:
 - its [incremental refresh][ref-model-ref-preaggs-incremental] window, or **No
   incremental updates**;
 - whether **Automated refreshes** are on, set with
-  [`scheduled_refresh`][ref-model-ref-preaggs-scheduled-refresh]. In staging
-  and development environments, automated refreshes don't run.
+  [`scheduled_refresh`][ref-model-ref-preaggs-scheduled-refresh]. They don't run
+  in staging and development environments, or on a [Single-instance
+  deployment][ref-single-instance].
 
 If the deployment builds pre-aggregations for more than one [time
 zone][ref-config-sched-refresh-tz], pick one with **Timezone** in the header.
@@ -113,9 +114,12 @@ shows the latest build:
   still be running, or it may have stopped. To start over, cancel it and
   rebuild the partition.
 
-In staging and development environments, partitions aren't listed until you
-click **Fetch partitions**, because listing them sends queries to your data
-source. In production, the refresh worker keeps the list up to date.
+In production, the refresh worker of a Cluster or Multi-cluster deployment keeps
+the list up to date for the pre-aggregations it refreshes. Staging and
+development environments and [Single-instance deployments][ref-single-instance]
+have no refresh worker. If you see **Fetch partitions** instead of the list,
+click it. Cube doesn't do it for you, because listing partitions sends queries to
+your data source.
 
 ### Definition
 
@@ -165,12 +169,17 @@ by are there:
 ## Rebuild partitions
 
 Rebuild a pre-aggregation when its source data changed and you don't want to
-wait for the refresh key to pick up the change. On the pre-aggregation's
-[**Partitions**](#partitions) tab, click **Build all** to rebuild every
-partition. On a narrow screen, **Build all** is in the **More actions**
-menu of the page header. In staging and development environments, click
-**Fetch partitions** first: **Build all** appears once the partitions are
-listed.
+wait for the refresh key to pick up the change.
+
+A [Single-instance deployment][ref-single-instance] doesn't rebuild a
+pre-aggregation when its refresh key changes. Queries keep getting the data as of
+the last build until you rebuild the pre-aggregation here, or a query uses the
+`must-revalidate` [cache strategy][ref-cache-control].
+
+On the pre-aggregation's [**Partitions**](#partitions) tab, click **Build all**
+to rebuild every partition. On a narrow screen, **Build all** is in the **More
+actions** menu of the page header. If you see **Fetch partitions**, click it
+first: **Build all** appears once the partitions are listed.
 
 To rebuild only some partitions, select their checkboxes. The button then
 becomes **Build N selected**:
@@ -180,8 +189,8 @@ becomes **Build N selected**:
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1d927b5b-fb0c-4751-a358-d91431b62363/-/format/auto/-/quality/smart/build-selected-dark.png" alt="Partitions tab with three partitions selected and the Build 3 selected button" />
 </Frame>
 
-While a production deployment isn't running, building is disabled: resume the
-deployment first.
+While a Cluster or Multi-cluster deployment isn't running, building in production
+is disabled: resume the deployment first.
 
 Builds started from a staging or development environment land in the same
 pre-aggregations schema as production. Production never serves tables built
@@ -196,7 +205,7 @@ Click a partition's name on the **Partitions** tab to open its page. The page
 has three tabs:
 
 - **Builds** lists the builds of this partition. Pick a time range of up to the
-  last 24 hours, and click a build to see its [details](#read-a-builds-details).
+  last 24 hours, and click a build to see its [details](#read-build-details).
 - **SQL** shows the SQL query that builds the partition, to copy and run against
   your data source when a build fails or returns unexpected data.
 - **Preview** shows up to 1,000 rows of the partition.
@@ -236,7 +245,7 @@ triggered it:
 To cancel a queued or running build, click the cancel icon at the end of its
 row.
 
-### Read a build's details
+### Read build details
 
 Click a build to open its details:
 
@@ -264,10 +273,16 @@ The details also show:
 - **Build steps:** each step of the build with its time, to find which step was
   slow or failed.
 
-To get an email when pre-aggregation builds start failing, set up a
-**Pre-aggregation build failures** [alert][ref-alerts]. To keep build history in
-your own monitoring tools, use [pre-aggregation builds
+To keep build history in your own monitoring tools, use [pre-aggregation builds
 export][ref-pre-aggregation-builds-export].
+
+### Get notified when builds fail or succeed {#get-notified-when-builds-fail}
+
+To get an email or a Slack message when pre-aggregation builds start failing,
+set up a **Pre-aggregation build failures** [alert][ref-alerts]. To hear when
+pre-aggregations were built, set up a **Pre-aggregation build successes** alert.
+Each can watch all pre-aggregations or [only the ones your team
+owns][ref-alerts-pre-aggregations].
 
 [ref-caching-gs-preaggs]: /docs/pre-aggregations/getting-started-pre-aggregations
 [ref-model-ref-preaggs]: /reference/data-modeling/pre-aggregations
@@ -284,8 +299,11 @@ export][ref-pre-aggregation-builds-export].
 [ref-security-context]: /docs/data-modeling/access-control/context
 [ref-multitenancy-preaggs]: /embedding/multitenancy#keep-pre-aggregations-per-tenant
 [ref-custom-roles-deployment-permissions]: /admin/users-and-permissions/custom-roles#deployment-permissions
+[ref-cache-control]: /reference/core-data-apis/rest-api#cache-control
+[ref-single-instance]: /admin/deployment/deployment-types#shared
 [ref-environments-preaggs]: /admin/deployment/environments#pre-aggregations
 [ref-query-history-api]: /admin/monitoring/query-history#inspecting-api-queries
 [ref-query-history-tiers]: /admin/account-billing/pricing#query-history-tiers
 [ref-alerts]: /admin/monitoring/alerts
+[ref-alerts-pre-aggregations]: /admin/monitoring/alerts#pre-aggregations
 [ref-pre-aggregation-builds-export]: /admin/monitoring/monitoring-integrations#pre-aggregation-builds-export

@@ -14,8 +14,9 @@ cubes:
           # Calendar rows, so no interval math reproduces it
           - name: month
             sql: "{CUBE}.period_start"
+          # Steps from January 1 of the current year, so weeks would move every year
           - name: period
-            interval: 1 week
+            interval: 1 month
             sql: "{CUBE}.period_start"
 
   - name: rc_orders

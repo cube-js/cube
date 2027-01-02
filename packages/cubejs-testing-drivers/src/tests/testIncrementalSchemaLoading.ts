@@ -10,10 +10,40 @@ import {
   runEnvironment,
 } from '../helpers';
 
+type SchemaListing = {
+  getSchemas: () => Promise<QuerySchemasResult[]>,
+  getTables: () => Promise<QueryTablesResult[]>,
+};
+
+// Not asyncMemoize: it starts a load that takes over a minute again for the next caller.
+function loadOnce<T>(load: () => Promise<T>): () => Promise<T> {
+  let loading: Promise<T> | undefined;
+
+  return () => {
+    loading ??= load().catch((e) => {
+      loading = undefined;
+      throw e;
+    });
+    return loading;
+  };
+}
+
+// Listing the whole account takes 40 seconds or more in Athena and BigQuery, so each list is
+// loaded once, and testQueries starts loading before the first test. A failed load isn't kept.
+export function createSchemaListing(driver: () => BaseDriver): SchemaListing {
+  const getSchemas = loadOnce(() => driver().getSchemas());
+  const getTables = loadOnce(async () => driver().getTablesForSpecificSchemas(
+    (await getSchemas()).filter((s) => !!s.schema_name)
+  ));
+
+  return { getSchemas, getTables };
+}
+
 export function incrementalSchemaLoadingSuite(
   execute: (name: string, test: () => Promise<void>) => void,
   driver: () => BaseDriver & { stream?: (query: string, values: string[], options: { highWaterMark: number }) => Promise<any> },
-  tables: string[]
+  tables: string[],
+  { getSchemas, getTables }: SchemaListing
 ) {
   execute('should establish a connection', async () => {
     await driver().testConnection();
@@ -26,7 +56,7 @@ export function incrementalSchemaLoadingSuite(
   });
 
   execute('should load schemas', async () => {
-    const inputSchemas: QuerySchemasResult[] = await driver().getSchemas();
+    const inputSchemas = await getSchemas();
     expect(inputSchemas).toBeInstanceOf(Array);
     expect(inputSchemas.length).toBeGreaterThan(0);
     expect(inputSchemas).toContainEqual({
@@ -35,9 +65,7 @@ export function incrementalSchemaLoadingSuite(
   });
 
   execute('should load tables for specific schemas', async () => {
-    let inputSchemas: QuerySchemasResult[] = await driver().getSchemas();
-    inputSchemas = inputSchemas.filter((s) => !!s.schema_name);
-    const inputTables = await driver().getTablesForSpecificSchemas(inputSchemas);
+    const inputTables = await getTables();
     expect(inputTables).toBeInstanceOf(Array);
     expect(inputTables.length).toBeGreaterThan(0);
     expect(inputTables).toContainEqual({
@@ -48,9 +76,7 @@ export function incrementalSchemaLoadingSuite(
 
   execute('should load columns for specific tables', async () => {
     const createdTables = tables.map((t) => t.split('.').pop()?.toUpperCase());
-    const inputSchemas: QuerySchemasResult[] = await driver().getSchemas();
-    let inputTables: QueryTablesResult[] = await driver().getTablesForSpecificSchemas(inputSchemas);
-    inputTables = inputTables.filter((t) => createdTables.includes(t.table_name.toUpperCase()));
+    const inputTables = (await getTables()).filter((t) => createdTables.includes(t.table_name.toUpperCase()));
     const columnsForTables = await driver().getColumnsForSpecificTables(inputTables);
     expect(columnsForTables).toBeInstanceOf(Array);
     expect(columnsForTables.length).toBeGreaterThan(0);

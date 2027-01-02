@@ -9,6 +9,7 @@ import fs from 'fs';
 import * as os from 'os';
 import crypto from 'crypto';
 import * as path from 'path';
+import { pipeline } from 'stream/promises';
 import { gunzipSync } from 'zlib';
 
 import { internalExceptions } from './errors';
@@ -50,20 +51,21 @@ export async function streamWithProgress(
     saveFilePath,
   );
 
-  response.body.pipe(writer);
   response.body.on('data', (chunk) => {
     done += chunk.length;
     throttled();
   });
 
-  return new Promise<string>(
-    (resolve) => {
-      // Wait before writer will finish, because response can be done earlier then extracting
-      writer.on('finish', () => {
-        resolve(saveFilePath);
-      });
-    }
-  );
+  try {
+    // Unlike pipe(), fails when either side does
+    await pipeline(response.body, writer);
+  } catch (e) {
+    fs.rmSync(saveFilePath, { force: true });
+
+    throw e;
+  }
+
+  return saveFilePath;
 }
 
 /**
@@ -231,9 +233,15 @@ type DownloadAndExtractFile = {
   cwd: string;
   skipExtract?: boolean;
   dstFileName?: string;
+  /** Milliseconds without any data after which the download fails */
+  idleTimeout?: number;
 };
 
-export async function downloadAndExtractFile(url: string, { cwd, skipExtract, dstFileName }: DownloadAndExtractFile) {
+async function download(
+  url: string,
+  { cwd, idleTimeout = 60 * 1000 }: DownloadAndExtractFile,
+  bar: SingleBar
+): Promise<string> {
   const request = new Request(url, {
     headers: new Headers({
       'Content-Type': 'application/octet-stream',
@@ -241,28 +249,48 @@ export async function downloadAndExtractFile(url: string, { cwd, skipExtract, ds
     agent: await getHttpAgentForProxySettings(),
   });
 
-  const response = await fetch(request);
-  if (!response.ok) {
-    throw new Error(`unexpected response ${response.statusText}`);
-  }
+  const controller = new AbortController();
+  const idle = setTimeout(() => controller.abort(), idleTimeout);
 
+  try {
+    const response = await fetch(request, { signal: controller.signal });
+    if (!response.ok) {
+      throw new Error(`unexpected response ${response.statusText}`);
+    }
+
+    bar.start(100, 0);
+
+    try {
+      mkdirpSync(cwd);
+    } catch (e: any) {
+      internalExceptions(e);
+    }
+
+    return await streamWithProgress(response, ({ progress, speed, eta }) => {
+      idle.refresh();
+      bar.update(progress, {
+        speed,
+        eta,
+      });
+    });
+  } catch (e) {
+    if (controller.signal.aborted) {
+      throw new Error(`Download of ${url} received no data for ${idleTimeout} ms`);
+    }
+
+    throw e;
+  } finally {
+    clearTimeout(idle);
+    bar.stop();
+  }
+}
+
+export async function downloadAndExtractFile(url: string, options: DownloadAndExtractFile) {
+  const { cwd, skipExtract, dstFileName } = options;
   const bar = new SingleBar({
     format: 'Downloading [{bar}] {percentage}% | Speed: {speed}',
   });
-  bar.start(100, 0);
-
-  try {
-    mkdirpSync(cwd);
-  } catch (e: any) {
-    internalExceptions(e);
-  }
-
-  const savedFilePath = await streamWithProgress(response, ({ progress, speed, eta }) => {
-    bar.update(progress, {
-      speed,
-      eta,
-    });
-  });
+  const savedFilePath = await download(url, options, bar);
 
   if (skipExtract) {
     if (dstFileName) {
@@ -282,8 +310,6 @@ export async function downloadAndExtractFile(url: string, { cwd, skipExtract, ds
   } catch (e: any) {
     internalExceptions(e);
   }
-
-  bar.stop();
 }
 
 export async function downloadAndGunzip(url: string): Promise<string> {

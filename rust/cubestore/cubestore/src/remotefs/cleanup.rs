@@ -1,6 +1,6 @@
 use crate::config::ConfigObj;
 use crate::metastore::MetaStore;
-use crate::remotefs::RemoteFs;
+use crate::remotefs::{RemoteFs, ICEBERG_TABLES_DIR};
 use crate::{app_metrics, CubeError};
 use chrono::Utc;
 use datafusion::cube_ext;
@@ -135,6 +135,10 @@ impl RemoteFsCleanup {
             for f in remote_files {
                 let file_name = f.remote_path();
                 if !file_name.ends_with(".parquet") {
+                    continue;
+                }
+                // The metastore doesn't list the files of Iceberg tables.
+                if Path::new(file_name).starts_with(ICEBERG_TABLES_DIR) {
                     continue;
                 }
                 if files_from_metastore.get(file_name).is_some() {
@@ -380,6 +384,9 @@ mod test {
                     })
                     .collect::<Vec<_>>();
                 let not_parquet = plant_remote_file(&remote_dir, "orphan.txt");
+                let iceberg_dir = remote_dir.join(ICEBERG_TABLES_DIR).join("sales/data");
+                std::fs::create_dir_all(&iceberg_dir).unwrap();
+                let iceberg = plant_remote_file(&iceberg_dir, "1.parquet");
 
                 let cleanup = services
                     .injector
@@ -408,6 +415,7 @@ mod test {
                     assert_eq!(o.exists(), !enabled, "{:?}", o);
                 }
                 assert!(not_parquet.exists());
+                assert!(iceberg.exists());
                 for f in referenced.iter() {
                     assert!(f.exists(), "referenced {:?} was deleted", f);
                 }

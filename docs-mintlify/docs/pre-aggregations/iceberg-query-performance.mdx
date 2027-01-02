@@ -1,0 +1,759 @@
+---
+title: Speed up Iceberg queries in Cube Store
+description: Share queries over Iceberg tables between workers, keep their files on local disks, reuse their results, speed up joins, and set how many run at once and how much memory, disk and time they can use.
+---
+
+<Warning>
+
+Iceberg and Hive tables in Cube Store are currently in preview, and the SQL may
+still change. In Cube, reach out to the
+[Cube support team](/admin/account-billing/support) to activate them for your
+account. In Cube Core, they need no activation.
+
+</Warning>
+
+Use this page to make queries over Iceberg tables faster: let workers share them, keep
+table files on local disks, reuse results and speed up joins. If a table has many small files,
+[merge them](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files) first. You can
+also set how much memory, disk and time queries and writes can use.
+
+The `CUBESTORE_*` variables on this page are for a Cube Store that you run yourself. If Cube runs it
+for you, contact the [Cube support team](/admin/account-billing/support) to change them.
+
+The settings on this page also apply to queries of
+[Hive tables](/docs/pre-aggregations/iceberg-hive-and-hdfs#query-hive-tables), but `ANALYZE` and merging
+small files [work only on Iceberg tables](/docs/pre-aggregations/iceberg-hive-and-hdfs#limits-of-hive-tables).
+
+To connect a catalog and query its tables, start with
+[Connect a catalog and query Iceberg tables](/docs/pre-aggregations/iceberg-tables). To create and fill tables, see
+[Create Iceberg tables and change their rows](/docs/pre-aggregations/iceberg-table-writes). To change tables, see
+[Change, copy and add Iceberg tables](/docs/pre-aggregations/iceberg-table-changes).
+If queries got slower after many changes to the rows of a table, see
+[How changes are stored](/docs/pre-aggregations/iceberg-table-writes#how-changes-are-stored).
+
+## Run queries on workers
+
+In a [cluster][ref-cluster] with at least two workers, workers share the work of a query
+that reads more than [`CUBESTORE_ICEBERG_TASK_SIZE`][ref-task-size] from one of its tables,
+64 MiB by default. The router runs smaller queries itself. Statements that write the result of a query,
+such as `CREATE TABLE ... AS`, changes of rows and
+[`optimize`](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files) run
+on workers however little they read,
+[unless workers run everything in their main process][ref-iceberg-select-workers].
+The router also runs all queries that start
+while fewer than two workers are available, with [an exception](#limits-of-cube-store-tables), and
+[some other queries](#limits-of-workers), such as those that read metadata tables.
+Workers read and write the files directly, so:
+
+- Give each worker the same access to storage as the router. Set the same values of
+  [`CUBESTORE_LOCATION_ALLOW_HOSTS`][ref-allow-hosts],
+  [`CUBESTORE_LOCATION_ALLOW_LOCAL_FS`][ref-local-fs] and
+  [`CUBESTORE_LOCATION_DENY_PRIVATE_IPS`][ref-private-ips] on all nodes. If Cube Store
+  takes credentials from its environment, for storage or to sign in to a REST catalog,
+  provide them on every worker too.
+  Tables on the local filesystem have to be in a directory that all nodes share under
+  the same path.
+- If a REST catalog sends the storage credentials, let every worker connect to the
+  catalog, and to the server that gives out its access tokens, such as the one in
+  `oauth2-server-uri`. Workers sign in to the catalog and ask it for new credentials
+  when theirs are about to expire.
+- Run the same version of Cube Store on all nodes. The router leaves out workers with
+  another version, and workers that don't answer, and says so in its log.
+  Queries that read Cube Store tables can then [fail](#limits-of-cube-store-tables).
+
+To see whether workers took part, run the query with
+[`EXPLAIN ANALYZE`][ref-explain-analyze]. It returns one row, for the router, in either
+case. If workers took part, the plan in that row contains `DistributedExec`.
+
+If a slow query runs on the router because it reads less than
+[`CUBESTORE_ICEBERG_TASK_SIZE`][ref-task-size] from each of its tables, lower that value
+on the router. This doesn't spread the read of a Cube Store table whose partitions all belong
+to one worker.
+
+If a worker stops while it runs its part, the router runs the query again, up to two
+times, with [an exception](#limits-of-cube-store-tables). The workers that are still available take over that part. If none is available, or
+if [workers can't connect to each other](#queries-run-on-the-router-after-a-worker-error),
+the router runs the query itself. A repeat on workers can reuse the finished parts whose
+results Cube Store [kept](#reuse-results-between-queries). An insert or a change of
+rows that runs again still takes effect only once.
+
+If a worker still answers, but [the process of the query ended](#queries-lose-their-process-on-a-worker),
+the router repeats the query on workers in the same way, but never runs it itself.
+
+The query fails if it loses a worker or its process during the second repeat, or after workers returned
+more than 16 MiB of its result. If it lost a worker, repeat it. If it lost its process, follow
+[Queries lose their process on a worker](#queries-lose-their-process-on-a-worker) before you repeat it. Before you repeat a
+`CREATE TABLE ... AS` for an Iceberg table, check what the failed attempt
+[left behind](/docs/pre-aggregations/iceberg-table-writes#limits-of-failed-writes).
+
+## Run queries next to pre-aggregations
+
+Workers also serve queries over pre-aggregations, and those go first. Each Iceberg query runs in a
+select worker of its own on every worker node that takes part, and starts only while no query over
+pre-aggregations waits. By default, half of the select workers never run Iceberg queries. While
+Iceberg queries hold the others, fewer queries over pre-aggregations run at the same time on that
+node. To keep more select workers for them, raise
+[`CUBESTORE_SELECT_WORKERS`][ref-select-workers] or set
+[`CUBESTORE_ICEBERG_SELECT_WORKERS`][ref-iceberg-select-workers] to a lower number. On Linux, to
+leave queries over pre-aggregations more CPU time, raise
+[`CUBESTORE_ICEBERG_NICE`](/reference/configuration/environment-variables#cubestore_iceberg_nice)
+on every worker.
+
+`CREATE TABLE ... AS`, inserts, changes of rows and
+[`optimize`](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files)
+run as jobs, like imports and compaction. They take no select worker, with
+[an exception](#limits-of-cube-store-tables).
+
+## Run more queries at the same time
+
+By default, a worker runs up to two Iceberg queries and two writes at the same time, and the others
+wait on the router. When one starts to wait, the router's log says so.
+
+To run more at the same time:
+
+- For queries, raise [`CUBESTORE_SELECT_WORKERS`][ref-select-workers]. Unless you set
+  [`CUBESTORE_ICEBERG_SELECT_WORKERS`][ref-iceberg-select-workers], half of them can run
+  Iceberg queries.
+- For writes, raise [`CUBESTORE_ICEBERG_WRITE_JOBS`][ref-write-jobs] and
+  [`CUBESTORE_JOB_RUNNERS`][ref-job-runners]. Imports and compaction use the same job runners, and a
+  write waits until one is free.
+
+Set these variables on every worker. Workers
+[divide the memory limit][ref-memory-limit] between the queries and writes that can run at the same
+time, so with more of them, raise that too.
+
+### Which queries go first
+
+A worker that can run several queries at the same time leaves one of its places to short queries, so
+those don't wait until a long one ends. By default, that means one long query at a time. A query is long
+if it reads 4 GiB or more. Writes don't leave a place free.
+
+If queries still have to wait, one that reads less goes before one that reads more and arrived shortly
+before it.
+
+Queries and writes wait in separate queues, and each queue is ordered by arrival time plus a delay. The
+delay is 10 seconds for each GiB that the query or write reads. The longest delay is half of
+[`CUBESTORE_QUERY_TIMEOUT`][ref-query-timeout]: with the default timeout, one minute.
+
+Both rules count the estimated size in memory of the data that is read. For Iceberg and Hive tables,
+that is at most four times the size of their files. For Cube Store tables, such as pre-aggregations, it
+can be more.
+
+For example, a query that reads 3 GiB lets a query that reads 512 MiB go first if that one arrives less
+than 25 seconds later. By default, queries that read 6 GiB or more all have the same delay, so they
+start in the order in which they arrive.
+
+Queries and writes that [the router runs by itself](#run-queries-on-workers) use its main process. They
+wait for [a share of its memory limit][ref-memory-limit] instead of a worker. All others do too if
+[workers run everything in their main process][ref-iceberg-select-workers]. While they wait for
+memory, those that read less don't go first.
+
+## Keep files on local disks
+
+Each node keeps the parts of table files that it reads from object storage or HDFS on its
+local disk, so later queries that need the same columns of the same files read them from there.
+This also helps queries that filter or aggregate the data in another way, which can't
+[reuse results](#reuse-results-between-queries). Workers get the same files in every query
+where possible (see [Limitations](#limits-of-local-files)). Queries never see outdated rows. The files
+of an Iceberg table don't change, because a write adds new ones. In a
+[Hive table](/docs/pre-aggregations/iceberg-hive-and-hdfs#query-hive-tables), another program can replace a
+file under the same name, and Cube Store then reads the new file.
+
+To set how much space the files can take, set
+[`CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`][ref-max-disk-space] on the router and every
+worker. The limit covers the partitions of pre-aggregations and the Iceberg files on a node
+together:
+
+- Cube Store never deletes partitions to make room for Iceberg files. When partitions
+  take more space, it deletes Iceberg files within about a minute. Set the limit higher
+  than your pre-aggregations need, because builds
+  [fail when partitions go over it](/docs/pre-aggregations/cube-store-architecture#storage-limits).
+- When Iceberg files reach what is left of the limit, Cube Store deletes those that no
+  query used for the longest time. On workers, what is left is divided into
+  [equal parts](#limits-of-local-files): one for all writes, and one for each query that can run at the
+  same time. By default, there are up to three, so one query can keep a third of it, and so can all
+  writes together. Until a worker has run that many at once, there are fewer and larger parts.
+
+By default, there is no limit, and Iceberg files can fill the disk until 20% of it is free.
+Below that, with or without a limit, Cube Store deletes Iceberg files. So they don't
+bring the disk to the point where Kubernetes evicts pods, by default 10% of free space, or
+15% if the disk also has the container images.
+
+The files stay on the disk when Cube Store restarts. If you run it in a container, mount a
+volume at [`CUBESTORE_DATA_DIR`][ref-data-dir], because otherwise the files are lost when an
+update replaces the container. Use a fast disk, such as a local SSD. Queries don't wait for
+the disk, so Cube Store doesn't keep parts of files that arrive faster than the disk can
+write them.
+
+To see whether a query read its files from the disk, run it with `EXPLAIN ANALYZE`. The
+steps that scan a table show `disk_cache_bytes`, which came from the disk, and
+`storage_bytes`, which came from object storage or HDFS. If the query
+[reuses results](#reuse-results-between-queries), the plan can lack these steps or count only
+a part of the files. If a scan read all of its data from the disk, the plan leaves out
+`storage_bytes`. Neither number includes some reads, such as those of the footers of Parquet
+files.
+A repeated query that still shows a high `storage_bytes` can mean that
+[other workers or other processes on the same worker ran it, or that the options of the source changed](#limits-of-local-files). It can also
+mean that the tables you query need more space than the limit or the disk leaves for Iceberg
+files, or that the disk was too slow to keep all that earlier queries read.
+
+To stop Cube Store from keeping rows of Iceberg and Hive tables on the nodes, set
+[`CUBESTORE_ICEBERG_FILE_CACHE`][ref-file-cache] to `false` and
+[`CUBESTORE_ICEBERG_STAGE_CACHE_SIZE`][ref-stage-cache-size] to `0` on the router and every
+worker. Two kinds of rows still go to the disk while a query runs: those that
+[don't fit in the memory limit](#set-memory-disk-and-time-limits), and on the router,
+[results that clients read slowly][ref-spill-size]. With
+`CUBESTORE_ICEBERG_FILE_CACHE` set to `false`, `EXPLAIN ANALYZE` shows neither
+`disk_cache_bytes` nor `storage_bytes`, although queries read all files from object storage or HDFS.
+
+## Reuse results between queries
+
+When [workers share a query](#run-queries-on-workers), Cube Store can keep intermediate
+results and reuse them in later queries, so a dashboard that repeats its queries gets
+faster. Added or deleted rows never lead to stale results, because Cube Store reuses a
+result only for the same data files, delete files and deletion vectors.
+
+Workers run a query in stages: for example, one that reads and aggregates files, and one
+that joins the results. If a worker's part of a stage took long enough, Cube Store
+copies its result to its remote storage, with [some exceptions][ref-stage-cache-size].
+
+If a query itself needs the same result more than once, such as a `WITH` query that it uses
+twice, workers compute it once, with [some exceptions](#limits-of-shared-results). This doesn't apply to
+parts of a query that only read, filter or union rows, or compute columns from them, such as
+both sides of many self-joins. Workers read the files again for those parts, because that takes
+about as long as to write the rows to disk and read them back.
+
+A later query reads a kept result, on any worker, if its files are divided between workers
+in the same way. Cube Store can divide them differently after you add or remove a worker,
+or when it picks other workers for a query that doesn't need all of them. It then runs
+the affected parts again.
+
+Some results don't depend on which worker reads a file. When a query filters and aggregates a
+single table into few groups, such as the number of orders on each day, Cube Store keeps
+the result of each file, or of each range of a large file. After you add or delete rows,
+the next query reads only the new files and those that lost rows, except in the cases
+described in [Limitations](#limits-of-reused-results).
+
+Cube Store keeps other results of a table only for all files of a worker together.
+Examples are results with many groups, such as one for each order, the first rows of a
+sorted table, as with `ORDER BY created_at DESC LIMIT 10`, and results of queries that
+only compute `min` or `max` without `GROUP BY`. If one of these files is new or lost rows, the
+worker reads all of them again. A query that joins tables before it aggregates them can
+read all of their files again.
+
+A stage that uses the exact value of `now()` can't reuse results of earlier queries, because
+that value is different in each query. A stage that reads a
+[Cube Store table](/docs/pre-aggregations/iceberg-queries#join-with-cube-store-tables), such as
+a pre-aggregation, can't reuse them either. The same goes for a stage that reads the rows of
+such stages, or that [skips rows of a join](#limits-of-reused-results) based on them. To reuse results of a
+query with `now()`, round the value. For example,
+`created_at >= date_trunc('day', now())` stays the same for a day. You don't need to round
+the time in
+[`FOR TIMESTAMP AS OF`](/docs/pre-aggregations/iceberg-queries#query-an-earlier-version-of-a-table),
+because it only selects the version of the table to read.
+
+Cube Store keeps and reuses results on its own. To control what it keeps, set these variables to the
+same values on the router and every worker:
+
+- [`CUBESTORE_ICEBERG_STAGE_CACHE_SIZE`][ref-stage-cache-size] sets the size of all kept
+  results together, 10 GiB by default. Set it to `0` to turn this off, for example if
+  rows of Iceberg or Hive tables must not be copied to the remote storage of Cube Store. To keep
+  rows off the disks of the nodes too, see
+  [Keep files on local disks](#keep-files-on-local-disks).
+- [`CUBESTORE_ICEBERG_STAGE_CACHE_TTL_SECS`][ref-stage-cache-ttl] sets how long an unused
+  result stays, one day by default.
+- [`CUBESTORE_ICEBERG_STAGE_CACHE_MIN_TIME_MS`][ref-stage-cache-min-time] sets how long a
+  part has to run for its result to be kept, one second by default. Lower it if short
+  queries repeat often.
+
+To see whether a query used kept results, run it with `EXPLAIN ANALYZE`. The steps called
+`MaterializeExec` show how many of their tasks reused a result, as `reused_tasks`. If a
+stage aggregates a single table, its other tasks can also show `reused_splits`, the number
+of files or ranges of files whose results they reused, and `materialized_splits`, the
+number of files or ranges that they read. The `files` of a scan include those whose
+results were reused. A step with `reads_stage` takes its rows from the step of the same query
+that has the same value as `shared_as`.
+
+If all tasks of a stage reused a result, or if its `MaterializeExec` step has `reads_stage`,
+the plan leaves out the steps that didn't have to run, such as scans and joins. With `CUBESTORE_ICEBERG_STAGE_CACHE_SIZE` set to `0`, the
+plan always has all steps, and workers compute a result again each time the query needs it.
+
+## Speed up joins
+
+When one side of a join is small, such as a dimension table, every node can read all of
+it, so the rows of the large side don't have to move between nodes. Cube Store does this
+if it estimates, from the statistics of the tables, that the smaller side takes less
+memory than [`CUBESTORE_ICEBERG_BROADCAST_SIZE`][ref-broadcast-size], 32 MiB by default.
+Otherwise, it divides both sides between the nodes.
+
+If a join with a dimension table is slow, run the query with `EXPLAIN ANALYZE` and look
+at the `HashJoinExec` step of the join. The plan lacks joins whose results the query
+[reuses](#reuse-results-between-queries).
+
+- `mode=CollectLeft` means that Cube Store already reads one side whole, so a higher
+  value doesn't speed up this join.
+- `mode=Partitioned` means that Cube Store divided both sides. If nodes have memory to
+  spare, double the variable on the router and run the query again. Once the value is
+  higher than the estimate, the step shows `mode=CollectLeft`.
+
+When a query joins three or more tables with inner joins on equal columns, Cube Store
+also picks the order of these joins. It starts with those that it estimates to leave the
+fewest rows, such as a join with the products of a single brand. So you can list the
+tables of these joins in any order, with [some exceptions][ref-join-reordering].
+
+Cube Store also picks when to apply filters by other tables on equal columns: `IN` with a
+subquery, `EXISTS` and `NOT EXISTS`, with the same [exceptions][ref-join-reordering]. It
+applies such a filter before some or all of the inner joins if it estimates that this makes
+the query much cheaper, even if the query joins only two tables. A `NOT IN` filter stays
+after the joins if its column or the subquery can return `NULL`. If you know that neither has
+any, write it as `NOT EXISTS`.
+
+Cube Store doesn't move inner joins or these filters into or out of a `LEFT`, `RIGHT` or
+`FULL` join. If an inner join drops many rows, write it before the outer join. If a filter
+does, put it in a subquery that the outer join reads. Do this only if the query still returns
+the same rows.
+
+### Improve the estimates with `ANALYZE`
+
+Cube Store uses estimates to pick the order of joins and of filters by other tables, such as
+`IN` and `NOT EXISTS` with a subquery. It also uses them to pick
+[which side of a join it reads first](#skip-rows-that-a-join-drops), and to decide whether every
+node reads the smaller side of a join whole. To make these estimates better, run `ANALYZE`,
+which counts the distinct values of columns. It works only on [Iceberg tables](#limits-of-analyze).
+The columns that matter are those you join by and filter on.
+Text columns and ids with large gaps between them gain the most, because the other
+statistics of a table don't tell how many distinct values they have. To run it in a
+[Source SQL tab][ref-source-sql], first turn on **Enable DDL operations in SQL** in the
+deployment's **Settings → Configuration**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/bafbcdeb-1c73-4387-ac9d-286dade175cc/-/format/auto/-/quality/smart/enable-ddl-operations-light.png" alt="Configuration flags in the deployment settings, with the Enable DDL operations in SQL toggle turned off" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/686094cd-2908-40be-aacb-95d42fbf1b5a/-/format/auto/-/quality/smart/enable-ddl-operations-dark.png" alt="Configuration flags in the deployment settings, with the Enable DDL operations in SQL toggle turned off" />
+</Frame>
+
+This statement analyzes a table:
+
+```sql
+ANALYZE lake.sales.orders;
+```
+
+It reads the table once and returns the number that it adds for each column. The numbers
+are estimates that are usually within 4 percent:
+
+| column_name | distinct_values |
+| ----------- | --------------- |
+| id          | 1500000         |
+| status      | 3               |
+| country     | 25              |
+
+To read less of a large table with many columns, name those that you need:
+
+```sql
+ANALYZE lake.sales.orders (status, country);
+```
+
+Later queries keep using the numbers after you add rows, so run it again only when a table
+has changed a lot or [its old snapshots expired](#limits-of-analyze). Cube Store stores the numbers
+in the table, as Trino does with its `ANALYZE` and Spark with
+[`compute_table_stats`][link-table-stats]. If other engines can
+connect to the catalog of the table, the engines can use each other's numbers.
+
+To run `ANALYZE`, Cube Store needs write access to the storage of the table and to its
+catalog. Columns with lists, structs or maps are left out, and naming one is an error. Cube Store on Windows
+[can't run `ANALYZE`](#limits-of-analyze).
+
+### Check the join order
+
+To check the order that Cube Store picked for a slow query, run it with `EXPLAIN ANALYZE`
+and find the `HashJoinExec` steps. This is a part of the plan of a query on two workers that
+joins `lineitem` with `orders` and with the parts of one brand. Most metrics are left out:
+
+```text
+┌───── Stage 5 ── tasks=2, partitions=8
+│ RepartitionExec: partitioning=Hash([o_custkey@0], 8), input_partitions=4
+│   CooperativeExec
+│     SpillingJoinExec, metrics=[output_rows=6.09 K]
+│       HashJoinExec: mode=Partitioned, join_type=Inner, on=[(o_orderkey@0, l_orderkey@1)]
+│         [Stage 2] => NetworkShuffleExec, metrics=[output_rows=1.50 M]
+│         [Stage 4] => NetworkShuffleExec, metrics=[output_rows=6.09 K]
+└──────────────────────────────────────────────────
+  ┌───── Stage 4 ── tasks=2, partitions=8
+  │ RepartitionExec: partitioning=Hash([l_orderkey@1], 8), input_partitions=4
+  │   CooperativeExec
+  │     BroadcastJoinExec
+  │       HashJoinExec: mode=CollectLeft, join_type=Inner, on=[(p_partkey@0, l_partkey@1)], metrics=[output_rows=6.09 K]
+```
+
+A join runs after the joins nested under it, and `[Stage 4]` stands for the steps of that
+stage. So the join with the parts runs first here, and the join with `orders` second.
+`output_rows` tells how many rows a join left. If the `HashJoinExec` step doesn't show it, read
+it from the `SpillingJoinExec` or `BroadcastJoinExec` step above.
+
+A filter by another table is a `HashJoinExec` step too. Its `join_type` is `LeftSemi` or
+`RightSemi` for `IN` and `EXISTS`, and `LeftAnti` or `RightAnti` for `NOT EXISTS` and `NOT IN`.
+
+The order is slow if an early join leaves many more rows than a later join that could have
+run before it. If that stays so after you ran `ANALYZE`, set
+[`CUBESTORE_ICEBERG_JOIN_REORDERING`][ref-join-reordering] to `false` on the router. This
+turns the reordering off for all queries over Iceberg tables, so write the joins of each
+query in the order that you want them to run. Filters by other tables then run after the
+joins of their `SELECT`. To run such a filter earlier, put it in a subquery that the joins
+read.
+
+### Skip rows that a join drops
+
+If a join needs only a few rows of a large table, such as the items of the ten largest
+orders, Cube Store doesn't have to read all of that table. It reads one side of the join first,
+usually the one that it estimates to be smaller. The values of the join columns on that side tell
+which files of the other side, and which parts of them, can't have a match. Cube Store skips
+those, with [some exceptions](#limits-of-join-filters). It can also drop other rows without a match right
+after it reads them, if that saves more time than it takes. Cube Store skips and drops rows this
+way for equality conditions of inner joins, and of outer joins and subqueries such as `IN` that
+drop rows of the large table.
+
+If one side is a `GROUP BY` that includes the join columns, Cube Store can also drop rows without
+a match before it groups them, with [some exceptions](#limits-of-join-filters).
+
+To benefit most, keep nearby values of the join column in the same files, so that each file
+has a small range of values and more files can be skipped. Sort the large table by the join
+column, or [partition it](/docs/pre-aggregations/iceberg-table-writes#create-tables-and-insert-rows)
+by ranges: `truncate(1000000, order_id)`, or `month(created_at)` if order IDs grow with the
+creation date. Don't use `bucket` for this, because each bucket has values from the whole range.
+
+How Cube Store compares files with the side that it reads first depends on the join:
+
+- If the join has one column and each node that runs it gets at most 1,000 different values
+  from the side that is read first, Cube Store compares each file with every value. Long texts, or
+  many rows with the same values, lower this limit.
+- Otherwise, it compares each file only with the range of the values. It skips a file if, for one
+  of the join columns, all values in the file are lower or all are higher than those of the
+  side that is read first. So a join with 5,000 orders from the whole range of IDs may skip no files, even
+  if the large table is sorted.
+
+If the table exists already,
+[change its partitioning](/docs/pre-aggregations/iceberg-table-changes#change-the-partitioning). This applies
+only to rows that you write from then on. For the others too,
+[copy the table](/docs/pre-aggregations/iceberg-table-changes#copy-a-table) to one that is partitioned by
+ranges. Cube Store can't sort the rows of a table, but Spark can, with the `sort` strategy of its
+`rewrite_data_files` procedure. Other engines can't connect to the built-in catalog, so do this
+before you add an existing table there.
+
+A join can skip files by a column only if all of these are true:
+
+- The column is a `BOOLEAN`, `INT`, `BIGINT`, `DECIMAL`, `VARCHAR`, `DATE`, `TIMESTAMP` or
+  `TIMESTAMP WITH TIME ZONE`.
+- The column on the other side of the join has the same type. `INT` and `BIGINT` also work
+  together. For `DECIMAL`, use the same precision and scale on both sides.
+- The metadata of the table has the lowest and highest value of the column in each file. Without
+  them, Cube Store opens the file, even if an Iceberg table is partitioned by that column. In a
+  [Hive table](/docs/pre-aggregations/iceberg-hive-and-hdfs#query-hive-tables), only partition columns let
+  a join skip files, because the metastore has their values.
+
+To see what a query skipped, run it with `EXPLAIN ANALYZE` and look at the
+`DataSourceExec` step of the large table. If the query [reuses results](#reuse-results-between-queries),
+the plan can lack this step or count only a part of the table. To see all of it, set
+[`CUBESTORE_ICEBERG_STAGE_CACHE_SIZE`][ref-stage-cache-size] to `0` on every node while you compare.
+This also removes the results that Cube Store kept before.
+
+- `join_filters` lists the join columns by which the scan can skip rows, with
+  [an exception](#limits-of-join-filters). They are listed even if their values came too late to skip any.
+  If it's missing, the usual reasons are:
+  - The join needs all rows of this table, as a `LEFT JOIN` does for its left table.
+  - Cube Store doesn't read the other side first, usually because it doesn't estimate that side to
+    be smaller. If the join reads a `GROUP BY` of this table, [other conditions](#limits-of-join-filters)
+    apply.
+  - The other side has no condition and probably matches every row.
+  - An equality condition of the join uses an expression on this table, such as `lower(email)`,
+    instead of a column. The join then doesn't skip rows by its other columns either. Store the
+    result as a column of the table and join by that column.
+  - The two columns of a condition have different types, so Cube Store has to convert the column
+    of this table. Use the same type on both sides. `INT` and `BIGINT` work together.
+  - [Workers share the query](#run-queries-on-workers), but the router runs the join itself, as
+    it does for some joins of `NOT IN`.
+- `skipped_splits` is the number of files, or ranges of large files, that the scan didn't
+  read. The `files` of the step still include them.
+- `filtered_rows` is the number of rows that the scan dropped after it read them. Neither this
+  number nor `skipped_splits` includes rows that were skipped inside a file. To see the effect
+  of all skipping, compare `output_rows` of the step with its value when
+  [`CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS`][ref-join-filter-wait] is `0` on the router, which
+  turns the skipping off.
+
+If [workers share the query](#run-queries-on-workers), add up the numbers of all parts of the scan.
+
+By default, the scan of the large table waits up to 10 seconds for the values. If the side
+that is read first takes longer, the scan starts without them. Once the values arrive, it skips the remaining files
+that can't have a match.
+
+If `skipped_splits` is lower than you expect, find out whether the wait is the reason:
+
+1. Set [`CUBESTORE_ICEBERG_STAGE_CACHE_SIZE`][ref-stage-cache-size] to `0` on every node. Run the
+   query until two runs in a row take about the same time, because the first runs can be slower
+   while Cube Store [puts files on the local disks](#keep-files-on-local-disks). Note the number
+   and how long the last run took. If it took less time than
+   [`CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS`][ref-join-filter-wait], the wait isn't the reason,
+   because no scan started without the values. Go to step 4.
+2. Raise [`CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS`][ref-join-filter-wait] on the router to more
+   milliseconds than that run took. Run the query again until two runs in a row take about the
+   same time, and compare the last one. If the number grows, the wait was the reason.
+3. Keep the higher value only if the query also got faster, because the scan starts later when it
+   waits longer. Otherwise, set `CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS` back. The value applies to
+   all queries over Iceberg tables.
+4. Set `CUBESTORE_ICEBERG_STAGE_CACHE_SIZE` back on every node.
+
+## Set memory, disk and time limits
+
+Queries and writes on Iceberg tables have a memory limit on each node. On workers, it is
+[divided between those that can run at the same time][ref-memory-limit].
+`CREATE TABLE ... AS` for Cube Store tables, which includes
+[pre-aggregations that Cube Store builds by itself](/admin/connect-to-data/data-sources/cube-store#pre-aggregation-build-strategies),
+counts as a write on an Iceberg table here, whatever tables it reads. When a sort, a join or an
+aggregation reaches the limit, Cube Store moves part of the data to disk, so the query
+gets slower instead of running the node out of memory. Some queries can still
+[fail at the limit][ref-memory-limit], such as those that join large tables on
+something other than equal values, read tables that have ORC or Avro files and very many
+deleted rows, or return very large results without
+[streaming](/reference/core-data-apis/sql-api#streaming).
+
+In a cluster, set these variables on the router and every worker:
+
+- Raise [`CUBESTORE_ICEBERG_MEMORY_LIMIT`][ref-memory-limit] if queries use the
+  disk often. `EXPLAIN ANALYZE` shows it as a `spill_count` above zero.
+- Raise it on the router too if queries or writes that it runs by itself time out while they wait
+  for ones that sort, join or aggregate a lot of data. Each one waits until its
+  [share of the limit][ref-memory-limit] is free. When a query or write starts to wait,
+  the router's log says so. If they wait for workers,
+  [let workers run more of them](#run-more-queries-at-the-same-time).
+- Set [`CUBESTORE_ICEBERG_SPILL_DIR`][ref-spill-dir] to a directory on a fast
+  local disk, and [`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`][ref-spill-size] to the
+  space that queries can take there.
+
+Raise [`CUBESTORE_QUERY_TIMEOUT`][ref-query-timeout] on the router if queries need
+more than 120 seconds, the default. Cube Store stops a query that runs longer. The
+same limit applies to queries over pre-aggregations.
+
+Raise [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout] on the router if an insert, a change of
+rows, a `CREATE TABLE ... AS`, an `ANALYZE`, or a statement that
+[merges or deletes files](/docs/pre-aggregations/iceberg-table-maintenance) needs more than 10 minutes,
+the default. The same limit applies to jobs such as imports and compactions. Before you repeat an
+[insert](/docs/pre-aggregations/iceberg-table-writes#create-tables-and-insert-rows) or a
+[change of rows](/docs/pre-aggregations/iceberg-table-writes#when-others-write-to-the-table) that timed
+out, check the table, because the statement can have taken effect already. If a
+`CREATE TABLE ... AS` for an Iceberg table timed out, check what it
+[left behind](/docs/pre-aggregations/iceberg-table-writes#limits-of-failed-writes) before you repeat it.
+
+## Troubleshooting
+
+### Queries run on the router after a worker error
+
+If workers answer the router but can't connect to each other, a query fails on the
+workers. The router tries the workers once more, then runs the query alone, which takes
+longer and needs more memory on the router. For each failed attempt, the router logs a
+warning that starts with `Running an Iceberg query again` and ends with the error. Make
+sure that each worker can connect to every other worker at its address in
+`CUBESTORE_WORKERS`.
+
+### Queries lose their process on a worker
+
+If the select worker that runs a query is killed, for example because the node is out of memory, the
+query runs again on workers, up to two times. If it loses its process each time, or after workers
+[returned more than 16 MiB of its result](#run-queries-on-workers), it fails with
+`Iceberg query lost its process on a worker`. The router doesn't run it, because the query could take
+the memory of the router too. Give the nodes more memory, lower
+[`CUBESTORE_ICEBERG_MEMORY_LIMIT`][ref-memory-limit] so that queries use the disk earlier, or make the
+query read less.
+
+## Limitations
+
+### Cube Store tables {#limits-of-cube-store-tables}
+
+- A query that reads a Cube Store table, such as a pre-aggregation, needs the workers that own
+  the partitions it reads. No other node can read them instead, so the query fails while one of
+  these workers is down or runs another version of Cube Store. Repeat it once the worker is
+  back, or once all nodes run the same version.
+- A query that reads a Cube Store table can fail with `Rows of a Cube Store table were moved
+  before the query read them`. This happens if Cube Store compacts the table while the query
+  runs. Cube Store repeats the query up to two times, unless it has already started to return
+  rows. If you get the error, run the query again.
+- If a node needs rows of a Cube Store table that another node owns, for example because the router
+  runs the query alone, the owner reads all of them into memory before it sends them. This takes one
+  of the owner's select workers, even if the rows are for a write. A query that
+  runs in a select worker gets rows that are only in the memory of its own node, such as the latest
+  rows of a streaming pre-aggregation, in the same way. On the node that owns them, these rows
+  don't count towards [`CUBESTORE_ICEBERG_MEMORY_LIMIT`][ref-memory-limit]. To take less memory
+  there, select only the columns you need, and compare columns with fixed values in `WHERE`.
+- A query can return two versions of a row from a Cube Store table with a unique key. This can
+  happen shortly after Cube Store splits a partition of the table, if its old and new partitions
+  belong to different workers. Queries that read only Cube Store tables have the same limitation.
+  If this happens during a `CREATE TABLE ... AS` or a pre-aggregation build, the new table keeps both
+  versions until you build it again.
+
+### Queries that run on the router {#limits-of-workers}
+
+- Only the router reads the tables below. A query that reads one of them runs on the router alone,
+  even if it also reads a large table. To let workers share the read of the large table, query the
+  metadata in a separate statement.
+  - [Metadata tables](/docs/pre-aggregations/iceberg-queries#inspect-a-table), such as `$snapshots`
+    and `$files`
+  - The `information_schema` of a source
+  - The `information_schema` and `system` tables of Cube Store
+
+### Files on local disks {#limits-of-local-files}
+
+- When a query needs fewer workers than there are, Cube Store picks them by the text of the
+  query and by how busy they are. So a query that is large enough to
+  [run on workers](#run-queries-on-workers), but reads less than about
+  [`CUBESTORE_ICEBERG_TASK_SIZE`][ref-task-size] per worker, can run on workers that don't
+  have its files on their disks yet, even if you ran the same query before. To spread such
+  queries over more workers, which makes this less likely, lower that value on the router.
+  This doesn't help if the query reads fewer files than there are workers and the files are
+  too small to be divided, which are those up to 24 MiB.
+- Some files move to another worker after you add or remove a worker, or when a query reads
+  other files of the table than earlier queries did, for example after an insert or with
+  another filter. The other worker reads these files from object storage or HDFS if it doesn't
+  have them on its disk yet, and keeps them for later queries.
+- Cube Store keeps files separately for each set of
+  [storage options](/docs/pre-aggregations/iceberg-source-options#storage), so that a source can't
+  use files that only another source has access to. After you change these options, such as
+  `s3.session-token`, queries read the files from object storage or HDFS again. The same happens
+  after you change `aws_access_key_id`, `aws_secret_access_key` or `aws_session_token` of a
+  Glue or S3 Tables source that has no `s3` keys. If the catalog sends
+  the storage credentials, a change of any option of the source has this effect.
+- On a worker, each query that runs at the same time as others keeps its files in a directory of
+  its own, and all writes share one directory. So a query can read files from object storage or HDFS
+  that another query on the same worker already keeps, and the disk can have several copies of a
+  file. The router, and workers that
+  [run everything in their main process][ref-iceberg-select-workers], have one directory for all
+  queries and writes.
+- If a table is itself on the local filesystem, Cube Store reads its files where they are and
+  doesn't copy them. `EXPLAIN ANALYZE` then shows neither `disk_cache_bytes` nor
+  `storage_bytes` for its scans.
+
+### Results that a query uses twice {#limits-of-shared-results}
+
+- In these cases, workers compute a result again each time the query needs it:
+  - It is computed from a Cube Store table.
+  - It uses `random()` or the value of a subquery.
+  - The parts of the query that use it need different columns of it, or have different conditions
+    that Cube Store applies before it computes the result, such as conditions on its `GROUP BY`
+    columns or on columns of the tables that it joins. Cube Store then computes only what each
+    part needs.
+  - The query uses it in joins that [skip](#skip-rows-that-a-join-drops) different rows of it.
+  - It doesn't fit on the disk of a worker, within
+    [`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`][ref-spill-size].
+
+### Results kept between queries {#limits-of-reused-results}
+
+- A repeated query can read data files of more than 24 MiB again, even if they lost no
+  rows. Cube Store keeps results for ranges of such files, and the size of a range depends
+  on how much data the query reads, on the number of workers and on
+  [`CUBESTORE_ICEBERG_TARGET_PARTITIONS`][ref-target-partitions]. A result for a range of
+  one size can't be reused for another size.
+- A repeated query reads a data file again if a new delete file applies to it, even if the
+  data file lost no rows. For example, an equality delete file applies to all older data
+  files of its partition, or of the whole table if the delete file isn't partitioned.
+- If a join [skips rows](#skip-rows-that-a-join-drops) of a table, the results that Cube Store
+  keeps for that table also depend on the other side of the join. A later query can read the
+  table again if rows were added to or deleted from the other side, or if the query has a
+  different condition on it. Every query can read the table again if the other side has one of
+  these:
+  - A Cube Store table, such as a pre-aggregation.
+  - A `LIMIT`, a window function, or a join on something other than equal values.
+  - The exact value of `now()`, `random()`, or the value of a subquery.
+  - An aggregate function other than `count`, `min`, `max`, `sum` and `avg`.
+  - A `sum` or `avg` that returns a floating-point number, such as `avg` of an integer column.
+
+  If reusing these results saves more time than skipping rows, set
+  [`CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS`][ref-join-filter-wait] to `0` on the router. This
+  turns the skipping off for all queries.
+- Cube Store keeps only one result for all files of a worker's part of a query if the part
+  has more than 4,096 files and ranges of a table, if the result of one file or range
+  takes more than 1 MiB, or if the results take more than 64 MiB together. After you add
+  or delete rows, the worker can read all of these files again.
+
+### Parts of files that a filter skips {#limits-of-skipping-parts}
+
+- A filter doesn't let Cube Store skip parts of an Avro file, and a query reads all columns
+  of the file, even those it doesn't need. If queries on large Avro tables are slow, copy
+  the tables into Parquet ones with [`CREATE TABLE ... AS`][ref-create]. Cube Store can
+  skip parts of Parquet and ORC files, but not with every filter. For example, comparing a
+  `DOUBLE` or `DECIMAL` column doesn't let it skip parts of an ORC file. In the Parquet files of
+  a Hive table, a condition on a `FLOAT` or `DOUBLE` column doesn't let it skip parts of the file
+  either. The same goes for a timestamp column stored as `INT96`, which is how Hive writes
+  timestamps.
+- A join by a `DECIMAL` column doesn't let Cube Store skip parts of a file in any format, but it
+  can still skip whole files.
+- Cube Store can't divide an Avro data file between workers if position deletes or a
+  deletion vector apply to it, or if a `DELETE`, `UPDATE` or `MERGE` changes its table. A
+  query that reads only one such file runs on the router with any value of
+  [`CUBESTORE_ICEBERG_TASK_SIZE`][ref-task-size]. For a `DELETE`, `UPDATE` or `MERGE`, one worker
+  reads the whole file. To let workers share the work, copy the
+  table into a Parquet one with [`CREATE TABLE ... AS`][ref-create].
+
+### Rows that a join drops {#limits-of-join-filters}
+
+- A join [skips rows](#skip-rows-that-a-join-drops) only of Iceberg and Hive tables, not of
+  Cube Store tables such as pre-aggregations. To read less of a large Cube Store table, compare the first
+  columns of one of its indexes with fixed values in `WHERE`. This doesn't work with an
+  [aggregating index](/docs/pre-aggregations/indexing-pre-aggregations#aggregating-indexes),
+  because queries that also read Iceberg or Hive tables don't use it.
+- A join with `mode=Partitioned` [skips no rows](#skip-rows-that-a-join-drops) if one of its
+  columns is `REAL`, `DOUBLE` or `TIME`, even if it also joins by other columns. The plan still
+  lists the columns of such a join in `join_filters`.
+- If a join reads the result of a `GROUP BY` and Cube Store estimates the other side to be larger
+  than that result, it still reads the other side first and
+  [drops rows before it groups them](#skip-rows-that-a-join-drops), but only if all of these are
+  true:
+  - No condition, such as `HAVING`, filters the results of the `GROUP BY`.
+  - The join has [`mode=Partitioned`](#speed-up-joins).
+  - The `GROUP BY` includes the join columns and reads a single Iceberg or Hive table without a `LIMIT`.
+    The join columns are columns of that table, not expressions such as `lower(email)`.
+  - The join doesn't convert these columns to another type, as it does with an `INT` column when
+    the other side is `BIGINT`.
+  - Cube Store estimates that filters or joins on the other side drop some of its rows, and that
+    far fewer rows are left than the `GROUP BY` reads.
+  - Cube Store estimates that most groups have no match on the other side.
+
+### `ANALYZE` {#limits-of-analyze}
+
+- `ANALYZE` works only on Iceberg tables. For a Cube Store table, such as a pre-aggregation,
+  Cube Store doesn't know how many distinct values a column has. So a filter with a subquery that
+  compares columns of such a table often stays after the joins, even if it drops many rows. To
+  run it earlier, turn off the reordering and put the filter in a subquery, as described in
+  [Check the join order](#check-the-join-order).
+- Cube Store stops using the numbers that `ANALYZE` added once the snapshot that it read is
+  removed from the table, for example by
+  [`expire_snapshots`](/docs/pre-aggregations/iceberg-table-maintenance#delete-old-snapshots). Run
+  `ANALYZE` again after that.
+- Cube Store on Windows returns an error for `ANALYZE`. If another engine can write to the
+  table, run the `ANALYZE` of Trino or the `compute_table_stats` of Spark there instead. For
+  the built-in catalog, do this
+  [before you add the table](/docs/pre-aggregations/iceberg-table-changes#add-a-table-that-already-exists).
+
+[link-table-stats]: https://iceberg.apache.org/docs/latest/spark-procedures/#compute_table_stats
+[ref-target-partitions]: /reference/configuration/environment-variables#cubestore_iceberg_target_partitions
+[ref-allow-hosts]: /reference/configuration/environment-variables#cubestore_location_allow_hosts
+[ref-local-fs]: /reference/configuration/environment-variables#cubestore_location_allow_local_fs
+[ref-private-ips]: /reference/configuration/environment-variables#cubestore_location_deny_private_ips
+[ref-select-workers]: /reference/configuration/environment-variables#cubestore_select_workers
+[ref-iceberg-select-workers]: /reference/configuration/environment-variables#cubestore_iceberg_select_workers
+[ref-write-jobs]: /reference/configuration/environment-variables#cubestore_iceberg_write_jobs
+[ref-job-runners]: /reference/configuration/environment-variables#cubestore_job_runners
+[ref-memory-limit]: /reference/configuration/environment-variables#cubestore_iceberg_memory_limit
+[ref-broadcast-size]: /reference/configuration/environment-variables#cubestore_iceberg_broadcast_size
+[ref-join-filter-wait]: /reference/configuration/environment-variables#cubestore_iceberg_join_filter_wait_ms
+[ref-join-reordering]: /reference/configuration/environment-variables#cubestore_iceberg_join_reordering
+[ref-task-size]: /reference/configuration/environment-variables#cubestore_iceberg_task_size
+[ref-max-disk-space]: /reference/configuration/environment-variables#cubestore_max_disk_space_per_worker_gb
+[ref-file-cache]: /reference/configuration/environment-variables#cubestore_iceberg_file_cache
+[ref-data-dir]: /reference/configuration/environment-variables#cubestore_data_dir
+[ref-explain-analyze]: /reference/cubestore/sql-commands#explain-analyze
+[ref-cluster]: /docs/pre-aggregations/cube-store-architecture
+[ref-create]: /docs/pre-aggregations/iceberg-table-writes#create-tables-and-insert-rows
+[ref-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout
+[ref-query-timeout]: /reference/configuration/environment-variables#cubestore_query_timeout
+[ref-stage-cache-min-time]: /reference/configuration/environment-variables#cubestore_iceberg_stage_cache_min_time_ms
+[ref-stage-cache-size]: /reference/configuration/environment-variables#cubestore_iceberg_stage_cache_size
+[ref-stage-cache-ttl]: /reference/configuration/environment-variables#cubestore_iceberg_stage_cache_ttl_secs
+[ref-spill-dir]: /reference/configuration/environment-variables#cubestore_iceberg_spill_dir
+[ref-spill-size]: /reference/configuration/environment-variables#cubestore_iceberg_max_spill_size
+[ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries

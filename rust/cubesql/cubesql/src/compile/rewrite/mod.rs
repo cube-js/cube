@@ -687,7 +687,7 @@ macro_rules! copy_value {
             $subst.insert(
                 $out_var,
                 $egraph.add($crate::compile::rewrite::LogicalPlanLanguage::$out_kind(
-                    $out_kind(out_value),
+                    $out_kind(out_value.into()),
                 )),
             );
             true
@@ -735,6 +735,7 @@ pub fn column_name_to_member_vec(
     for (index, _tuple @ (_, _member, expr)) in member_names_to_expr
         .list
         .iter()
+        .map(Arc::as_ref)
         .enumerate()
         .skip(member_names_to_expr.uncached_lookups_offset)
     {
@@ -791,6 +792,7 @@ impl LogicalPlanData {
         for (index, tuple @ (_, _member, expr)) in member_names_to_expr
             .list
             .iter()
+            .map(Arc::as_ref)
             .enumerate()
             .skip(member_names_to_expr.uncached_lookups_offset)
         {
@@ -845,11 +847,40 @@ fn expr_column_name(expr: &Expr, cube: &Option<String>) -> String {
     }
 }
 
+#[cfg(not(test))]
+fn parse_pattern(pattern: &str) -> Pattern<LogicalPlanLanguage> {
+    pattern.parse().unwrap()
+}
+
+/// Every test builds all rules for its own model. Without optimizations, parsing their patterns
+/// took most of the time of a test, so they are parsed once per process.
+#[cfg(test)]
+fn parse_pattern(pattern: &str) -> Pattern<LogicalPlanLanguage> {
+    use std::{
+        collections::HashMap,
+        sync::{LazyLock, RwLock},
+    };
+
+    static PARSED: LazyLock<RwLock<HashMap<String, Arc<Pattern<LogicalPlanLanguage>>>>> =
+        LazyLock::new(Default::default);
+
+    let parsed = PARSED.read().unwrap().get(pattern).cloned();
+    let parsed = parsed.unwrap_or_else(|| {
+        let parsed = Arc::new(pattern.parse().unwrap());
+        PARSED
+            .write()
+            .unwrap()
+            .insert(pattern.to_string(), Arc::clone(&parsed));
+        parsed
+    });
+    parsed.as_ref().clone()
+}
+
 pub fn rewrite(name: &str, searcher: String, applier: String) -> CubeRewrite {
     Rewrite::new(
         name.to_string(),
-        searcher.parse::<Pattern<LogicalPlanLanguage>>().unwrap(),
-        applier.parse::<Pattern<LogicalPlanLanguage>>().unwrap(),
+        parse_pattern(&searcher),
+        parse_pattern(&applier),
     )
     .unwrap()
 }
@@ -865,7 +896,7 @@ where
 {
     Rewrite::new(
         name.to_string(),
-        searcher.parse::<Pattern<LogicalPlanLanguage>>().unwrap(),
+        parse_pattern(&searcher),
         TransformingPattern::new(applier.as_str(), move |egraph, _, subst| {
             transform_fn(egraph, subst)
         }),
@@ -888,7 +919,7 @@ where
 {
     Rewrite::new(
         name.to_string(),
-        searcher.parse::<Pattern<LogicalPlanLanguage>>().unwrap(),
+        parse_pattern(&searcher),
         MultiTransformingPattern::new(applier.as_str(), transform_fn),
     )
     .unwrap()
@@ -905,7 +936,7 @@ where
 {
     Rewrite::new(
         name.to_string(),
-        searcher.parse::<Pattern<LogicalPlanLanguage>>().unwrap(),
+        parse_pattern(&searcher),
         TransformingPattern::new(applier.as_str(), transform_fn),
     )
     .unwrap()
@@ -924,10 +955,10 @@ where
     Rewrite::new(
         name.to_string(),
         ChainSearcher {
-            main: main_searcher.parse().unwrap(),
+            main: parse_pattern(&main_searcher),
             chain: chain
                 .into_iter()
-                .map(|(var, pattern)| (var.parse().unwrap(), pattern.parse().unwrap()))
+                .map(|(var, pattern)| (var.parse().unwrap(), parse_pattern(&pattern)))
                 .collect(),
         },
         TransformingPattern::new(applier.as_str(), move |egraph, _, subst| {
@@ -950,10 +981,10 @@ where
     Rewrite::new(
         name.to_string(),
         ChainSearcher {
-            main: main_searcher.parse().unwrap(),
+            main: parse_pattern(&main_searcher),
             chain: chain
                 .into_iter()
-                .map(|(var, pattern)| (var.parse().unwrap(), pattern.parse().unwrap()))
+                .map(|(var, pattern)| (var.parse().unwrap(), parse_pattern(&pattern)))
                 .collect(),
         },
         TransformingPattern::new(applier.as_str(), transform_fn),
@@ -1072,8 +1103,8 @@ impl ListNodeSearcher {
         Self {
             list_type,
             list_var: list_var.parse().unwrap(),
-            list_pattern: list_pattern.parse().unwrap(),
-            elem_pattern: elem_pattern.parse().unwrap(),
+            list_pattern: parse_pattern(list_pattern),
+            elem_pattern: parse_pattern(elem_pattern),
             top_level_elem_vars: vec![],
             min_elements: 1,
             per_elem: false,
@@ -1279,6 +1310,11 @@ impl ListNodeSearcher {
 }
 
 impl Searcher<LogicalPlanLanguage, LogicalPlanAnalysis> for ListNodeSearcher {
+    /// The pattern at the root of every match, by which `IncrementalScheduler` chooses the classes to search
+    fn get_pattern_ast(&self) -> Option<&PatternAst<LogicalPlanLanguage>> {
+        Some(&self.list_pattern.ast)
+    }
+
     fn search_eclass_with_limit(
         &self,
         egraph: &CubeEGraph,
@@ -1323,11 +1359,14 @@ impl Searcher<LogicalPlanLanguage, LogicalPlanAnalysis> for ListNodeSearcher {
                 };
                 debug_assert_eq!(last.eclass, id);
                 self.search_from_list_matches(egraph, limit, list_subst, &mut last.substs);
+                // Most classes match no list: an entry kept for each would outgrow the matches
+                if last.substs.is_empty() {
+                    result.pop();
+                }
                 Ok(())
             })
             .unwrap_or_default();
 
-        result.retain(|matches| !matches.substs.is_empty());
         result
     }
 
@@ -2659,6 +2698,11 @@ pub struct ChainSearcher {
 }
 
 impl Searcher<LogicalPlanLanguage, LogicalPlanAnalysis> for ChainSearcher {
+    /// The pattern at the root of every match, by which `IncrementalScheduler` chooses the classes to search
+    fn get_pattern_ast(&self) -> Option<&PatternAst<LogicalPlanLanguage>> {
+        Some(&self.main.ast)
+    }
+
     fn search_eclasses_with_limit(
         &self,
         egraph: &CubeEGraph,
@@ -2745,7 +2789,7 @@ where
 {
     pub fn new(pattern: &str, vars_to_substitute: T) -> Self {
         Self {
-            pattern: pattern.parse().unwrap(),
+            pattern: parse_pattern(pattern),
             vars_to_substitute,
         }
     }
@@ -2787,7 +2831,7 @@ where
 {
     pub fn new(pattern: &str, substitutions: T) -> Self {
         Self {
-            pattern: pattern.parse().unwrap(),
+            pattern: parse_pattern(pattern),
             substitutions,
         }
     }

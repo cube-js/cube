@@ -67,8 +67,17 @@ export type CompiledColumnCallback = Recording & {
   valueParamsCount: number;
 };
 
+/**
+ * Returned by a member `sql` function in place of SQL text. Dialects spell the
+ * literal differently, so the planner renders it.
+ */
+export class BooleanLiteral {
+  public constructor(public readonly value: boolean) {}
+}
+
 export type CompiledMemberSql = Recording & {
-  template: string | string[];
+  // A boolean stands for a `BooleanLiteral`
+  template: string | string[] | boolean;
 };
 
 type RecordingState = {
@@ -536,7 +545,8 @@ export function compileMemberSql(
   const state = { target: root };
 
   const args = argNames.map(name => buildArg(name, state, securityContext, sqlUtils, watermark));
-  const template = parseTemplateResult(sqlFn(...args));
+  const result = sqlFn(...args);
+  const template = result instanceof BooleanLiteral ? result.value : parseTemplateResult(result);
 
   return { template, ...root };
 }

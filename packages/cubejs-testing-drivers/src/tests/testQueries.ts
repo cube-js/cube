@@ -14,7 +14,7 @@ import {
   runEnvironment,
   buildPreaggs,
 } from '../helpers';
-import { incrementalSchemaLoadingSuite } from './testIncrementalSchemaLoading';
+import { createSchemaListing, incrementalSchemaLoadingSuite } from './testIncrementalSchemaLoading';
 import { redshiftExternalSchemasSuite } from './testExternalSchemas';
 
 type TestQueriesOptions = {
@@ -26,9 +26,16 @@ type TestQueriesOptions = {
   externalSchemaTests?: boolean,
 };
 
-export const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-const OP_DELAY = 1000;
+/**
+ * Fails like Promise.all, but only when nothing is running anymore: a table whose creation ends after
+ * the cleanup would stay in the warehouse.
+ */
+async function allDone(promises: Promise<unknown>[]): Promise<void> {
+  const failed = (await Promise.allSettled(promises)).find((result) => result.status === 'rejected');
+  if (failed) {
+    throw failed.reason;
+  }
+}
 
 export function testQueries(type: string, { includeIncrementalSchemaSuite, extendedEnv, includeHLLSuite, includeInDatabasePreAggregationSuite, includeInDatabaseHLLRollingSuite, externalSchemaTests }: TestQueriesOptions = {}): void {
   describe(`Queries with the @cubejs-backend/${type}-driver${extendedEnv ? ` ${extendedEnv}` : ''}`, () => {
@@ -45,6 +52,8 @@ export function testQueries(type: string, { includeIncrementalSchemaSuite, exten
     let driver: BaseDriver;
     let queries: string[];
     let env: Environment;
+
+    const schemaListing = createSchemaListing(() => driver);
 
     let connectionId = 0;
 
@@ -105,10 +114,6 @@ export function testQueries(type: string, { includeIncrementalSchemaSuite, exten
             await test(connection);
           } finally {
             await connection.end();
-
-            if (type.includes('redshift')) {
-              await delay(OP_DELAY);
-            }
           }
         });
       }
@@ -147,24 +152,24 @@ export function testQueries(type: string, { includeIncrementalSchemaSuite, exten
         console.log(`Creating ${queries.length} fixture tables`);
 
         try {
-          for (const q of queries) {
-            await driver.createTableRaw(q);
-            if (type.includes('redshift')) {
-              await delay(10 * OP_DELAY);
-            }
-          }
+          await allDone(queries.map((q) => driver.createTableRaw(q)));
           // CrateDB is eventually consistent: make the freshly loaded rows visible
           // before any queries run against the fixture tables.
           if (type === 'crate') {
-            for (const q of getRefreshQueries(type, suffix)) {
-              await driver.query(q);
-            }
+            await Promise.all(getRefreshQueries(type, suffix).map((q) => driver.query(q)));
           }
           console.log(`Creating ${queries.length} fixture tables completed`);
         } catch (e: any) {
           console.log('Error creating fixtures', e.stack);
           throw e;
         }
+      }
+
+      // Not awaited: it loads while the queries run. The list has to include the fixture tables.
+      if (includeIncrementalSchemaSuite) {
+        schemaListing.getTables().catch((e) => {
+          console.log('Error listing tables ahead of the tests, they will list them again', e);
+        });
       }
     });
 
@@ -174,9 +179,7 @@ export function testQueries(type: string, { includeIncrementalSchemaSuite, exten
         if (type !== 'pinot') {
           console.log(`Dropping ${tables.length} fixture tables`);
 
-          for (const t of tables) {
-            await driver.dropTable(t);
-          }
+          await allDone(tables.map((t) => driver.dropTable(t)));
           console.log(`Dropping ${tables.length} fixture tables completed`);
         }
       } finally {
@@ -187,91 +190,35 @@ export function testQueries(type: string, { includeIncrementalSchemaSuite, exten
 
     // MUST be the first test in the list!
     execute('must built pre-aggregations', async () => {
-      await buildPreaggs(env.cube.port, apiToken, {
-        timezones: ['UTC'],
-        preAggregations: ['Customers.RAExternal'],
-        contexts: [{ securityContext: { tenant: 't1' } }],
-      });
-
-      await delay(OP_DELAY);
-
-      await buildPreaggs(env.cube.port, apiToken, {
-        timezones: ['UTC'],
-        preAggregations: ['ECommerce.SAExternal'],
-        contexts: [{ securityContext: { tenant: 't1' } }],
-      });
-
-      await delay(OP_DELAY);
-
-      await buildPreaggs(env.cube.port, apiToken, {
-        timezones: ['UTC'],
-        preAggregations: ['ECommerce.TAExternal'],
-        contexts: [{ securityContext: { tenant: 't1' } }],
-      });
-
-      await delay(OP_DELAY);
-
-      await buildPreaggs(env.cube.port, apiToken, {
-        timezones: ['UTC'],
-        preAggregations: ['BigECommerce.TAExternal'],
-        contexts: [{ securityContext: { tenant: 't1' } }],
-      });
-
-      await delay(OP_DELAY);
-
-      await buildPreaggs(env.cube.port, apiToken, {
-        timezones: ['UTC'],
-        preAggregations: ['BigECommerce.MultiTimeDimForCountExternal'],
-        contexts: [{ securityContext: { tenant: 't1' } }],
-      });
-
-      await delay(OP_DELAY);
+      const preAggregations = [
+        'Customers.RAExternal',
+        'ECommerce.SAExternal',
+        'ECommerce.TAExternal',
+        'BigECommerce.TAExternal',
+        'BigECommerce.MultiTimeDimForCountExternal',
+      ];
 
       if (type !== 'clickhouse') {
         // ClickHouse cannot build this non-partitioned rollup; the
         // corresponding test is skipped in both skip lists for clickhouse.
-        await buildPreaggs(env.cube.port, apiToken, {
-          timezones: ['UTC'],
-          preAggregations: ['BigECommerce.CategoryFlatExternal'],
-          contexts: [{ securityContext: { tenant: 't1' } }],
-        });
-
-        await delay(OP_DELAY);
+        preAggregations.push('BigECommerce.CategoryFlatExternal');
       }
 
       if (includeHLLSuite) {
-        await buildPreaggs(env.cube.port, apiToken, {
-          timezones: ['UTC'],
-          preAggregations: ['BigECommerce.CountByProductExternal'],
-          contexts: [{ securityContext: { tenant: 't1' } }],
-        });
-
-        await delay(OP_DELAY);
+        preAggregations.push('BigECommerce.CountByProductExternal');
       }
 
       // Stores calendar-shifted measures, whose build runs the shifted joins.
       // Only the native planner serves a multi-stage measure from a rollup, and
       // only the fixtures that declare this rollup build it.
       if (isTesseractEnv && fixtures.preAggregations?.BigECommerce?.some((pa) => pa.name === 'RetailPriorPeriodsByWeek')) {
-        await buildPreaggs(env.cube.port, apiToken, {
-          timezones: ['UTC'],
-          preAggregations: ['BigECommerce.RetailPriorPeriodsByWeekExternal'],
-          contexts: [{ securityContext: { tenant: 't1' } }],
-        });
-
-        await delay(OP_DELAY);
+        preAggregations.push('BigECommerce.RetailPriorPeriodsByWeekExternal');
       }
 
       // Stores a named calendar shift by product and day for queries that
       // roll it up to the category.
       if (isTesseractEnv && fixtures.preAggregations?.BigECommerce?.some((pa) => pa.name === 'RetailPriorMonthByProductDay')) {
-        await buildPreaggs(env.cube.port, apiToken, {
-          timezones: ['UTC'],
-          preAggregations: ['BigECommerce.RetailPriorMonthByProductDayExternal'],
-          contexts: [{ securityContext: { tenant: 't1' } }],
-        });
-
-        await delay(OP_DELAY);
+        preAggregations.push('BigECommerce.RetailPriorMonthByProductDayExternal');
       }
 
       // Exercise pre-aggregation build with a custom granularity. The
@@ -282,14 +229,16 @@ export function testQueries(type: string, { includeIncrementalSchemaSuite, exten
       // custom time-dimension granularities cannot be materialized (the
       // corresponding query cases are skipped in fixtures/questdb.json too).
       if (type !== 'questdb') {
-        await buildPreaggs(env.cube.port, apiToken, {
-          timezones: ['UTC'],
-          preAggregations: ['ECommerce.TBuildOnlyHalfYearExternal'],
-          contexts: [{ securityContext: { tenant: 't1' } }],
-        });
-
-        await delay(OP_DELAY);
+        preAggregations.push('ECommerce.TBuildOnlyHalfYearExternal');
       }
+
+      // At once, the queue limits how many are built in parallel. Not in one request: it would
+      // skip a pre-aggregation that the fixture doesn't declare instead of failing.
+      await Promise.all(preAggregations.map((id) => buildPreaggs(env.cube.port, apiToken, {
+        timezones: ['UTC'],
+        preAggregations: [id],
+        contexts: [{ securityContext: { tenant: 't1' } }],
+      }, 240 * 1000)));
     });
 
     execute('must not fetch a hidden cube', async () => {
@@ -3091,7 +3040,7 @@ export function testQueries(type: string, { includeIncrementalSchemaSuite, exten
 
     if (includeIncrementalSchemaSuite) {
       describe(`Incremental schema loading with @cubejs-backend/${type}-driver`, () => {
-        incrementalSchemaLoadingSuite(execute, () => driver, tables);
+        incrementalSchemaLoadingSuite(execute, () => driver, tables, schemaListing);
       });
     }
 
@@ -3499,6 +3448,31 @@ from
               LOWER("city") = 'columbus'
       `);
       expect(res.rows).toMatchSnapshot();
+    });
+
+    // BigQuery rejects TIMESTAMP ± INTERVAL with a month part; the pushed-down filter must still run
+    executePg('SQL API: Timestamp plus and minus month interval with SQL push down', async (connection) => {
+      const res = await connection.query(`
+        SELECT MEASURE(ECommerce.count) AS cnt
+        FROM ECommerce
+        WHERE LOWER(city) = 'columbus'
+          AND DATE_TRUNC('month', orderDate) + INTERVAL '6 months' >= CAST('2020-12-01' AS TIMESTAMP)
+          AND DATE_TRUNC('month', orderDate) - INTERVAL '1 year' < CAST('2019-12-01' AS TIMESTAMP)
+      `);
+      // Columbus orders from June to November 2020
+      expect(res.rows.map((row: any) => Number(row.cnt))).toEqual([7]);
+
+      // The same month arithmetic inside a filtered measure is pushed down as a measure filter
+      const patched = await connection.query(`
+        SELECT
+          SUM(CASE WHEN DATE_TRUNC('month', orderDate) + INTERVAL '6 months' >= CAST('2020-12-01' AS TIMESTAMP) THEN totalQuantity END) AS with_interval,
+          SUM(CASE WHEN orderDate >= CAST('2020-06-01' AS TIMESTAMP) THEN totalQuantity END) AS with_literal
+        FROM ECommerce
+        WHERE LOWER(city) = 'columbus'
+      `);
+      const [{ with_interval: withInterval, with_literal: withLiteral }] = patched.rows;
+      expect(Number(withInterval)).toBeGreaterThan(0);
+      expect(Number(withInterval)).toEqual(Number(withLiteral));
     });
 
     // The category filter keeps the grouped query off the rollups: with Tesseract, pushed-down

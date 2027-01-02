@@ -51,7 +51,9 @@ it, each claim you add is a string.
 ## Send the ID token from your app
 
 With [Amplify][link-amplify], pass the [JavaScript SDK][ref-js-sdk] a function that
-returns the ID token from the session. The SDK calls it before each request:
+returns the ID token from the session. The SDK calls it at the start of each method
+call, such as `load`, and a slow query reuses that token (see
+[`cube`][ref-sdk-token]):
 
 ```javascript
 import { fetchAuthSession } from "aws-amplify/auth"
@@ -161,6 +163,7 @@ and click the check mark button to apply it:
 [link-openid-playground]: https://openidconnect.net/
 [ref-sec-ctx]: /docs/data-modeling/access-control/context
 [ref-js-sdk]: /reference/javascript-sdk
+[ref-sdk-token]: /reference/javascript-sdk/reference/cubejs-client-core#cube
 [ref-dev-mode]: /embedding/authentication/jwt#development-mode
 [ref-invalid-token]: /embedding/authentication/jwt#403-with-invalid-token
 [ref-rest-load]: /api-reference/data/json-query

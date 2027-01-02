@@ -816,7 +816,7 @@ class ApiGateway {
 
       app.get('/cubejs-system/v1/pre-aggregations/timezones', systemMiddlewares, systemAsyncHandler(async (req, res) => {
         this.resToResultFn(res)({
-          timezones: this.scheduledRefreshTimeZones ? this.scheduledRefreshTimeZones(req.context) : []
+          timezones: this.scheduledRefreshTimeZones ? await this.scheduledRefreshTimeZones(req.context) : []
         });
       }));
 
@@ -2606,6 +2606,9 @@ class ApiGateway {
     response.total = normalizedQuery.total
       ? Number(total.data[0][QueryAlias.TOTAL_COUNT])
       : undefined;
+    // The total is a part of the result, so a total served stale because its query
+    // was too slow makes the whole result slow
+    response.slowQuery = Boolean(response.slowQuery || total?.slowQuery);
 
     return this.wrapAdapterQueryResultIfNeeded(response);
   }
@@ -2805,13 +2808,8 @@ class ApiGateway {
 
       const sqlQueries = await this.getSqlQueriesInternal(context, normalizedQueries);
 
-      let slowQuery = false;
-
       const results = await Promise.all(
         normalizedQueries.map(async (normalizedQuery, index) => {
-          slowQuery = slowQuery ||
-            Boolean(sqlQueries[index].slowQuery);
-
           const response = await this.getSqlResponseInternal(
             context,
             normalizedQuery,
@@ -2833,6 +2831,10 @@ class ApiGateway {
           );
         })
       );
+
+      // The orchestrator flags a result served stale because its query was too
+      // slow on the response, never on the compiled SQL
+      const slowQuery = results.some(r => r.getRootResultObject()[0].slowQuery);
 
       // A request may consist of several queries; the oldest refresh time
       // defines the freshness of the whole result
@@ -2913,8 +2915,7 @@ class ApiGateway {
       // on, so its cube query can only read a Cube Store rollup when cubesql rendered the
       // SQL on top for Cube Store and says so with `external`
       const external = Boolean(request.sqlQuery && request.external);
-      // Cube Store returns a whole result in one message, so a streamed query reads the
-      // data source instead of a Cube Store rollup
+      // Streamed queries run in the data source, so they can't read a Cube Store rollup
       const disableExternalPreAggregations = Boolean(request.streaming) || (Boolean(request.sqlQuery) && !external);
       const sqlQueries = await this
         .getSqlQueriesInternal(
@@ -2923,8 +2924,6 @@ class ApiGateway {
         );
 
       let results: any[];
-
-      let slowQuery = false;
 
       const streamResponse = async (sqlQuery) => {
         const q: QueryBody = {
@@ -3031,9 +3030,6 @@ class ApiGateway {
       } else {
         results = await Promise.all(
           normalizedQueries.map(async (normalizedQuery, index) => {
-            slowQuery = slowQuery ||
-              Boolean(sqlQueries[index].slowQuery);
-
             const annotation = prepareAnnotation(
               metaConfigResult, normalizedQuery, memberTarget
             );
@@ -3448,7 +3444,15 @@ class ApiGateway {
           );
         }
 
-        return verifyToken(auth, jwk);
+        if (jwk.alg && decoded.header.alg !== jwk.alg) {
+          throw new CubejsHandlerError(
+            403,
+            'Forbidden',
+            `Unable to verify, JWK with kid: "${decoded.header.kid}" is not intended for algorithm: "${decoded.header.alg}"`
+          );
+        }
+
+        return verifyToken(auth, jwk.pem);
       };
     }
 

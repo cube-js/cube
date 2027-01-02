@@ -1,27 +1,31 @@
 pub mod status;
+mod streaming;
 
 use std::sync::Arc;
 
 use warp::{Filter, Rejection, Reply};
 
 use crate::cachestore::QUEUE_ITEM_PROCESS_ID_MAX_LEN;
+use crate::http::streaming::{send_stream, ResultStream, StreamReader, RESULT_CHUNK_SIZE};
 use crate::import::LocationHelper;
 use crate::metastore::{Column, ColumnType, ImportFormat};
 use crate::mysql::SqlAuthService;
 use crate::sql::{
-    InlineTable, InlineTables, QueryParameter, QueryParameters, SqlQueryContext, SqlService,
+    InlineTable, InlineTables, QueryParameter, QueryParameters, QueryResult, SqlDialect,
+    SqlQueryContext, SqlService,
 };
 use crate::store::DataFrame;
 use crate::table::{Row, TableValue};
 use crate::util::metrics;
+use crate::util::strings::sql_for_log;
 use crate::util::WorkerLoop;
 use crate::{app_metrics, CubeError};
 use cubeshared::codegen::{
     root_as_http_message, HttpColumnValue, HttpColumnValueArgs, HttpError, HttpErrorArgs,
     HttpMessageArgs, HttpParameterValue, HttpQuery, HttpQueryArgs, HttpQueryResult,
     HttpQueryResultArgs, HttpQueryResultArrow, HttpQueryResultArrowArgs, HttpQueryResultCompleted,
-    HttpQueryResultCompletedArgs, HttpQueryResultData, HttpResultSet, HttpResultSetArgs, HttpRow,
-    HttpRowArgs, QueryResultFormat,
+    HttpQueryResultCompletedArgs, HttpQueryResultData, HttpResultControl, HttpResultControlArgs,
+    HttpResultSet, HttpResultSetArgs, HttpRow, HttpRowArgs, QueryResultFormat,
 };
 use cubeshared::flatbuffers::{FlatBufferBuilder, ForwardsUOffset, Vector, WIPOffset};
 use datafusion::cube_ext;
@@ -63,6 +67,10 @@ const MESSAGE_TOO_BIG_CLOSE_CODE: u16 = 1009;
 /// recycled to make room for a newer one, not broken, and a client that still
 /// needs it should reconnect rather than report a transport failure.
 const CONNECTION_EVICTED_CLOSE_CODE: u16 = 1013;
+
+/// Comma-separated features. Clients can't rely on the version: an older server may misread a
+/// statement instead of rejecting it.
+const FEATURES: &str = "create_table_as";
 
 /// How long the server waits for an evicted connection's close frame to go out.
 ///
@@ -212,6 +220,9 @@ pub struct HttpServer {
     max_message_size: usize,
     max_frame_size: usize,
     ws_connections: Arc<WsConnectionCounter>,
+    /// How long a client may leave a result it started to read. The query keeps its memory and
+    /// its place among running queries meanwhile.
+    stream_idle_timeout: Duration,
 }
 
 crate::di_service!(HttpServer, []);
@@ -414,9 +425,22 @@ impl Reject for CubeRejection {}
 
 type MessageKey = (Option<String>, u32);
 
+/// What tasks that process queries send to the task of their connection.
+enum SocketMessage {
+    Response(Arc<HttpMessage>),
+    /// A result in several messages follows, and the client controls it through the reader.
+    OpenStream(MessageKey, Arc<StreamReader>),
+}
+
+/// How a query is answered.
+enum Answer {
+    Complete(HttpCommand),
+    Stream(ResultStream),
+}
+
 enum ProcessingState {
     Processing {
-        subscribed_senders: Vec<Sender<Arc<HttpMessage>>>,
+        subscribed_senders: Vec<Sender<SocketMessage>>,
         last_touch: SystemTime,
     },
     Complete {
@@ -464,7 +488,7 @@ impl MessagesState {
         self.messages.get_mut(key)
     }
 
-    fn insert_processing(&mut self, key: MessageKey, sender: Sender<Arc<HttpMessage>>) {
+    fn insert_processing(&mut self, key: MessageKey, sender: Sender<SocketMessage>) {
         self.remove(&key);
         self.messages.insert(
             key,
@@ -584,6 +608,7 @@ impl HttpServer {
         max_message_size: usize,
         max_frame_size: usize,
         max_ws_connections_per_user: usize,
+        stream_idle_timeout: Duration,
     ) -> Arc<Self> {
         Arc::new(Self {
             bind_address,
@@ -596,6 +621,7 @@ impl HttpServer {
             max_message_size,
             max_frame_size,
             ws_connections: WsConnectionCounter::new(max_ws_connections_per_user),
+            stream_idle_timeout,
             worker_loop: WorkerLoop::new("HttpServer message processing"),
             drop_orphaned_messages_loop: WorkerLoop::new("HttpServer drop orphaned messages"),
             cancel_token: CancellationToken::new(),
@@ -604,7 +630,7 @@ impl HttpServer {
 
     pub async fn run_server(&self) -> Result<(), CubeError> {
         let (tx, mut rx) =
-            mpsc::channel::<(mpsc::Sender<Arc<HttpMessage>>, SqlQueryContext, HttpMessage)>(100000);
+            mpsc::channel::<(mpsc::Sender<SocketMessage>, SqlQueryContext, HttpMessage)>(100000);
         let auth_service = self.auth.clone();
         let tx_to_move_filter = warp::any().map(move || tx.clone());
 
@@ -625,6 +651,8 @@ impl HttpServer {
                                 parameters: None,
                                 trace_obj: None,
                                 process_id,
+                                dialect: SqlDialect::Legacy,
+                                stream_result: false,
                             }),
                             Err(_) => Err(warp::reject::custom(CubeRejection::NotAuthorized)),
                         }
@@ -644,7 +672,7 @@ impl HttpServer {
             .and(context_filter_to_move)
             .and(ws_connections_filter)
             .and(warp::ws::ws())
-            .and_then(move |tx: mpsc::Sender<(mpsc::Sender<Arc<HttpMessage>>, SqlQueryContext, HttpMessage)>, sql_query_context: SqlQueryContext, ws_connections: Arc<WsConnectionCounter>, ws: Ws| async move {
+            .and_then(move |tx: mpsc::Sender<(mpsc::Sender<SocketMessage>, SqlQueryContext, HttpMessage)>, sql_query_context: SqlQueryContext, ws_connections: Arc<WsConnectionCounter>, ws: Ws| async move {
                 let tx_to_move = tx.clone();
                 let sql_query_context = sql_query_context.clone();
                 let connection_guard = ws_connections.acquire(sql_query_context.user.as_deref());
@@ -653,7 +681,8 @@ impl HttpServer {
                     let connection_guard = connection_guard;
                     let process_id = sql_query_context.process_id.as_deref().unwrap_or("None");
                     trace!("WebSocket connection established (process_id: {})", process_id);
-                    let (response_tx, mut response_rx) = mpsc::channel::<Arc<HttpMessage>>(10000);
+                    let (response_tx, mut response_rx) = mpsc::channel::<SocketMessage>(10000);
+                    let mut streams = HashMap::<MessageKey, Arc<StreamReader>>::new();
                     loop {
                         tokio::select! {
                             _ = connection_guard.evicted() => {
@@ -679,6 +708,16 @@ impl HttpServer {
                                 break;
                             }
                             Some(res) = response_rx.recv() => {
+                                let res = match res {
+                                    SocketMessage::Response(res) => res,
+                                    SocketMessage::OpenStream(key, reader) => {
+                                        streams.insert(key, reader);
+                                        continue;
+                                    }
+                                };
+                                if res.is_final() {
+                                    streams.remove(&res.key());
+                                }
                                 trace!("Sending web socket response (process_id: {})", process_id);
                                 let send_res = web_socket.send(Message::binary(res.bytes())).await;
                                 if let Err(e) = send_res {
@@ -763,6 +802,12 @@ impl HttpServer {
                                                     }
                                                     break;
                                                 },
+                                                Ok(HttpMessage { message_id, connection_id, command: HttpCommand::ResultControl { credit, cancel } }) => {
+                                                    // The result can have ended before this arrived.
+                                                    if let Some(reader) = streams.get(&(connection_id, message_id)) {
+                                                        reader.control(credit, cancel);
+                                                    }
+                                                }
                                                 Ok(msg) => {
                                                     trace!("Received web socket message (process_id: {})", process_id);
                                                     // TODO use timeout instead of try send for burst control however try_send is safer for now
@@ -795,7 +840,8 @@ impl HttpServer {
                         };
                     };
                 });
-                Result::<_, Rejection>::Ok(warp::reply::with_header(reply, "X-CubeStore-Version", env!("CARGO_PKG_VERSION")))
+                let reply = warp::reply::with_header(reply, "X-CubeStore-Version", env!("CARGO_PKG_VERSION"));
+                Result::<_, Rejection>::Ok(warp::reply::with_header(reply, "X-CubeStore-Features", FEATURES))
             });
 
         let auth_filter_to_move = auth_filter.clone();
@@ -822,7 +868,11 @@ impl HttpServer {
             self.max_complete_messages_size,
         )));
         let process_loop = self.worker_loop.process_channel(
-            Arc::new((sql_service, messages_state.clone())),
+            Arc::new((
+                sql_service,
+                messages_state.clone(),
+                self.stream_idle_timeout,
+            )),
             &mut rx,
             async move |service,
                         (
@@ -834,7 +884,8 @@ impl HttpServer {
                     command,
                 },
             )| {
-                let (sql_service, messages_state) = service.as_ref();
+                let (sql_service, messages_state, stream_idle_timeout) = service.as_ref();
+                let stream_idle_timeout = *stream_idle_timeout;
                 let sql_service = sql_service.clone();
                 let messages_state = messages_state.clone();
                 if connection_id.is_some() {
@@ -852,7 +903,7 @@ impl HttpServer {
                                     return;
                                 }
                                 Some(ProcessingState::Complete { result, .. }) => {
-                                    if let Err(e) = sender.send(result.clone()).await {
+                                    if let Err(e) = sender.send(SocketMessage::Response(result.clone())).await {
                                         error!("Websocket send completed message error: {:?}", e);
                                     } else {
                                         messages.remove(&key);
@@ -861,12 +912,32 @@ impl HttpServer {
                                 }
                             }
                         };
-                        let res = HttpServer::process_command(
+                        let res = HttpServer::answer_command(
                             sql_service.clone(),
                             sql_query_context,
                             command.clone(),
                         )
                             .await;
+                        let res = match res {
+                            Ok(Answer::Complete(command)) => Ok(command),
+                            Ok(Answer::Stream(stream)) => {
+                                // Nothing is kept for a client that comes back: it asks again.
+                                let state = messages_state.lock().await.remove(&key);
+                                // A client sends its query again only after it lost the earlier
+                                // connection, so the last one is where it is now.
+                                let sender = match state {
+                                    Some(ProcessingState::Processing { mut subscribed_senders, .. }) => {
+                                        subscribed_senders.pop()
+                                    }
+                                    _ => None,
+                                };
+                                if let Some(sender) = sender {
+                                    send_stream(sender, key, stream, stream_idle_timeout).await;
+                                }
+                                return;
+                            }
+                            Err(e) => Err(e),
+                        };
                         let message = Arc::new(match res {
                             Ok(command) => HttpMessage {
                                 message_id,
@@ -874,14 +945,7 @@ impl HttpServer {
                                 command,
                             },
                             Err(e) => {
-                                let command_text = match &command {
-                                    HttpCommand::Query { query, .. } => format!("HttpCommand::Query {{ query: {:?} }}", query),
-                                    HttpCommand::Error { error } => format!("HttpCommand::Error {{ error: {:?} }}", error),
-                                    HttpCommand::CloseConnection { error } => format!("HttpCommand::CloseConnection {{ error: {:?} }}", error),
-                                    HttpCommand::ResultSet { .. } => format!("HttpCommand::ResultSet {{}}"),
-                                    HttpCommand::QueryResultArrow { .. } => format!("HttpCommand::QueryResultArrow {{}}"),
-                                    HttpCommand::QueryResultCompleted => format!("HttpCommand::QueryResultCompleted"),
-                                };
+                                let command_text = format!("{:?}", command);
                                 let level = if is_rate_limit_error(&e) {
                                     log::Level::Warn
                                 } else {
@@ -935,7 +999,7 @@ impl HttpServer {
                                 trace!("Websocket is closed. Skipping send for '{:?}' key: {:?}", key, command);
                                 continue;
                             }
-                            if let Err(e) = sender.send(message.clone()).await {
+                            if let Err(e) = sender.send(SocketMessage::Response(message.clone())).await {
                                 error!("Websocket send error. Skipping send for '{:?}' key: {:?}, {}", key, command, e);
                                 continue;
                             }
@@ -965,14 +1029,7 @@ impl HttpServer {
                     });
                 } else {
                     cube_ext::spawn(async move {
-                        let command_text = match &command {
-                            HttpCommand::Query { query, .. } => format!("HttpCommand::Query {{ query: {:?} }}", query),
-                            HttpCommand::Error { error } => format!("HttpCommand::Error {{ error: {:?} }}", error),
-                            HttpCommand::CloseConnection { error } => format!("HttpCommand::CloseConnection {{ error: {:?} }}", error),
-                            HttpCommand::ResultSet { .. } => format!("HttpCommand::ResultSet {{}}"),
-                            HttpCommand::QueryResultArrow { .. } => format!("HttpCommand::QueryResultArrow {{}}"),
-                            HttpCommand::QueryResultCompleted => format!("HttpCommand::QueryResultCompleted"),
-                        };
+                        let command_text = format!("{:?}", command);
                         let res = HttpServer::process_command(
                             sql_service.clone(),
                             sql_query_context,
@@ -1013,7 +1070,7 @@ impl HttpServer {
                             );
                             return;
                         }
-                        if let Err(e) = sender.send(message).await {
+                        if let Err(e) = sender.send(SocketMessage::Response(message)).await {
                             error!("Websocket send result channel error: {:?}", e);
                         }
                     });
@@ -1126,11 +1183,48 @@ impl HttpServer {
         Ok(warp::reply())
     }
 
+    /// Runs a command and gathers its whole result.
     pub async fn process_command(
         sql_service: Arc<dyn SqlService>,
         sql_query_context: SqlQueryContext,
         command: HttpCommand,
     ) -> Result<HttpCommand, CubeError> {
+        let (query_result, response_format, _) =
+            HttpServer::run_query(sql_service, sql_query_context, command, false).await?;
+        HttpServer::gather_result(query_result, response_format).await
+    }
+
+    /// Runs a command, and returns a large result in parts if the client asked for them.
+    async fn answer_command(
+        sql_service: Arc<dyn SqlService>,
+        sql_query_context: SqlQueryContext,
+        command: HttpCommand,
+    ) -> Result<Answer, CubeError> {
+        let (query_result, response_format, stream_window) =
+            HttpServer::run_query(sql_service, sql_query_context, command, true).await?;
+        if stream_window == 0 || query_result.schema().fields().is_empty() {
+            let command = HttpServer::gather_result(query_result, response_format).await?;
+            return Ok(Answer::Complete(command));
+        }
+        let mut rest = query_result.into_arrow_chunks(RESULT_CHUNK_SIZE);
+        let first = rest.next().await?;
+        if first.is_last {
+            return Ok(Answer::Complete(first.into()));
+        }
+        Ok(Answer::Stream(ResultStream::new(
+            first,
+            rest,
+            stream_window,
+        )))
+    }
+
+    /// The window it returns is 0 if the result must be gathered.
+    async fn run_query(
+        sql_service: Arc<dyn SqlService>,
+        sql_query_context: SqlQueryContext,
+        command: HttpCommand,
+        can_stream: bool,
+    ) -> Result<(QueryResult, QueryResultFormat, u32), CubeError> {
         match command {
             HttpCommand::Query {
                 query,
@@ -1138,39 +1232,63 @@ impl HttpServer {
                 trace_obj,
                 parameters,
                 response_format,
+                dialect,
+                stream_window,
             } => {
+                let dialect = match dialect {
+                    cubeshared::codegen::SqlDialect::Legacy => SqlDialect::Legacy,
+                    cubeshared::codegen::SqlDialect::Postgres => SqlDialect::Postgres,
+                    other => {
+                        return Err(CubeError::user(format!("Unsupported dialect: {:?}", other)))
+                    }
+                };
+                let stream_result =
+                    can_stream && stream_window > 0 && response_format == QueryResultFormat::Arrow;
                 let query_result = sql_service
                     .exec_query_with_context(
                         sql_query_context
                             .with_trace_obj(trace_obj)
                             .with_inline_tables(&inline_tables)
-                            .with_parameters(&parameters),
+                            .with_parameters(&parameters)
+                            .with_dialect(dialect)
+                            .with_stream_result(stream_result),
                         &query,
                     )
                     .await?;
-                match response_format {
-                    QueryResultFormat::Legacy => Ok(HttpCommand::ResultSet {
-                        data_frame: query_result.collect().await?,
-                    }),
-                    QueryResultFormat::Arrow => {
-                        // Commands that complete without a result set (CREATE
-                        // TABLE/INSERT, queue/cache writes) carry zero columns.
-                        // There's no Arrow stream to build for them, so signal
-                        // completion with a dedicated result instead.
-                        if query_result.schema().fields().is_empty() {
-                            Ok(HttpCommand::QueryResultCompleted)
-                        } else {
-                            let data = query_result.to_arrow_ipc_stream().await?;
-                            Ok(HttpCommand::QueryResultArrow { data })
-                        }
-                    }
-                    other => Err(CubeError::user(format!(
-                        "Unsupported response_format: {:?}",
-                        other
-                    ))),
-                }
+                let stream_window = if stream_result { stream_window } else { 0 };
+                Ok((query_result, response_format, stream_window))
             }
             x => Err(CubeError::user(format!("Unexpected command: {:?}", x))),
+        }
+    }
+
+    async fn gather_result(
+        query_result: QueryResult,
+        response_format: QueryResultFormat,
+    ) -> Result<HttpCommand, CubeError> {
+        match response_format {
+            QueryResultFormat::Legacy => Ok(HttpCommand::ResultSet {
+                data_frame: query_result.collect().await?,
+            }),
+            QueryResultFormat::Arrow => {
+                // Commands that complete without a result set (CREATE
+                // TABLE/INSERT, queue/cache writes) carry zero columns.
+                // There's no Arrow stream to build for them, so signal
+                // completion with a dedicated result instead.
+                if query_result.schema().fields().is_empty() {
+                    Ok(HttpCommand::QueryResultCompleted)
+                } else {
+                    let data = query_result.to_arrow_ipc_stream().await?;
+                    Ok(HttpCommand::QueryResultArrow {
+                        data,
+                        is_last: true,
+                    })
+                }
+            }
+            other => Err(CubeError::user(format!(
+                "Unsupported response_format: {:?}",
+                other
+            ))),
         }
     }
 
@@ -1212,7 +1330,7 @@ pub struct HttpMessage {
     connection_id: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub enum HttpCommand {
     Query {
         query: String,
@@ -1220,6 +1338,14 @@ pub enum HttpCommand {
         trace_obj: Option<String>,
         parameters: Option<QueryParameters>,
         response_format: QueryResultFormat,
+        dialect: cubeshared::codegen::SqlDialect,
+        /// Messages of the result the client takes before it acknowledges any, 0 if it takes
+        /// only one with the whole result.
+        stream_window: u32,
+    },
+    ResultControl {
+        credit: u32,
+        cancel: bool,
     },
     ResultSet {
         data_frame: Arc<DataFrame>,
@@ -1229,6 +1355,8 @@ pub enum HttpCommand {
         /// RecordBatch messages following the schema header; consumers must
         /// decode it with a streaming IPC reader.
         data: Vec<u8>,
+        /// False if more messages of the same result follow.
+        is_last: bool,
     },
     /// Command completed without a result set (zero columns) — e.g. CREATE
     /// TABLE/INSERT or queue/cache writes. Only produced for Arrow-format
@@ -1242,14 +1370,48 @@ pub enum HttpCommand {
     },
 }
 
+/// Written to logs, so without credentials and results.
+impl std::fmt::Debug for HttpCommand {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (name, field) = match self {
+            HttpCommand::Query { query, .. } => ("Query", Some(("query", sql_for_log(query)))),
+            HttpCommand::Error { error } => ("Error", Some(("error", error.into()))),
+            HttpCommand::CloseConnection { error } => {
+                ("CloseConnection", Some(("error", error.into())))
+            }
+            HttpCommand::ResultControl { .. } => ("ResultControl", None),
+            HttpCommand::ResultSet { .. } => ("ResultSet", None),
+            HttpCommand::QueryResultArrow { .. } => ("QueryResultArrow", None),
+            HttpCommand::QueryResultCompleted => ("QueryResultCompleted", None),
+        };
+        let mut debug = f.debug_struct(&format!("HttpCommand::{}", name));
+        if let Some((name, value)) = field {
+            debug.field(name, &value);
+        }
+        debug.finish()
+    }
+}
+
 impl HttpMessage {
+    fn key(&self) -> MessageKey {
+        (self.connection_id.clone(), self.message_id)
+    }
+
+    /// Whether nothing else follows for the same query.
+    fn is_final(&self) -> bool {
+        !matches!(
+            self.command,
+            HttpCommand::QueryResultArrow { is_last: false, .. }
+        )
+    }
+
     fn estimated_size(&self) -> usize {
         let payload = match &self.command {
             HttpCommand::ResultSet { data_frame } => data_frame.deep_size_of(),
-            HttpCommand::QueryResultArrow { data } => data.len(),
+            HttpCommand::QueryResultArrow { data, .. } => data.len(),
             HttpCommand::Error { error } | HttpCommand::CloseConnection { error } => error.len(),
             HttpCommand::Query { query, .. } => query.len(),
-            HttpCommand::QueryResultCompleted => 0,
+            HttpCommand::QueryResultCompleted | HttpCommand::ResultControl { .. } => 0,
         };
         std::mem::size_of::<Self>() + payload
     }
@@ -1261,6 +1423,9 @@ impl HttpMessage {
             message_id: self.message_id,
             command_type: match self.command {
                 HttpCommand::Query { .. } => cubeshared::codegen::HttpCommand::HttpQuery,
+                HttpCommand::ResultControl { .. } => {
+                    cubeshared::codegen::HttpCommand::HttpResultControl
+                }
                 HttpCommand::ResultSet { .. } => cubeshared::codegen::HttpCommand::HttpResultSet,
                 HttpCommand::QueryResultArrow { .. } | HttpCommand::QueryResultCompleted => {
                     cubeshared::codegen::HttpCommand::HttpQueryResult
@@ -1276,6 +1441,8 @@ impl HttpMessage {
                     trace_obj,
                     parameters,
                     response_format,
+                    dialect,
+                    stream_window,
                 } => {
                     let query_offset = builder.create_string(&query);
                     let trace_obj_offset = trace_obj.as_ref().map(|o| builder.create_string(o));
@@ -1297,20 +1464,30 @@ impl HttpMessage {
                                 trace_obj: trace_obj_offset,
                                 parameters: None,
                                 response_format: *response_format,
+                                dialect: *dialect,
+                                stream_window: *stream_window,
                             },
                         )
                         .as_union_value(),
                     )
                 }
-                HttpCommand::QueryResultArrow { data } => {
+                HttpCommand::ResultControl { credit, cancel } => Some(
+                    HttpResultControl::create(
+                        &mut builder,
+                        &HttpResultControlArgs {
+                            credit: *credit,
+                            cancel: *cancel,
+                        },
+                    )
+                    .as_union_value(),
+                ),
+                HttpCommand::QueryResultArrow { data, is_last } => {
                     let payload = builder.create_vector(data);
                     let arrow_table = HttpQueryResultArrow::create(
                         &mut builder,
                         &HttpQueryResultArrowArgs {
                             data: Some(payload),
-                            // We don't support streaming for now, but clients should implement it
-                            // according to the protocol specification
-                            is_last: true,
+                            is_last: *is_last,
                         },
                     );
                     Some(
@@ -1572,6 +1749,20 @@ impl HttpMessage {
                         inline_tables,
                         parameters,
                         response_format: query.response_format(),
+                        dialect: query.dialect(),
+                        stream_window: query.stream_window(),
+                    }
+                }
+                cubeshared::codegen::HttpCommand::HttpResultControl => {
+                    let control =
+                        http_message
+                            .command_as_http_result_control()
+                            .ok_or_else(|| {
+                                CubeError::user("HttpResultControl has no content".to_string())
+                            })?;
+                    HttpCommand::ResultControl {
+                        credit: control.credit(),
+                        cancel: control.cancel(),
                     }
                 }
                 cubeshared::codegen::HttpCommand::HttpResultSet => {
@@ -1620,6 +1811,8 @@ impl HttpMessage {
     }
 }
 
+// The servers of these tests listen on ports below 32768: Linux gives the ones above to outgoing
+// connections, and a test then fails with "Address already in use".
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1862,6 +2055,22 @@ mod tests {
         );
     }
 
+    #[test]
+    fn debug_of_a_command_hides_credentials() {
+        let command = HttpCommand::Query {
+            query: "CREATE SOURCE lake AS 'iceberg' VALUES (token = 'secret')".to_string(),
+            inline_tables: vec![],
+            trace_obj: None,
+            parameters: None,
+            response_format: QueryResultFormat::Legacy,
+            dialect: cubeshared::codegen::SqlDialect::Legacy,
+            stream_window: 0,
+        };
+        let text = format!("{:?}", command);
+        assert!(text.contains("CREATE SOURCE lake"), "{}", text);
+        assert!(!text.contains("secret"), "{}", text);
+    }
+
     #[tokio::test]
     async fn upload_writes_the_whole_body_before_handing_off_the_path() -> Result<(), CubeError> {
         let dir = tempfile::tempdir()?;
@@ -1959,6 +2168,8 @@ mod tests {
                 trace_obj: Some("test trace".to_string()),
                 parameters: None,
                 response_format: QueryResultFormat::Legacy,
+                dialect: cubeshared::codegen::SqlDialect::Legacy,
+                stream_window: 0,
             },
             connection_id: Some("foo".to_string()),
         };
@@ -2030,6 +2241,8 @@ mod tests {
                 trace_obj: None,
                 parameters: None,
                 response_format: QueryResultFormat::Legacy,
+                dialect: cubeshared::codegen::SqlDialect::Legacy,
+                stream_window: 0,
             },
         );
         let args = HttpMessageArgs {
@@ -2056,6 +2269,8 @@ mod tests {
                     trace_obj: None,
                     parameters: None,
                     response_format: QueryResultFormat::Legacy,
+                    dialect: cubeshared::codegen::SqlDialect::Legacy,
+                    stream_window: 0,
                 },
                 connection_id: Some("foo".to_string()),
             }
@@ -2136,11 +2351,13 @@ mod tests {
                 trace_obj: None,
                 parameters: None,
                 response_format: QueryResultFormat::Arrow,
+                dialect: cubeshared::codegen::SqlDialect::Legacy,
+                stream_window: 0,
             },
         )
         .await?;
         let arrow_bytes = match resp {
-            HttpCommand::QueryResultArrow { data } => data,
+            HttpCommand::QueryResultArrow { data, .. } => data,
             other => panic!("expected QueryResultArrow, got: {:?}", other),
         };
 
@@ -2149,6 +2366,7 @@ mod tests {
             message_id: 99,
             command: HttpCommand::QueryResultArrow {
                 data: arrow_bytes.clone(),
+                is_last: true,
             },
             connection_id: None,
         }
@@ -2200,6 +2418,8 @@ mod tests {
                 trace_obj: None,
                 parameters: None,
                 response_format: QueryResultFormat::Arrow,
+                dialect: cubeshared::codegen::SqlDialect::Legacy,
+                stream_window: 0,
             },
         )
         .await?;
@@ -2228,6 +2448,97 @@ mod tests {
         );
         assert!(result.data_as_http_query_result_completed().is_some());
 
+        Ok(())
+    }
+
+    /// Replies with the dialect its context carries.
+    struct DialectService;
+    crate::di_service!(DialectService, [SqlService]);
+    #[async_trait]
+    impl SqlService for DialectService {
+        async fn exec_query(&self, _q: &str) -> Result<QueryResult, CubeError> {
+            unimplemented!("Mock")
+        }
+        async fn exec_query_with_context(
+            &self,
+            ctx: SqlQueryContext,
+            _q: &str,
+        ) -> Result<QueryResult, CubeError> {
+            Ok(QueryResult::Frame(Arc::new(DataFrame::new(
+                vec![Column::new("dialect".to_string(), ColumnType::String, 0)],
+                vec![Row::new(vec![TableValue::String(format!(
+                    "{:?}",
+                    ctx.dialect
+                ))])],
+            ))))
+        }
+        async fn plan_query(&self, _q: &str) -> Result<QueryPlans, CubeError> {
+            unimplemented!("Mock")
+        }
+        async fn plan_query_with_context(
+            &self,
+            _ctx: SqlQueryContext,
+            _q: &str,
+        ) -> Result<QueryPlans, CubeError> {
+            unimplemented!("Mock")
+        }
+        async fn upload_temp_file(
+            &self,
+            _ctx: SqlQueryContext,
+            _name: String,
+            _file_path: &Path,
+        ) -> Result<(), CubeError> {
+            unimplemented!("Mock")
+        }
+        async fn temp_uploads_dir(&self, _ctx: SqlQueryContext) -> Result<String, CubeError> {
+            unimplemented!("Mock")
+        }
+    }
+
+    #[tokio::test]
+    async fn dialect_flag_reaches_sql_service() -> Result<(), CubeError> {
+        async fn dialect_of(
+            dialect: cubeshared::codegen::SqlDialect,
+        ) -> Result<TableValue, CubeError> {
+            let wire = HttpMessage {
+                message_id: 1,
+                command: HttpCommand::Query {
+                    query: "select 1".to_string(),
+                    inline_tables: vec![],
+                    trace_obj: None,
+                    parameters: None,
+                    response_format: QueryResultFormat::Legacy,
+                    dialect,
+                    stream_window: 0,
+                },
+                connection_id: None,
+            }
+            .bytes();
+            let message = HttpMessage::read(root_as_http_message(&wire)?).await?;
+            let response = HttpServer::process_command(
+                Arc::new(DialectService),
+                SqlQueryContext::default(),
+                message.command,
+            )
+            .await?;
+            match response {
+                HttpCommand::ResultSet { data_frame } => {
+                    Ok(data_frame.get_rows()[0].values()[0].clone())
+                }
+                other => panic!("expected ResultSet, got: {:?}", other),
+            }
+        }
+
+        use cubeshared::codegen::SqlDialect as WireDialect;
+        assert_eq!(
+            dialect_of(WireDialect::Legacy).await?,
+            TableValue::String("Legacy".to_string())
+        );
+        assert_eq!(
+            dialect_of(WireDialect::Postgres).await?,
+            TableValue::String("Postgres".to_string())
+        );
+        assert!(dialect_of(WireDialect(9)).await.is_err());
         Ok(())
     }
 
@@ -2301,7 +2612,7 @@ mod tests {
         let config = Config::test("ws_test").config_obj();
 
         let http_server = Arc::new(HttpServer::new(
-            "127.0.0.1:53031".to_string(),
+            "127.0.0.1:23031".to_string(),
             Arc::new(auth),
             Arc::new(sql_service),
             Duration::from_millis(100),
@@ -2311,6 +2622,7 @@ mod tests {
             config.transport_max_message_size(),
             config.transport_max_frame_size(),
             config.max_ws_connections_per_user(),
+            Duration::from_secs(60),
         ));
         {
             let http_server = http_server.clone();
@@ -2320,7 +2632,7 @@ mod tests {
         tokio::time::sleep(Duration::from_secs(1)).await;
 
         async fn connect() -> WebSocketStream<MaybeTlsStream<TcpStream>> {
-            let (socket, _) = connect_async(Url::parse("ws://127.0.0.1:53031/ws").unwrap())
+            let (socket, _) = connect_async(Url::parse("ws://127.0.0.1:23031/ws").unwrap())
                 .await
                 .unwrap();
             socket
@@ -2342,6 +2654,8 @@ mod tests {
                             trace_obj: None,
                             parameters: None,
                             response_format: QueryResultFormat::Legacy,
+                            dialect: cubeshared::codegen::SqlDialect::Legacy,
+                            stream_window: 0,
                         },
                         connection_id,
                     }
@@ -2480,6 +2794,7 @@ mod tests {
             connection_id: Some("c".to_string()),
             command: HttpCommand::QueryResultArrow {
                 data: vec![0; payload],
+                is_last: true,
             },
         })
     }
@@ -2598,7 +2913,7 @@ mod tests {
         .estimated_size();
 
         let http_server = Arc::new(HttpServer::new(
-            "127.0.0.1:53037".to_string(),
+            "127.0.0.1:23037".to_string(),
             Arc::new(auth),
             Arc::new(SqlServiceMock {
                 message_counter: AtomicU64::new(0),
@@ -2610,6 +2925,7 @@ mod tests {
             config.transport_max_message_size(),
             config.transport_max_frame_size(),
             config.max_ws_connections_per_user(),
+            Duration::from_secs(60),
         ));
         {
             let http_server = http_server.clone();
@@ -2618,7 +2934,7 @@ mod tests {
         tokio::time::sleep(Duration::from_secs(1)).await;
 
         async fn send(connection_id: &str) -> WebSocketStream<MaybeTlsStream<TcpStream>> {
-            let (mut socket, _) = connect_async(Url::parse("ws://127.0.0.1:53037/ws").unwrap())
+            let (mut socket, _) = connect_async(Url::parse("ws://127.0.0.1:23037/ws").unwrap())
                 .await
                 .unwrap();
             socket
@@ -2631,6 +2947,8 @@ mod tests {
                             trace_obj: None,
                             parameters: None,
                             response_format: QueryResultFormat::Legacy,
+                            dialect: cubeshared::codegen::SqlDialect::Legacy,
+                            stream_window: 0,
                         },
                         connection_id: Some(connection_id.to_string()),
                     }
@@ -2711,7 +3029,7 @@ mod tests {
         let config = Config::test("ws_process_id_header_test").config_obj();
 
         let http_server = Arc::new(HttpServer::new(
-            "127.0.0.1:53032".to_string(),
+            "127.0.0.1:23032".to_string(),
             Arc::new(auth),
             Arc::new(SqlServiceMock {
                 message_counter: AtomicU64::new(0),
@@ -2723,6 +3041,7 @@ mod tests {
             config.transport_max_message_size(),
             config.transport_max_frame_size(),
             config.max_ws_connections_per_user(),
+            Duration::from_secs(60),
         ));
         {
             let http_server = http_server.clone();
@@ -2732,7 +3051,7 @@ mod tests {
         tokio::time::sleep(Duration::from_secs(1)).await;
 
         fn connect_request(process_id: &str) -> Request {
-            let mut request = "ws://127.0.0.1:53032/ws".into_client_request().unwrap();
+            let mut request = "ws://127.0.0.1:23032/ws".into_client_request().unwrap();
             request
                 .headers_mut()
                 .insert("x-process-id", HeaderValue::from_str(process_id).unwrap());
@@ -2771,7 +3090,7 @@ mod tests {
         auth.expect_authenticate().return_const(Ok(None));
 
         let http_server = Arc::new(HttpServer::new(
-            "127.0.0.1:53036".to_string(),
+            "127.0.0.1:23036".to_string(),
             Arc::new(auth),
             Arc::new(SqlServiceMock {
                 message_counter: AtomicU64::new(0),
@@ -2784,6 +3103,7 @@ mod tests {
             64 * 1024,
             // One connection per user, so the second one has to evict the first.
             1,
+            Duration::from_secs(60),
         ));
         {
             let http_server = http_server.clone();
@@ -2793,7 +3113,7 @@ mod tests {
         tokio::time::sleep(Duration::from_secs(1)).await;
 
         fn connect_request(user: &str) -> Request {
-            let mut request = "ws://127.0.0.1:53036/ws".into_client_request().unwrap();
+            let mut request = "ws://127.0.0.1:23036/ws".into_client_request().unwrap();
             request.headers_mut().insert(
                 "authorization",
                 HeaderValue::from_str(&Credentials::new(user, "").as_http_header()).unwrap(),
@@ -2852,7 +3172,7 @@ mod tests {
         auth.expect_authenticate().return_const(Ok(None));
 
         let http_server = Arc::new(HttpServer::new(
-            "127.0.0.1:53033".to_string(),
+            "127.0.0.1:23033".to_string(),
             Arc::new(auth),
             Arc::new(SqlServiceMock {
                 message_counter: AtomicU64::new(0),
@@ -2864,6 +3184,7 @@ mod tests {
             max_message_size,
             max_message_size,
             0, // no websocket connection cap
+            Duration::from_secs(60),
         ));
         {
             let http_server = http_server.clone();
@@ -2872,7 +3193,7 @@ mod tests {
 
         tokio::time::sleep(Duration::from_secs(1)).await;
 
-        let (mut socket, _) = connect_async(Url::parse("ws://127.0.0.1:53033/ws").unwrap())
+        let (mut socket, _) = connect_async(Url::parse("ws://127.0.0.1:23033/ws").unwrap())
             .await
             .unwrap();
 
@@ -2888,6 +3209,8 @@ mod tests {
                         trace_obj: None,
                         parameters: None,
                         response_format: QueryResultFormat::Legacy,
+                        dialect: cubeshared::codegen::SqlDialect::Legacy,
+                        stream_window: 0,
                     },
                     connection_id: Some("foo".to_string()),
                 }
@@ -2932,7 +3255,7 @@ mod tests {
         auth.expect_authenticate().return_const(Ok(None));
 
         let http_server = Arc::new(HttpServer::new(
-            "127.0.0.1:53035".to_string(),
+            "127.0.0.1:23035".to_string(),
             Arc::new(auth),
             Arc::new(SqlServiceMock {
                 message_counter: AtomicU64::new(0),
@@ -2944,6 +3267,7 @@ mod tests {
             max_message_size,
             max_frame_size,
             0, // no websocket connection cap
+            Duration::from_secs(60),
         ));
         {
             let http_server = http_server.clone();
@@ -2952,7 +3276,7 @@ mod tests {
 
         tokio::time::sleep(Duration::from_secs(1)).await;
 
-        let (mut socket, _) = connect_async(Url::parse("ws://127.0.0.1:53035/ws").unwrap())
+        let (mut socket, _) = connect_async(Url::parse("ws://127.0.0.1:23035/ws").unwrap())
             .await
             .unwrap();
 
@@ -2968,6 +3292,8 @@ mod tests {
                         trace_obj: None,
                         parameters: None,
                         response_format: QueryResultFormat::Legacy,
+                        dialect: cubeshared::codegen::SqlDialect::Legacy,
+                        stream_window: 0,
                     },
                     connection_id: Some("foo".to_string()),
                 }
@@ -3008,7 +3334,7 @@ mod tests {
         auth.expect_authenticate().return_const(Ok(None));
 
         let http_server = Arc::new(HttpServer::new(
-            "127.0.0.1:53034".to_string(),
+            "127.0.0.1:23034".to_string(),
             Arc::new(auth),
             Arc::new(SqlServiceMock {
                 message_counter: AtomicU64::new(0),
@@ -3020,6 +3346,7 @@ mod tests {
             max_message_size,
             max_message_size,
             0, // no websocket connection cap
+            Duration::from_secs(60),
         ));
         {
             let http_server = http_server.clone();
@@ -3028,7 +3355,7 @@ mod tests {
 
         tokio::time::sleep(Duration::from_secs(1)).await;
 
-        let (mut socket, _) = connect_async(Url::parse("ws://127.0.0.1:53034/ws").unwrap())
+        let (mut socket, _) = connect_async(Url::parse("ws://127.0.0.1:23034/ws").unwrap())
             .await
             .unwrap();
 
@@ -3044,6 +3371,8 @@ mod tests {
                         trace_obj: None,
                         parameters: None,
                         response_format: QueryResultFormat::Legacy,
+                        dialect: cubeshared::codegen::SqlDialect::Legacy,
+                        stream_window: 0,
                     },
                     connection_id: Some("foo".to_string()),
                 }
@@ -3084,6 +3413,8 @@ mod tests {
                         trace_obj: None,
                         parameters: None,
                         response_format: QueryResultFormat::Legacy,
+                        dialect: cubeshared::codegen::SqlDialect::Legacy,
+                        stream_window: 0,
                     },
                     connection_id: Some("foo".to_string()),
                 }

@@ -60,7 +60,8 @@ const cubeApi = cube(CUBE_TOKEN, {
 </Frame>
 
 To replace tokens that expire, pass a function that returns the token instead
-of the token itself. The client calls it before each request:
+of the token itself. The client calls it at the start of each method call, such as
+`load`, so the token must stay valid for the whole query (see [`cube`][ref-core-cube]):
 
 ```javascript
 const cubeApi = cube(
@@ -130,12 +131,12 @@ set the `pollInterval` option of the client in seconds. The
 
 ## Get numbers as numbers {#data-format}
 
-The REST (JSON) API returns numeric values as strings, and `load` keeps them as
-strings. This way, a value outside the range that JavaScript numbers hold
-exactly, from `Number.MIN_SAFE_INTEGER` to
+With most data sources, the REST (JSON) API returns numeric values as strings, and
+`load` keeps them as strings. This way, a value outside the range that JavaScript
+numbers hold exactly, from `Number.MIN_SAFE_INTEGER` to
 [`Number.MAX_SAFE_INTEGER`][link-max-safe-int], doesn't lose precision.
-`chartPivot` and `series` always return measure values as numbers, so they
-lose precision outside that range too.
+`chartPivot` and `series` convert the values of numeric measures to numbers, so
+values outside that range lose precision there.
 
 If your values stay within that range, set `castNumerics` on the client to get
 numbers from every query that you run with it:
@@ -180,6 +181,7 @@ To cast the values of one query only, pass `castNumerics` to `load` in its
 [ref-core-vue]: /reference/javascript-sdk/reference/cubejs-client-vue
 [ref-core-ngx]: /reference/javascript-sdk/reference/cubejs-client-ngx
 [ref-core-ws]: /reference/javascript-sdk/reference/cubejs-client-ws-transport
+[ref-core-cube]: /reference/javascript-sdk/reference/cubejs-client-core#cube
 [ref-core-load]: /reference/javascript-sdk/reference/cubejs-client-core#load
 [ref-core-subscribe]: /reference/javascript-sdk/reference/cubejs-client-core#subscribe
 [ref-core-resultset]: /reference/javascript-sdk/reference/cubejs-client-core#resultset

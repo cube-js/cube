@@ -1,5 +1,7 @@
 pub mod message;
 
+#[cfg(not(target_os = "windows"))]
+mod priority_queue;
 pub mod transport;
 #[cfg(not(target_os = "windows"))]
 pub mod worker_pool;
@@ -11,6 +13,8 @@ pub mod rate_limiter;
 
 pub mod ingestion;
 
+#[cfg(not(target_os = "windows"))]
+use crate::cluster::priority_queue::Priority;
 #[cfg(not(target_os = "windows"))]
 use crate::cluster::worker_pool::{worker_main, WorkerPool};
 #[cfg(not(target_os = "windows"))]
@@ -27,6 +31,7 @@ use crate::config::injection::{DIService, Injector};
 use crate::config::is_router;
 #[allow(unused_imports)]
 use crate::config::{Config, ConfigObj, RepartitionStrategy, TopKAggregateStrategy};
+use crate::iceberg::{IcebergConnections, IcebergService};
 use crate::metastore::chunks::chunk_file_name;
 use crate::metastore::job::{Job, JobRunnerPool, JobStatus, JobType};
 use crate::metastore::{
@@ -37,8 +42,10 @@ use crate::metastore::{
     MetaStoreRpcClientTransport, MetaStoreRpcMethodCall, MetaStoreRpcMethodResult,
     MetaStoreRpcServer,
 };
+use crate::queryplanner::planning::get_worker_plan;
 use crate::queryplanner::query_executor::{QueryExecutor, SerializedRecordBatchStream};
 use crate::queryplanner::serialized_plan::SerializedPlan;
+use crate::remotefs::queue::QueueRemoteFs;
 use crate::remotefs::RemoteFs;
 use crate::store::ChunkDataStore;
 use crate::telemetry::tracing::{
@@ -49,11 +56,11 @@ use crate::trace::{MainTrace, OpKind, SubprocessTrace, WorkerTrace};
 use crate::util::memory::MemoryHandler;
 use crate::CubeError;
 use async_trait::async_trait;
-use datafusion::arrow::datatypes::SchemaRef;
+use datafusion::arrow::datatypes::{Schema, SchemaRef};
 use datafusion::arrow::record_batch::RecordBatch;
 use datafusion::cube_ext;
 use datafusion::error::DataFusionError;
-use datafusion::physical_plan::{RecordBatchStream, SendableRecordBatchStream};
+use datafusion::physical_plan::{ExecutionPlan, RecordBatchStream, SendableRecordBatchStream};
 use futures::future::join_all;
 use futures::future::BoxFuture;
 use futures::task::{Context, Poll};
@@ -74,6 +81,7 @@ use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Weak;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -145,6 +153,15 @@ pub trait Cluster: DIService + Send + Sync {
         worker_planning_params: WorkerPlanningParams,
     ) -> Result<SendableRecordBatchStream, CubeError>;
 
+    /// Plans the worker part of a select to run in this process, once its files and chunks are here.
+    /// Returns `None` if `node_name` is another node.
+    async fn plan_local_select(
+        &self,
+        node_name: &str,
+        plan: SerializedPlan,
+        worker_planning_params: WorkerPlanningParams,
+    ) -> Result<Option<Arc<dyn ExecutionPlan>>, CubeError>;
+
     async fn available_nodes(&self) -> Result<Vec<String>, CubeError>;
 
     fn server_name(&self) -> &str;
@@ -178,6 +195,14 @@ pub trait Cluster: DIService + Send + Sync {
     ) -> Result<(), CubeError>;
 
     fn job_result_listener(&self) -> JobResultListener;
+
+    /// Gives a process of this node to an Iceberg query until its connections are closed: a select
+    /// worker that no select needs, or the one of a job if the query writes.
+    async fn host_iceberg_query(
+        &self,
+        connections: IcebergConnections,
+        is_write: bool,
+    ) -> Result<(), CubeError>;
 
     fn node_name_by_partition(&self, p: &IdRow<Partition>) -> String;
 
@@ -221,9 +246,7 @@ pub struct ClusterImpl {
     csv_import_job_notify: Arc<Notify>,
     meta_store_sender: Sender<MetaStoreEvent>,
     #[cfg(not(target_os = "windows"))]
-    select_process_pool: RwLock<
-        Option<Arc<WorkerPool<WorkerConfigurator, WorkerProcessor, WorkerServicesTransport>>>,
-    >,
+    select_process_pool: RwLock<Option<Arc<SelectWorkerPool>>>,
     config_obj: Arc<dyn ConfigObj>,
     query_executor: Arc<dyn QueryExecutor>,
     stop_token: CancellationToken,
@@ -265,7 +288,15 @@ pub struct WorkerPlanningParams {
     /// binaries still agree on the defaults.
     #[serde(default)]
     pub flags: Option<PlanningFlags>,
+    /// Whether to fail with [ROWS_MOVED] if rows of the plan are gone. Cube Store's own queries start
+    /// right after they are planned, and read a chunk that was lost from memory as empty. Those that
+    /// can start much later would miss rows that compaction has moved in the meantime.
+    #[serde(default)]
+    pub requires_all_rows: bool,
 }
+
+/// Starts the message of an error after which a query can succeed if it's planned again.
+pub const ROWS_MOVED: &str = "Rows of a Cube Store table were moved before the query read them";
 
 impl WorkerPlanningParams {
     // TODO: We might simply avoid the need to call this function.
@@ -273,6 +304,7 @@ impl WorkerPlanningParams {
         WorkerPlanningParams {
             worker_partition_count: 1,
             flags: None,
+            requires_all_rows: false,
         }
     }
 }
@@ -288,6 +320,22 @@ pub enum WorkerMessage {
         /// When true the subprocess collects a `SubprocessTrace` for the run.
         bool,
     ),
+    /// Serves the parts of an Iceberg query until its connections are closed.
+    Iceberg(IcebergConnections),
+}
+
+#[cfg(not(target_os = "windows"))]
+type SelectWorkerPool = WorkerPool<WorkerConfigurator, WorkerProcessor, WorkerServicesTransport>;
+
+const SUBPROCESS_TYPE_ENV: &str = "_CUBESTORE_SUBPROCESS_TYPE";
+const SELECT_WORKER: &str = "SELECT_WORKER";
+
+/// How soon it is known that the job of an Iceberg query failed before the query could start.
+const ICEBERG_JOB_CHECK_INTERVAL: Duration = Duration::from_secs(2);
+
+/// Whether this process is one of those that a node starts for selects or jobs.
+pub fn is_subprocess() -> bool {
+    std::env::var_os(SUBPROCESS_TYPE_ENV).is_some()
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -380,8 +428,11 @@ impl WorkerProcessing for WorkerProcessor {
                 trace_id_and_span_id,
                 detailed,
             ) => {
-                let memory_pool =
-                    detailed.then(crate::queryplanner::query_executor::TrackingMemoryPool::new);
+                let memory_pool = detailed.then(|| {
+                    crate::queryplanner::query_executor::TrackingMemoryPool::new(
+                        config.config_obj().query_memory_limit(),
+                    )
+                });
                 let memory_pool_for_exec = memory_pool.clone();
                 let trace_obj = plan_node.trace_obj();
                 let memory_handler: Arc<dyn MemoryHandler> =
@@ -494,6 +545,12 @@ impl WorkerProcessing for WorkerProcessor {
                 });
                 Ok((schema, records, data_loaded_size, subtrace))
             }
+            WorkerMessage::Iceberg(connections) => {
+                start_remote_fs(config).await;
+                let iceberg = config.injector().get_service_typed().await;
+                connections.serve(iceberg).await?;
+                Ok((Arc::new(Schema::empty()), Vec::new(), 0, None))
+            }
         }
     }
 
@@ -511,8 +568,29 @@ impl WorkerProcessing for WorkerProcessor {
         match request {
             WorkerMessage::Select(plan, ..) => trace_obj_request_id(plan.trace_obj().as_deref())
                 .map(|id| format!("request {}", id)),
+            WorkerMessage::Iceberg(_) => Some("an Iceberg query".to_string()),
         }
     }
+
+    fn has_time_limit(request: &WorkerMessage) -> bool {
+        // Each query has a limit of its own.
+        !matches!(request, WorkerMessage::Iceberg(_))
+    }
+}
+
+/// Selects get their files from the node. Iceberg queries move files themselves.
+#[cfg(not(target_os = "windows"))]
+async fn start_remote_fs(config: &Config) {
+    static STARTED: AtomicBool = AtomicBool::new(false);
+    if STARTED.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let remote_fs = config.injector().get_service_typed::<QueueRemoteFs>().await;
+    cube_ext::spawn(async move {
+        if let Err(e) = QueueRemoteFs::wait_processing_loops(remote_fs).await {
+            error!("Moving files of Iceberg queries stopped: {}", e);
+        }
+    });
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -709,6 +787,37 @@ impl Cluster for ClusterImpl {
             .await
     }
 
+    async fn plan_local_select(
+        &self,
+        node_name: &str,
+        plan: SerializedPlan,
+        worker_planning_params: WorkerPlanningParams,
+    ) -> Result<Option<Arc<dyn ExecutionPlan>>, CubeError> {
+        if self.server_name != node_name && !is_self_reference(node_name) {
+            return Ok(None);
+        }
+        // Rows in memory are those of the node's main process.
+        if is_subprocess() && !plan.in_memory_chunks_to_load().is_empty() {
+            return Ok(None);
+        }
+        plan.check_version()?;
+        let (remote_to_local_names, chunks) =
+            self.load_for_select(&plan, worker_planning_params).await?;
+        let (plan, _) = self
+            .query_executor
+            .worker_plan(
+                plan,
+                worker_planning_params,
+                remote_to_local_names,
+                chunks,
+                None,
+            )
+            .await?;
+        let (plan, _) = get_worker_plan(&plan)
+            .ok_or_else(|| CubeError::internal("No worker marker in the plan".to_string()))?;
+        Ok(Some(plan))
+    }
+
     async fn available_nodes(&self) -> Result<Vec<String>, CubeError> {
         Ok(vec![self.server_name.to_string()])
     }
@@ -794,6 +903,30 @@ impl Cluster for ClusterImpl {
             receiver: self.meta_store_sender.subscribe(),
             meta_store: self.meta_store.clone(),
         }
+    }
+
+    async fn host_iceberg_query(
+        &self,
+        connections: IcebergConnections,
+        is_write: bool,
+    ) -> Result<(), CubeError> {
+        if is_write {
+            return self.run_iceberg_write_job(connections).await;
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let pool = self.select_process_pool.read().await.clone();
+            // The port can be open a moment before. The router asks again.
+            let pool =
+                pool.ok_or_else(|| CubeError::internal("Select workers are starting".to_string()))?;
+            let message = WorkerMessage::Iceberg(connections);
+            pool.process_with_priority(message, Priority::Low).await?;
+            Ok(())
+        }
+        #[cfg(target_os = "windows")]
+        Err(CubeError::internal(
+            "Select workers don't run on Windows".to_string(),
+        ))
     }
 
     fn node_name_by_partition(&self, p: &IdRow<Partition>) -> String {
@@ -1284,6 +1417,12 @@ impl JobResultListener {
     }
 }
 
+/// HTTP/2 connections start with `PRI`, those of `NetworkMessage` with a zero byte.
+async fn is_http2(socket: &TcpStream) -> bool {
+    let mut first = [0];
+    matches!(socket.peek(&mut first).await, Ok(1)) && first[0] == b'P'
+}
+
 impl ClusterImpl {
     pub fn new(
         server_name: String,
@@ -1325,6 +1464,47 @@ impl ClusterImpl {
         })
     }
 
+    /// The job ends when the connections are closed.
+    async fn run_iceberg_write_job(
+        &self,
+        connections: IcebergConnections,
+    ) -> Result<(), CubeError> {
+        let job = Job::new(
+            // It isn't about a table of Cube Store.
+            RowKey::Table(TableId::Tables, 0),
+            JobType::IcebergWrite(connections),
+            self.server_name.clone(),
+        );
+        let job = self.meta_store.add_job(job).await?;
+        let job = job.ok_or_else(|| {
+            CubeError::internal("The job of an Iceberg query is there already".to_string())
+        })?;
+        self.notify_job_runner(self.server_name.clone()).await?;
+        loop {
+            tokio::time::sleep(ICEBERG_JOB_CHECK_INTERVAL).await;
+            // Not found after it is completed.
+            let job = self.meta_store.get_job(job.get_id()).await?;
+            match job.get_row().status() {
+                JobStatus::Scheduled(_) | JobStatus::ProcessingBy(_) => {}
+                // Its runner deletes it.
+                JobStatus::Completed => return Ok(()),
+                status => {
+                    // The query runs again with another job.
+                    self.meta_store.delete_job(job.get_id()).await?;
+                    return Err(CubeError::internal(format!(
+                        "The job of an Iceberg query stopped: {:?}",
+                        status
+                    )));
+                }
+            }
+        }
+    }
+
+    /// Subprocesses have the name of their node, but only its main process serves the others.
+    fn is_this_process(&self, node_name: &str) -> bool {
+        (self.server_name == node_name || is_self_reference(node_name)) && !is_subprocess()
+    }
+
     pub fn is_select_worker(&self) -> bool {
         !is_router(self.config_obj.as_ref())
     }
@@ -1349,16 +1529,17 @@ impl ClusterImpl {
             && self.config_obj.select_worker_pool_size() > 0
         {
             let mut pool = self.select_process_pool.write().await;
-            let arc = Arc::new(WorkerPool::new(
+            let pool_size = self.config_obj.select_worker_pool_size();
+            // Selects always have one, also those that read rows for Iceberg queries.
+            let for_iceberg = self.config_obj.iceberg_config().select_workers;
+            let arc = Arc::new(WorkerPool::with_low_priority(
                 DefaultServicesServerProcessor::new(),
-                self.config_obj.select_worker_pool_size(),
+                pool_size,
+                for_iceberg.min(pool_size - 1),
                 Duration::from_secs(self.config_obj.query_timeout()),
                 Duration::from_secs(self.config_obj.select_worker_idle_timeout()),
                 "sel",
-                vec![(
-                    "_CUBESTORE_SUBPROCESS_TYPE".to_string(),
-                    "SELECT_WORKER".to_string(),
-                )],
+                vec![(SUBPROCESS_TYPE_ENV.to_string(), SELECT_WORKER.to_string())],
             ));
             *pool = Some(arc.clone());
             futures.push(cube_ext::spawn(
@@ -1487,6 +1668,12 @@ impl ClusterImpl {
             cluster.clone(),
             on_socket_bound,
             async move |c, mut socket| {
+                if is_http2(&socket).await {
+                    if let Err(e) = c.serve_iceberg(socket).await {
+                        error!("Network error: {}", e);
+                    }
+                    return;
+                }
                 let m = match NetworkMessage::receive(&mut socket).await {
                     Ok(m) => m,
                     Err(e) => {
@@ -1525,6 +1712,17 @@ impl ClusterImpl {
             },
         )
         .await
+    }
+
+    /// Hands a connection over to the Iceberg engine, whose nodes talk gRPC on the worker port.
+    async fn serve_iceberg(&self, socket: TcpStream) -> Result<(), CubeError> {
+        let injector = self
+            .injector
+            .upgrade()
+            .ok_or_else(|| CubeError::internal("Cluster is shut down".to_string()))?;
+        let iceberg = injector.get_service_typed::<dyn IcebergService>().await;
+        socket.set_nodelay(true)?;
+        iceberg.serve_worker(Box::new(socket)).await
     }
 
     pub async fn listen_on_metastore_port(
@@ -1676,10 +1874,14 @@ impl ClusterImpl {
         ),
         CubeError,
     > {
+        plan_node.check_version()?;
         let start = SystemTime::now();
         debug!("Running select");
         let warmup_guard = crate::trace::OpGuard::start(OpKind::WarmupIo, "worker.warmup");
-        let remote_to_local_names = self.warmup_select_worker_files(&plan_node).await?;
+        let remote_to_local_names = self
+            .warmup_select_worker_files(&plan_node)
+            .await
+            .map_err(|e| missing_file(e, worker_planning_params))?;
         drop(warmup_guard);
         let warmup = start.elapsed()?;
         if warmup.as_millis() > 200 {
@@ -1687,7 +1889,9 @@ impl ClusterImpl {
         }
 
         let chunk_load_guard = crate::trace::OpGuard::start(OpKind::ChunkLoad, "chunks.load");
-        let mut chunk_id_to_record_batches = self.load_in_memory_chunks(&plan_node).await?;
+        let mut chunk_id_to_record_batches = self
+            .load_in_memory_chunks(&plan_node, worker_planning_params)
+            .await?;
         drop(chunk_load_guard);
 
         // Trim in-memory chunks by the dedup-safe pushable predicate before they cross
@@ -1702,6 +1906,10 @@ impl ClusterImpl {
             drop(chunk_filter_guard);
         }
 
+        let local_files = match worker_planning_params.requires_all_rows {
+            true => remote_to_local_names.values().cloned().collect(),
+            false => Vec::new(),
+        };
         let mut res = None;
         #[cfg(not(target_os = "windows"))]
         {
@@ -1774,7 +1982,7 @@ impl ClusterImpl {
 
         if res.is_none() {
             // TODO optimize for no double conversion
-            let (schema, records, data_loaded_size) = self
+            let result = self
                 .query_executor
                 .execute_worker_plan(
                     plan_node.clone(),
@@ -1783,13 +1991,18 @@ impl ClusterImpl {
                     chunk_id_to_record_batches,
                     None,
                 )
-                .await?;
-            let records = SerializedRecordBatchStream::write(schema.as_ref(), records);
-            res = Some(Ok((schema, records?, data_loaded_size, None)))
+                .await;
+            res = Some(result.and_then(|(schema, records, data_loaded_size)| {
+                let records = SerializedRecordBatchStream::write(schema.as_ref(), records)?;
+                Ok((schema, records, data_loaded_size, None))
+            }))
         }
 
         info!("Running select completed ({:?})", start.elapsed()?);
-        res.unwrap()
+        match res.unwrap() {
+            Err(e) => Err(lost_file(e, &local_files).await),
+            result => result,
+        }
     }
 
     async fn run_local_select_detailed_worker(
@@ -1846,6 +2059,7 @@ impl ClusterImpl {
         plan_node: SerializedPlan,
         worker_planning_params: WorkerPlanningParams,
     ) -> Result<String, CubeError> {
+        plan_node.check_version()?;
         let remote_to_local_names = self.warmup_select_worker_files(&plan_node).await?;
         let chunk_id_to_record_batches = plan_node
             .in_memory_chunks_to_load()
@@ -1863,9 +2077,21 @@ impl ClusterImpl {
             .await
     }
 
+    async fn load_for_select(
+        &self,
+        plan: &SerializedPlan,
+        params: WorkerPlanningParams,
+    ) -> Result<(HashMap<String, String>, HashMap<u64, Vec<RecordBatch>>), CubeError> {
+        // First, because rows in memory are gone sooner.
+        let chunks = self.load_in_memory_chunks(plan, params).await?;
+        let files = self.warmup_select_worker_files(plan).await;
+        Ok((files.map_err(|e| missing_file(e, params))?, chunks))
+    }
+
     async fn load_in_memory_chunks(
         &self,
         plan_node: &SerializedPlan,
+        params: WorkerPlanningParams,
     ) -> Result<HashMap<u64, Vec<RecordBatch>>, CubeError> {
         let chunk_store = self
             .injector
@@ -1888,16 +2114,27 @@ impl ClusterImpl {
             })
             .collect::<Vec<_>>();
 
+        let loaded = join_all(in_memory_chunks_futures)
+            .await
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()?;
+        if params.requires_all_rows {
+            for ((chunk, _, _), batches) in in_memory_chunks_to_load.iter().zip(&loaded) {
+                let is_empty = batches.iter().all(|b| b.num_rows() == 0);
+                if is_empty && chunk.get_row().get_row_count() > 0 {
+                    return Err(CubeError::internal(format!(
+                        "{}: chunk {} is not in memory anymore",
+                        ROWS_MOVED,
+                        chunk.get_id()
+                    )));
+                }
+            }
+        }
+
         Ok(in_memory_chunks_to_load
             .iter()
             .map(|(c, _, _)| c.get_id())
-            .zip(
-                join_all(in_memory_chunks_futures)
-                    .await
-                    .into_iter()
-                    .collect::<Result<Vec<_>, _>>()?
-                    .into_iter(),
-            )
+            .zip(loaded)
             .collect::<HashMap<_, _>>())
     }
 
@@ -1977,7 +2214,7 @@ impl ClusterImpl {
         node_name: &str,
         m: NetworkMessage,
     ) -> Result<NetworkMessage, CubeError> {
-        if self.server_name == node_name || is_self_reference(node_name) {
+        if self.is_this_process(node_name) {
             // TODO: query_timeout currently used for all messages.
             // TODO timeout config
             Ok(timeout(
@@ -2001,7 +2238,7 @@ impl ClusterImpl {
         m: NetworkMessage,
     ) -> Result<Box<dyn WorkerConnection>, CubeError> {
         assert!(m.is_streaming_request());
-        if self.server_name == node_name || is_self_reference(node_name) {
+        if self.is_this_process(node_name) {
             let c: Box<dyn WorkerConnection> = Box::new(LoopbackConnection {
                 stream: ClusterImpl::start_stream_on_worker(self.clone(), m).await,
             });
@@ -2296,6 +2533,25 @@ impl MessageStream for QueryStream {
     }
 }
 
+/// The file of a partition or chunk is deleted some time after compaction replaced it.
+fn missing_file(error: CubeError, params: WorkerPlanningParams) -> CubeError {
+    if params.requires_all_rows && error.is_file_not_found() {
+        return CubeError::internal(format!("{}: {}", ROWS_MOVED, error.message));
+    }
+    error
+}
+
+/// Files can also be deleted between their download and the read. A select process returns errors as
+/// text, so this looks for the files instead.
+async fn lost_file(error: CubeError, local_files: &[String]) -> CubeError {
+    for file in local_files {
+        if let Ok(false) = tokio::fs::try_exists(file).await {
+            return CubeError::internal(format!("{}: {}", ROWS_MOVED, error.message));
+        }
+    }
+    error
+}
+
 fn is_self_reference(name: &str) -> bool {
     name.starts_with("@loop:")
 }
@@ -2380,8 +2636,64 @@ pub fn pick_worker_by_partitions<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::Config;
+    use crate::config::{Config, CubeServices};
     use std::fs;
+
+    #[tokio::test]
+    async fn files_deleted_before_the_read_are_moved_rows() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("chunk.parquet");
+        fs::write(&file, "").unwrap();
+        let files = [file.to_str().unwrap().to_string()];
+        let error = || CubeError::internal("reading failed".to_string());
+        assert_eq!(lost_file(error(), &files).await.message, "reading failed");
+        assert_eq!(lost_file(error(), &[]).await.message, "reading failed");
+        fs::remove_file(&file).unwrap();
+        let lost = lost_file(error(), &files).await.message;
+        assert!(lost.starts_with(ROWS_MOVED), "{}", lost);
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    #[tokio::test]
+    async fn failed_iceberg_write_jobs_are_deleted() {
+        let config = Config::test("failed_iceberg_write_jobs");
+        let test = async move |services: CubeServices| {
+            let meta_store = &services.meta_store;
+            for status in [
+                JobStatus::Error("failed".to_string()),
+                JobStatus::Timeout,
+                JobStatus::Orphaned,
+            ] {
+                let dir = tempfile::tempdir()?;
+                let socket = dir.path().join("socket");
+                // Takes no connection, so a job that runs doesn't end by itself.
+                let _listener = tokio::net::UnixListener::bind(&socket)?;
+                let cluster = services.cluster.clone();
+                let connections = IcebergConnections { socket };
+                let hosted =
+                    cube_ext::spawn(
+                        async move { cluster.host_iceberg_query(connections, true).await },
+                    );
+                let added = async {
+                    loop {
+                        if let Some(job) = meta_store.all_jobs().await?.pop() {
+                            return Ok::<_, CubeError>(job.get_id());
+                        }
+                        tokio::time::sleep(Duration::from_millis(10)).await;
+                    }
+                };
+                let limit = Duration::from_secs(20);
+                let id = tokio::time::timeout(limit, added).await??;
+                meta_store.update_status(id, status.clone()).await?;
+                let error = tokio::time::timeout(limit, hosted).await??.unwrap_err();
+                let expected = format!("The job of an Iceberg query stopped: {:?}", status);
+                assert_eq!(error.message, expected);
+                assert!(meta_store.all_jobs().await?.is_empty());
+            }
+            Ok(())
+        };
+        config.start_test(test).await;
+    }
 
     /// The wire shape a node that predates the planning flags writes.
     #[derive(Serialize, Deserialize)]
@@ -2422,6 +2734,7 @@ mod tests {
                 group_by_limit_factor: 2,
                 topk_strategy: TopKAggregateStrategy::FullMerge,
             }),
+            requires_all_rows: true,
         });
         let params: WorkerPlanningParamsWithoutFlags = from_flexbuffers(&buffer);
         assert_eq!(params.worker_partition_count, 3);
@@ -2437,6 +2750,7 @@ mod tests {
             from_flexbuffers(&to_flexbuffers(&WorkerPlanningParams {
                 worker_partition_count: 7,
                 flags: Some(flags),
+                requires_all_rows: true,
             }));
         assert_eq!(params.worker_partition_count, 7);
         assert_eq!(params.flags, Some(flags));

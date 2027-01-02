@@ -89,6 +89,21 @@ describe('lambda', () => {
     await stopIfStarted('cubestore', cubestore && (() => cubestore.release()));
   }, JEST_AFTER_ALL_DEFAULT_TIMEOUT);
 
+  // The first load triggers the build of the pre-aggregation. Cube Store then consumes the rows from Kafka in the
+  // background, and nothing tells when it's done, so this loads until all rows are there.
+  const loadStreamed = async (query: Query, member: string, rows: number) => {
+    const load = async () => (await client.load(query)).rawData().map(row => row[member]);
+    const deadline = Date.now() + 60 * 1000;
+    let values = await load();
+
+    while (values.length < rows && Date.now() < deadline) {
+      await pausePromise(1000);
+      values = await load();
+    }
+
+    return values;
+  };
+
   test('Query lambda with ksql ', async () => {
     const query: Query = {
       measures: ['Requests.count'],
@@ -100,22 +115,9 @@ describe('lambda', () => {
         }
       ],
     };
-    // First call to trigger the pre-aggregation build
-    await client.load(query);
-    // We have to wait for cubestore to consume the data from Kafka. There is no way to know when it's done right now.
-    await pausePromise(5000);
+    const expected = ['req-2', 'req-1', 'req-stream-2'];
 
-    const response = await client.load(query);
-
-    // @ts-ignore
-    expect(response.loadResponse.results[0].data.map(i => i['Requests.request_id'])).toEqual([
-      'req-2',
-      'req-1',
-      'req-stream-2'
-    ]);
-
-    // @ts-ignore
-    expect(response.loadResponse.results[0].data.length).toEqual(3);
+    expect(await loadStreamed(query, 'Requests.request_id', expected.length)).toEqual(expected);
   });
 
   test('Query lambda with ksql with create table ', async () => {
@@ -129,22 +131,9 @@ describe('lambda', () => {
         }
       ],
     };
-    // First call to trigger the pre-aggregation build
-    await client.load(query);
-    // We have to wait for cubestore to consume the data from Kafka. There is no way to know when it's done right now.
-    await pausePromise(5000);
+    const expected = ['req-2', 'req-1', 'req-stream-2'];
 
-    const response = await client.load(query);
-
-    // @ts-ignore
-    expect(response.loadResponse.results[0].data.map(i => i['RequestsNonReadOnly.request_id'])).toEqual([
-      'req-2',
-      'req-1',
-      'req-stream-2'
-    ]);
-
-    // @ts-ignore
-    expect(response.loadResponse.results[0].data.length).toEqual(3);
+    expect(await loadStreamed(query, 'RequestsNonReadOnly.request_id', expected.length)).toEqual(expected);
   });
 
   test('query', async () => {

@@ -1,7 +1,9 @@
 use crate::config::injection::DIService;
+use crate::iceberg::batch_size;
 use crate::metastore::table::Table;
 use crate::metastore::{IdRow, Index};
 use crate::queryplanner::metadata_cache::MetadataCacheFactory;
+use crate::store::ROW_GROUP_BYTES;
 use crate::CubeError;
 use async_trait::async_trait;
 use datafusion::arrow::array::ArrayRef;
@@ -137,6 +139,7 @@ impl ParquetTableStore {
                 table,
                 WriterProperties::builder()
                     .set_max_row_group_size(self.row_group_size)
+                    .set_max_row_group_bytes(Some(ROW_GROUP_BYTES))
                     .set_writer_version(WriterVersion::PARQUET_2_0),
             )
             .await
@@ -162,7 +165,13 @@ impl ParquetTableStore {
         let batch = RecordBatch::try_new(schema.clone(), columns.to_vec())?;
 
         let mut w = ArrowWriter::try_new(File::create(dest_file)?, schema, Some(props))?;
-        w.write(&batch)?;
+        // The writer applies its limit to a row group that has rows already, not to a first batch.
+        let rows = batch.num_rows();
+        let row_bytes = batch_size(&batch).div_ceil(rows.max(1)).max(1);
+        let part_rows = (ROW_GROUP_BYTES / row_bytes).max(1);
+        for start in (0..rows).step_by(part_rows) {
+            w.write(&batch.slice(start, part_rows.min(rows - start)))?;
+        }
         w.close()?;
 
         Ok(())
@@ -179,7 +188,7 @@ mod tests {
     use crate::metastore::table::Table;
     use crate::metastore::{Column, ColumnType, IdRow, Index};
     use crate::queryplanner::metadata_cache::BasicMetadataCacheFactory;
-    use crate::store::{compaction, ROW_GROUP_SIZE};
+    use crate::store::{compaction, ROW_GROUP_BYTES, ROW_GROUP_SIZE};
     use crate::table::data::{cmp_row_key_heap, concat_record_batches, rows_to_columns, to_stream};
     use crate::table::parquet::{
         arrow_schema, CubestoreMetadataCacheFactoryImpl, ParquetTableStore,
@@ -198,6 +207,7 @@ mod tests {
     use datafusion::parquet::file::statistics::{Statistics, TypedStatistics};
     use itertools::Itertools;
     use pretty_assertions::assert_eq;
+    use std::fs::File;
     use std::sync::Arc;
     use tempfile::NamedTempFile;
 
@@ -584,5 +594,43 @@ mod tests {
                 print_min_max_typed::<parquet::data_type::FixedLenByteArrayType>(t)
             }
         }
+    }
+
+    #[tokio::test]
+    async fn long_texts_end_row_groups_by_size() {
+        const ROWS: usize = 1000;
+        let index = Index::try_new(
+            "foo".to_string(),
+            1,
+            vec![Column::new("s".to_string(), ColumnType::String, 0)],
+            1,
+            None,
+            None,
+            Index::index_type_default(),
+        )
+        .unwrap();
+        let store = ParquetTableStore::new(
+            index,
+            ROW_GROUP_SIZE,
+            CubestoreMetadataCacheFactoryImpl::new(Arc::new(BasicMetadataCacheFactory::new())),
+        );
+        let table = dummy_table_row(1, "foo");
+        let texts = (0..ROWS).map(|i| format!("{:08}", i).repeat(12_500));
+        let data: Vec<ArrayRef> = vec![Arc::new(StringArray::from_iter_values(texts))];
+        let file = NamedTempFile::new().unwrap();
+        let file = file.path().to_str().unwrap();
+        store.write_data(file, data, &table).await.unwrap();
+
+        let reader = SerializedFileReader::new(File::open(file).unwrap()).unwrap();
+        let groups = reader.metadata().row_groups();
+        // 100 MB of texts
+        assert!(groups.len() >= 3, "{}", groups.len());
+        for group in groups {
+            assert!(group.compressed_size() <= (ROW_GROUP_BYTES + ROW_GROUP_BYTES / 10) as i64);
+        }
+        assert_eq!(
+            groups.iter().map(|g| g.num_rows()).sum::<i64>(),
+            ROWS as i64
+        );
     }
 }

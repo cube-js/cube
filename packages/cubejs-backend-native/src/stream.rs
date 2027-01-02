@@ -23,7 +23,7 @@ use log::trace;
 
 use crate::utils::bind_method;
 
-use tokio::sync::mpsc::{channel as mpsc_channel, Receiver, Sender};
+use tokio::sync::mpsc::{channel as mpsc_channel, error::TrySendError, Receiver, Sender};
 
 type Chunk = Option<Result<RecordBatch, CubeError>>;
 
@@ -236,7 +236,15 @@ impl JsWriteStream {
         if let Some(ready_sender) = self.ready_sender.lock().unwrap().take() {
             let _ = ready_sender.send(Err(CubeError::internal(err.to_string())));
         }
-        let _ = self.sender.try_send(Some(Err(CubeError::internal(err))));
+        // A slow reader leaves the channel full, and the error has to reach it all the same
+        if let Err(TrySendError::Full(message)) =
+            self.sender.try_send(Some(Err(CubeError::internal(err))))
+        {
+            let sender = self.sender.clone();
+            self.tokio_handle.spawn(async move {
+                let _ = sender.send(message).await;
+            });
+        }
     }
 }
 
@@ -379,4 +387,39 @@ pub async fn call_js_with_stream_as_callback(
     ready_receiver.await??;
 
     Ok(receiver)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cubesql::compile::engine::df::scan::Schema;
+
+    #[tokio::test]
+    async fn reject_reaches_a_reader_which_left_the_channel_full() {
+        let schema: SchemaRef = Arc::new(Schema::empty());
+        let (sender, mut receiver) = mpsc_channel::<Chunk>(1);
+        sender
+            .try_send(Some(Ok(RecordBatch::new_empty(schema.clone()))))
+            .unwrap();
+
+        let stream = JsWriteStream {
+            sender,
+            ready_sender: Mutex::new(None),
+            tokio_handle: tokio::runtime::Handle::current(),
+            schema,
+            member_fields: Arc::new(vec![]),
+            rows_hint: Arc::new(AtomicUsize::new(0)),
+        };
+        stream.reject("boom".to_string());
+        // Closes the channel once the error is delivered, so a dropped error fails the test
+        // instead of hanging it
+        drop(stream);
+
+        assert!(matches!(receiver.recv().await, Some(Some(Ok(_)))));
+        match receiver.recv().await {
+            Some(Some(Err(err))) => assert!(err.message.contains("boom"), "{}", err.message),
+            other => panic!("expected the error, got {:?}", other),
+        }
+        assert!(receiver.recv().await.is_none());
+    }
 }

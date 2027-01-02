@@ -15,6 +15,8 @@ use crate::cluster::{Cluster, ClusterImpl, ClusterMetaStoreClient};
 use crate::config::injection::{DIService, Injector};
 use crate::config::processing_loop::ProcessingLoop;
 use crate::http::HttpServer;
+use crate::iceberg::config::IcebergConfig;
+use crate::iceberg::{IcebergService, IcebergServiceImpl, TcpWorkerConnector, WorkerConnector};
 use crate::import::host_filter::LocationHostFilter;
 use crate::import::limits::ConcurrencyLimits;
 use crate::import::{ImportService, ImportServiceImpl, LocationsValidator, LocationsValidatorImpl};
@@ -25,7 +27,7 @@ use crate::metastore::{
 use crate::mysql::{MySqlServer, SqlAuthDefaultImpl, SqlAuthService};
 use crate::queryplanner::metadata_cache::BasicMetadataCacheFactory;
 use crate::queryplanner::query_executor::{QueryExecutor, QueryExecutorImpl};
-use crate::queryplanner::{QueryPlanner, QueryPlannerImpl};
+use crate::queryplanner::{QueryPlanner, QueryPlannerImpl, StateTables};
 use crate::remotefs::cleanup::RemoteFsCleanup;
 use crate::remotefs::gcs::GCSRemoteFs;
 use crate::remotefs::minio::MINIORemoteFs;
@@ -78,7 +80,7 @@ const LOST_IN_MEMORY_CHUNKS_CLEANUP_RETRY_DELAY: Duration = Duration::from_secs(
 const IN_MEMORY_CHUNK_STATES_INTERVAL: Duration = Duration::from_secs(60);
 
 // Spreads the workers' lookups on the main node instead of keeping them aligned from boot.
-fn jittered(interval: Duration) -> Duration {
+pub fn jittered(interval: Duration) -> Duration {
     interval.mul_f64(rand::thread_rng().gen_range(0.8..1.2))
 }
 
@@ -234,6 +236,20 @@ impl CubeServices {
                     }
                 }
             });
+        }
+
+        if self
+            .injector
+            .has_service_typed::<dyn IcebergService>()
+            .await
+        {
+            let iceberg = self
+                .injector
+                .get_service_typed::<dyn IcebergService>()
+                .await;
+            let is_router = !self.cluster.is_select_worker();
+            let stop_token = self.cluster.stop_token();
+            cube_ext::spawn(async move { iceberg.clean_up(is_router, stop_token).await });
         }
 
         if self
@@ -544,6 +560,11 @@ pub trait ConfigObj: DIService {
     /// Whether `http(s)://` import locations are refused non-public IP addresses (also after
     /// DNS resolution) that `location_allow_hosts` does not list as a subnet or IP.
     fn location_deny_private_ips(&self) -> bool;
+
+    /// Memory that operators of one query on one node may reserve. `None` is no limit.
+    fn query_memory_limit(&self) -> Option<usize>;
+
+    fn iceberg_config(&self) -> &IcebergConfig;
 
     fn meta_store_snapshot_interval(&self) -> u64;
 
@@ -892,6 +913,8 @@ pub struct ConfigObjImpl {
     pub location_allow_local_fs: bool,
     pub location_allow_hosts: Vec<String>,
     pub location_deny_private_ips: bool,
+    pub query_memory_limit: Option<usize>,
+    pub iceberg: IcebergConfig,
     pub enable_topk: bool,
     pub load_aware_import_placement_enabled: bool,
     pub repartition_chunks_time_budget_secs: u64,
@@ -1094,6 +1117,14 @@ impl ConfigObj for ConfigObjImpl {
 
     fn location_deny_private_ips(&self) -> bool {
         self.location_deny_private_ips
+    }
+
+    fn query_memory_limit(&self) -> Option<usize> {
+        self.query_memory_limit
+    }
+
+    fn iceberg_config(&self) -> &IcebergConfig {
+        &self.iceberg
     }
 
     fn meta_store_snapshot_interval(&self) -> u64 {
@@ -1978,6 +2009,18 @@ impl Config {
         slim_select_plans();
         select_plans_without_import_locations();
         let query_timeout = env_parse("CUBESTORE_QUERY_TIMEOUT", 120);
+        let select_worker_pool_size = env_parse("CUBESTORE_SELECT_WORKERS", 4);
+        let job_runners_count = env_parse("CUBESTORE_JOB_RUNNERS", 4);
+        // One is left for selects.
+        let max_iceberg_select_workers = match cfg!(target_os = "windows") {
+            true => 0,
+            false => usize::saturating_sub(select_worker_pool_size, 1),
+        };
+        let iceberg_select_workers = env_parse(
+            "CUBESTORE_ICEBERG_SELECT_WORKERS",
+            // Selects can still run next to each other.
+            select_worker_pool_size / 2,
+        );
         let query_cache_stale_while_revalidate_secs: u64 =
             env_parse("CUBESTORE_QUERY_CACHE_STALE_WHILE_REVALIDATE", 0);
         let query_cache_time_to_idle_secs = env_parse(
@@ -2121,7 +2164,7 @@ impl Config {
                     DEFAULT_MAX_QUERY_PLAN_DEPTH,
                 ),
                 max_queued_query_plans: env_parse_lenient("CUBESTORE_MAX_QUEUED_QUERY_PLANS", 5000),
-                select_worker_pool_size: env_parse("CUBESTORE_SELECT_WORKERS", 4),
+                select_worker_pool_size,
                 select_worker_idle_timeout: env_parse_duration(
                     "CUBESTORE_SELECT_WORKERS_IDLE_TIMEOUT",
                     10 * 60,
@@ -2272,7 +2315,7 @@ impl Config {
                     None,
                 )
                 .map(|v| v as u64),
-                job_runners_count: env_parse("CUBESTORE_JOB_RUNNERS", 4),
+                job_runners_count,
                 long_term_job_runners_count: env_parse("CUBESTORE_LONG_TERM_JOB_RUNNERS", 32),
                 csv_import_job_runners_count: env_parse("CUBESTORE_CSV_IMPORT_JOB_RUNNERS", 1),
                 connection_timeout: 60,
@@ -2287,6 +2330,73 @@ impl Config {
                     |h| LocationHostFilter::validate_entry(h).map_err(|e| e.message),
                 ),
                 location_deny_private_ips: env_bool("CUBESTORE_LOCATION_DENY_PRIVATE_IPS", false),
+                query_memory_limit: env_parse_optional_size(
+                    "CUBESTORE_QUERY_MEMORY_LIMIT",
+                    None,
+                    None,
+                ),
+                iceberg: IcebergConfig {
+                    memory_limit: env_parse_optional_size(
+                        "CUBESTORE_ICEBERG_MEMORY_LIMIT",
+                        None,
+                        None,
+                    )
+                    .unwrap_or_else(IcebergConfig::default_memory_limit),
+                    spill_dir: env::var("CUBESTORE_ICEBERG_SPILL_DIR").ok().map(PathBuf::from),
+                    max_spill_size: env_parse_size(
+                        "CUBESTORE_ICEBERG_MAX_SPILL_SIZE",
+                        100 << 30,
+                        None,
+                        None,
+                    ),
+                    select_workers: iceberg_select_workers.min(max_iceberg_select_workers),
+                    write_jobs: env_parse("CUBESTORE_ICEBERG_WRITE_JOBS", 2)
+                        .clamp(1, usize::saturating_sub(job_runners_count, 1).max(1)),
+                    nice: env_parse("CUBESTORE_ICEBERG_NICE", 10),
+                    target_partitions: env_parse_positive_lenient(
+                        "CUBESTORE_ICEBERG_TARGET_PARTITIONS",
+                        IcebergConfig::default_target_partitions(),
+                    ),
+                    task_size: env_parse_size(
+                        "CUBESTORE_ICEBERG_TASK_SIZE",
+                        64 << 20,
+                        None,
+                        Some(1),
+                    ),
+                    broadcast_size: env_parse_size(
+                        "CUBESTORE_ICEBERG_BROADCAST_SIZE",
+                        32 << 20,
+                        None,
+                        None,
+                    ),
+                    join_filter_wait: Duration::from_millis(env_parse(
+                        "CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS",
+                        10_000,
+                    )),
+                    join_reordering: env_bool("CUBESTORE_ICEBERG_JOIN_REORDERING", true),
+                    stage_cache_size: env_parse_size(
+                        "CUBESTORE_ICEBERG_STAGE_CACHE_SIZE",
+                        10 << 30,
+                        None,
+                        None,
+                    ),
+                    stage_cache_ttl: Duration::from_secs(env_parse(
+                        "CUBESTORE_ICEBERG_STAGE_CACHE_TTL_SECS",
+                        24 * 60 * 60,
+                    )),
+                    stage_cache_min_time: Duration::from_millis(env_parse(
+                        "CUBESTORE_ICEBERG_STAGE_CACHE_MIN_TIME_MS",
+                        1000,
+                    )),
+                    file_cache: env_flag("CUBESTORE_ICEBERG_FILE_CACHE", true),
+                    // Kubernetes evicts pods when less than 10% of the disk is free, or 15% if the
+                    // disk has the container images too.
+                    file_cache_free_percent: 20,
+                    min_retention: Duration::from_secs(env_parse(
+                        "CUBESTORE_ICEBERG_MIN_RETENTION_SECS",
+                        7 * 24 * 60 * 60,
+                    )),
+                },
                 enable_topk: env_bool("CUBESTORE_ENABLE_TOPK", true),
                 load_aware_import_placement_enabled: env_flag(
                     "CUBESTORE_LOAD_AWARE_IMPORT_PLACEMENT",
@@ -2602,6 +2712,27 @@ impl Config {
                 location_allow_local_fs: true,
                 location_allow_hosts: vec!["*".to_string()],
                 location_deny_private_ips: false,
+                query_memory_limit: None,
+                iceberg: IcebergConfig {
+                    memory_limit: 256 << 20,
+                    spill_dir: None,
+                    max_spill_size: 10 << 30,
+                    select_workers: 0,
+                    write_jobs: 1,
+                    nice: 10,
+                    target_partitions: 4,
+                    task_size: 1,
+                    broadcast_size: 1 << 20,
+                    // Tests on a busy machine still have to see the filters.
+                    join_filter_wait: Duration::from_secs(10),
+                    join_reordering: true,
+                    stage_cache_size: 1 << 30,
+                    stage_cache_ttl: Duration::from_secs(60 * 60),
+                    stage_cache_min_time: Duration::ZERO,
+                    file_cache: true,
+                    file_cache_free_percent: 0,
+                    min_retention: Duration::ZERO,
+                },
                 enable_topk: true,
                 load_aware_import_placement_enabled: true,
                 repartition_chunks_time_budget_secs: 60,
@@ -3368,6 +3499,33 @@ impl Config {
             .register_typed::<dyn MemoryHandler, _, _, _>(async move |_| MemoryHandlerImpl::new())
             .await;
 
+        self.injector
+            .register_typed::<dyn WorkerConnector, _, _, _>(async move |_| {
+                TcpWorkerConnector::new()
+            })
+            .await;
+
+        let query_cache_to_move = query_cache.clone();
+        self.injector
+            .register_typed::<dyn IcebergService, _, _, _>(async move |i| {
+                IcebergServiceImpl::new(
+                    i.get_service_typed().await,
+                    i.get_service_typed().await,
+                    i.get_service("original_remote_fs").await,
+                    i.get_service_typed().await,
+                    i.get_service_typed().await,
+                    i.get_service_typed().await,
+                    i.get_service_typed().await,
+                    i.get_service_typed().await,
+                    StateTables::new(
+                        i.get_service_typed().await,
+                        i.get_service_typed().await,
+                        query_cache_to_move,
+                    ),
+                )
+            })
+            .await;
+
         let query_cache_to_move = query_cache.clone();
         self.injector
             .register_typed::<dyn SqlService, _, _, _>(async move |i| {
@@ -3389,6 +3547,7 @@ impl Config {
                     Duration::from_secs(c.import_job_timeout() * 2),
                     query_cache_to_move,
                     i.get_service_typed().await,
+                    i.get_service_typed().await,
                 )
             })
             .await;
@@ -3401,6 +3560,7 @@ impl Config {
                     i.get_service_typed().await,
                     i.get_service_typed().await,
                     i.get_service_typed().await,
+                    Arc::downgrade(&i),
                 )
             })
             .await;
@@ -3441,6 +3601,7 @@ impl Config {
                         config.transport_max_message_size(),
                         config.transport_max_frame_size(),
                         config.max_ws_connections_per_user(),
+                        Duration::from_secs(config.query_timeout()),
                     )
                 })
                 .await;

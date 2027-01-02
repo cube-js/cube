@@ -1,6 +1,6 @@
 {
   "name": "@cubejs-backend/native",
-  "version": "1.8.46",
+  "version": "1.8.50",
   "author": "Cube Dev, Inc.",
   "description": "Native module for Cube (binding to Rust codebase)",
   "main": "dist/js/index.js",
@@ -37,9 +37,11 @@
     "dist/js"
   ],
   "devDependencies": {
-    "@cubejs-backend/linter": "1.8.46",
+    "@cubejs-backend/linter": "1.8.50",
+    "@types/express": "^4.17.21",
     "@types/jest": "^29",
     "@types/node": "^22",
+    "@types/pg": "^8.16.0",
     "cargo-cp-artifact": "^0.1.9",
     "jest": "^29",
     "jest-bench": "^29",
@@ -48,8 +50,8 @@
     "uuid": "^11.1.1"
   },
   "dependencies": {
-    "@cubejs-backend/cubesql": "1.8.46",
-    "@cubejs-backend/shared": "1.8.46",
+    "@cubejs-backend/cubesql": "1.8.50",
+    "@cubejs-backend/shared": "1.8.50",
     "@cubejs-infra/post-installer": "^0.2.0"
   },
   "resources": {

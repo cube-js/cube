@@ -14,6 +14,9 @@ you can use to:
 - check, compact and reset the metastore and the cache store when a cluster is
   in a bad state ([Store maintenance and recovery](#store-maintenance-and-recovery)).
 
+To connect a catalog of Iceberg or Hive tables, which are in preview, and to query, create
+and change these tables, see [Iceberg tables](/docs/pre-aggregations/iceberg-tables).
+
 ## Connecting
 
 When you run Cube Store yourself, connect to its router with a MySQL client:
@@ -22,8 +25,10 @@ When you run Cube Store yourself, connect to its router with a MySQL client:
 mysql -h <CUBESTORE_IP> --user=cubestore -pcubestore --protocol=TCP
 ```
 
-The router listens on port `3306`, or the port set with `CUBESTORE_PORT`.
-`CUBESTORE_BIND_ADDR`, when set, replaces both the address and the port. Add
+The router listens on port `3306`, or the port set with
+[`CUBESTORE_PORT`](/reference/configuration/environment-variables#cubestore_port).
+[`CUBESTORE_BIND_ADDR`](/reference/configuration/environment-variables#cubestore_bind_addr),
+when set, replaces both the address and the port. Add
 `-P 13306` to reach the Cube Store that Cube Core starts in development mode.
 Cube Store checks no user name or password on any of its ports, including the
 WebSocket port `3030` that Cube Core connects to. Let only your Cube deployment, and
@@ -65,12 +70,14 @@ SELECT * FROM information_schema.tables;
 ```
 
 `information_schema.columns` lists each table's columns and
-`information_schema.schemata` the schemas.
+`information_schema.schemata` the schemas. The
+`information_schema` of Cube Store doesn't list Iceberg or Hive tables, which are in preview, or views of them. To list them, query the
+[`information_schema` of their source](/docs/pre-aggregations/iceberg-tables#list-tables-and-columns).
 
 ### System tables
 
-These tables show what Cube Store keeps about each pre-aggregation table, and
-what it is working on. Query them with `SELECT`, for example to find the jobs
+These tables show what Cube Store keeps about each pre-aggregation table, which
+sources it has, and what it is working on. Query them with `SELECT`, for example to find the jobs
 that failed:
 
 ```sql
@@ -85,6 +92,7 @@ SELECT id, row_reference, job_type, status FROM system.jobs WHERE status LIKE 'E
 | `system.chunks` | The chunks in each partition: row counts and whether they're uploaded |
 | `system.jobs` | Background jobs such as compactions and repartitions, with the error a failed one ended on |
 | `system.snapshots` | Metastore snapshots in remote storage, for [`SYS METASTORE SET_CURRENT`](#sys-metastore) |
+| `system.sources` | The `id`, `name` and `type` of the `iceberg` sources that you created, and of the `kafka` and `ksql` sources that Cube creates for streaming pre-aggregations. It leaves out their settings |
 | `system.replay_handles` | Replay handles of streaming tables |
 | `system.cache` | Cache entries: `id`, `prefix`, `expire` and `value` |
 | `system.queue` | Queue items: prefix, status, priority, heartbeat and payload (`value`) |
@@ -152,8 +160,12 @@ physical plan: MergeSort
       ParquetScan, files: cube/.cubestore/data/3-fhqa7qae.chunk.parquet
 ```
 
-`EXPLAIN ANALYZE` doesn't take a query on `information_schema` or `system`
-tables. Use `EXPLAIN` for those.
+For a query over Iceberg or Hive tables, `EXPLAIN ANALYZE` runs the query and adds the
+metrics of each step to the plan. The output is a single `router` row, whose plan
+also covers the workers (see [Run queries on workers][ref-iceberg-workers]).
+
+`EXPLAIN ANALYZE` doesn't take a query on `system` tables or on the
+`information_schema` of Cube Store. Use `EXPLAIN` for those.
 
 ### `EXPLAIN ANALYZE DETAILED`
 
@@ -175,8 +187,9 @@ FROM dev_pre_aggregations.orders_main_o32v4dvq_vbyemtl2_1h5hs8r
 GROUP BY orders__platform;
 ```
 
-Like `EXPLAIN ANALYZE`, it doesn't take a query on `information_schema` or
-`system` tables.
+Like `EXPLAIN ANALYZE`, it doesn't take a query on `system` tables or on the
+`information_schema` of Cube Store. For a query over Iceberg or Hive tables, it returns the same output as
+[`EXPLAIN ANALYZE`](#explain-analyze), without the trace.
 
 ### Reading a query plan
 
@@ -409,7 +422,8 @@ and matches nothing.
 ## Store maintenance and recovery
 
 Cube Store keeps two RocksDB stores: the metastore, which holds the
-metadata of pre-aggregations (tables, indexes, partitions, chunks, jobs), and
+metadata of pre-aggregations (tables, indexes, partitions, chunks, jobs), the
+sources of Iceberg and Hive tables and the [built-in Iceberg catalog](/docs/pre-aggregations/iceberg-tables#connect-a-catalog), and
 the cache store, which holds the cache and the queue. The commands below
 check and maintain them, and reset them when nothing else helps.
 
@@ -435,8 +449,29 @@ SYS METASTORE TRUNCATE;
 | --- | --- |
 | `HEALTHCHECK` | Returns an empty result when the metastore can be read, and an error otherwise |
 | `COMPACTION` | Runs a RocksDB compaction of the metastore now |
-| `SET_CURRENT` | Rolls the metastore back to a snapshot from [`system.snapshots`](#system-tables). Run it with the snapshot's `id`, then stop the router, delete the `metastore` directory in its data directory (`CUBESTORE_DATA_DIR`, `.cubestore/data` in its working directory by default), and start it again. A router that keeps that directory ignores the snapshot. Until the restart, the router uploads no newer snapshots |
-| `TRUNCATE` | Erases the whole metastore, so Cube Store no longer knows any pre-aggregation table, and queries to them fail until they're built again |
+| `SET_CURRENT` | Rolls the metastore back to a snapshot from [`system.snapshots`](#system-tables), and replays the changes logged before the next snapshot. See the steps below |
+| `TRUNCATE` | Erases the whole metastore. Queries to pre-aggregations fail until they're built again. The sources of Iceberg and Hive tables are erased too, whatever catalog they use: [create them again](/docs/pre-aggregations/iceberg-tables#connect-a-catalog). The built-in Iceberg catalog also loses its namespaces, tables and views: get back the [tables](/docs/pre-aggregations/iceberg-table-maintenance#tables-of-the-built-in-catalog-are-gone) first, then the [views](/docs/pre-aggregations/iceberg-table-maintenance#views-of-the-built-in-catalog-are-gone) |
+
+To roll the metastore back to a snapshot:
+
+1. Run `SYS METASTORE SET_CURRENT` with the snapshot's `id`. From now on, the router
+   uploads no newer snapshots until it restarts, and changes to the built-in Iceberg catalog fail with
+   the error `Cube Store can't save its metastore`.
+2. Stop the router.
+3. Delete the `metastore` directory in the router's data directory
+   ([`CUBESTORE_DATA_DIR`](/reference/configuration/environment-variables#cubestore_data_dir),
+   `.cubestore/data` in its working directory by default). A router
+   that keeps the directory ignores the snapshot.
+4. Start the router.
+
+The sources of Iceberg and Hive tables, whatever catalog they use, and the built-in Iceberg catalog
+go back to the same state, which includes the replayed changes. Sources, namespaces,
+tables and views created after that state are gone, and older ones are as they were then.
+[Create later sources again](/docs/pre-aggregations/iceberg-tables#connect-a-catalog).
+To recover later tables and rows of the built-in catalog, see
+[Tables of the built-in catalog are gone](/docs/pre-aggregations/iceberg-table-maintenance#tables-of-the-built-in-catalog-are-gone).
+To recover later views, and later versions of views that were replaced, see
+[Views of the built-in catalog are gone](/docs/pre-aggregations/iceberg-table-maintenance#views-of-the-built-in-catalog-are-gone).
 
 `SYS METASTORE TRUNCATE` deletes the keys of the store as one range, without
 reading them, so it works even when the metastore is too damaged to read.
@@ -506,4 +541,5 @@ every command, restart the node to open it again.
 [ref-explore-source-sql]: /docs/explore-analyze/explore#querying-source-data
 [ref-cache-and-queue]: /docs/pre-aggregations/cube-store-cache-and-queue
 [ref-cache]: /docs/pre-aggregations/cube-store-cache-and-queue#cache
+[ref-iceberg-workers]: /docs/pre-aggregations/iceberg-query-performance#run-queries-on-workers
 [ref-indexes]: /reference/data-modeling/pre-aggregations#indexes

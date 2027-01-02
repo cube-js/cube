@@ -35,6 +35,7 @@ pub mod cluster;
 pub mod config;
 pub mod cube_ext;
 pub mod http;
+pub mod iceberg;
 pub mod import;
 pub mod metastore;
 pub mod mysql;

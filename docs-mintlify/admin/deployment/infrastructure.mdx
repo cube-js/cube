@@ -24,8 +24,8 @@ set up for your account. You can't move a deployment to another region later:
 create a new deployment in that region instead.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/infrastructure/create-deployment-region-light.png" alt="Create deployment step of the deployment wizard with the region picker open on the AWS regions" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/infrastructure/create-deployment-region-dark.png" alt="Create deployment step of the deployment wizard with the region picker open on the AWS regions" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/4595a875-1f9c-43b5-9ffb-eaa30e1d844d/-/format/auto/-/quality/smart/create-deployment-region-light.png" alt="Create deployment step of the deployment wizard with the region picker open on the AWS regions and the Single-tenant infrastructure* button under it" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d3a68815-7152-4233-925d-92f3132f7201/-/format/auto/-/quality/smart/create-deployment-region-dark.png" alt="Create deployment step of the deployment wizard with the region picker open on the AWS regions and the Single-tenant infrastructure* button under it" />
 </Frame>
 
 ## Multi-tenant infrastructure {#shared-infrastructure}
@@ -69,11 +69,9 @@ your data sources and APIs. Cube sets it up in any region you choose. See
 cloud provider, including private connectivity.
 
 If your account has no single-tenant region yet, the wizard's first step shows
-a **Dedicated infrastructure\*** button under the region picker. Click it to see
+a **Single-tenant infrastructure\*** button under the region picker. Click it to see
 what single-tenant infrastructure includes and to contact Cube about it. Once
 Cube sets it up, its regions appear under **Select a region**.
-
-{/* TODO: screenshot — Create deployment step with the Dedicated infrastructure* button under the region picker */}
 
 The AI Engineer runs inside your VPC, with its own Postgres (in-cluster or a
 managed instance such as RDS). It calls a Cube-hosted LLM provider (Anthropic
@@ -81,8 +79,8 @@ by default) or [your own model][ref-byom].
 
 <div style={{ textAlign: "center" }}>
   <img
-    alt="High-level diagram of the single-tenant infrastructure option, including the dedicated AI Engineer, its Postgres, and the LLM provider"
-    src="https://static.cube.dev/diagrams/infrastructure-single-tenant-ai.png"
+    alt="High-level diagram of the single-tenant infrastructure option, including the AI Engineer in your VPC, its Postgres, and the LLM provider"
+    src="https://lgo0ecceic.ucarecd.net/f57fcc3e-cdda-4c72-8767-8dd7c45b6d6c/-/format/auto/-/quality/smart/infrastructure-single-tenant-ai-v2.png"
     style={{ border: "none" }}
     width="100%"
   />
@@ -98,12 +96,12 @@ Available on the [Enterprise plan](https://cube.dev/pricing) with the
 </Note>
 
 With customer-supplied pre-aggregation storage (CSPS), Cube Store reads and
-writes pre-aggregations in an object store you provide, so all data at rest
-stays in your infrastructure. All Cube components still run in your
-single-tenant VPC on Cube's side. CSPS is turned on for a deployment in a
-single-tenant region, not for the region as a whole. Use it when your data at rest must stay in
-your own cloud account, for example for highly sensitive business or personal
-data. See [Pre-aggregation storage][ref-csps] to set it up.
+writes pre-aggregations in an object store you provide. Use it when
+pre-aggregated data at rest must stay in your own cloud account, for example
+for highly sensitive business or personal data. All Cube components still run
+in your single-tenant VPC on Cube's side. CSPS is turned on for a deployment in
+a single-tenant region, not for the region as a whole. See [Pre-aggregation
+storage][ref-csps] to set it up.
 
 The AI Engineer runs in your VPC, as on single-tenant infrastructure. Its
 Postgres runs in-cluster or on RDS on Cube's side by default. It can also use an
@@ -112,8 +110,8 @@ data at rest stays on your side too.
 
 <div style={{ textAlign: "center" }}>
   <img
-    alt="High-level diagram of the single-tenant infrastructure with CSPS option, including the dedicated AI Engineer, the optional customer-provided Postgres, and the LLM provider"
-    src="https://static.cube.dev/diagrams/infrastructure-single-tenant-csps-ai.png"
+    alt="High-level diagram of the single-tenant infrastructure with CSPS option, including the AI Engineer in your VPC, the optional customer-provided Postgres, and the LLM provider"
+    src="https://lgo0ecceic.ucarecd.net/6034b841-ff38-4126-80c7-5f3fa15bc4c9/-/format/auto/-/quality/smart/infrastructure-single-tenant-csps-ai-v2.png"
     style={{ border: "none" }}
     width="100%"
   />
@@ -168,13 +166,16 @@ own model][ref-byom], since the AI Engineer runs in the control plane there.
 All customers share these addresses. You can also copy them from the **Cube
 IPs** card in **Settings → Build & deploy**.
 
-{/* TODO: screenshot — Settings → Build & deploy with the Cube IPs card */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ca17c641-1a8a-46d1-8d1b-85494b5930a9/-/format/auto/-/quality/smart/cube-ips-light.png" alt="Cube IPs card on the Build & deploy settings page with the addresses and a copy button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/b79a2124-3bea-4ec0-a416-e23992696e49/-/format/auto/-/quality/smart/cube-ips-dark.png" alt="Cube IPs card on the Build & deploy settings page with the addresses and a copy button" />
+</Frame>
 
 If your GitHub organization or identity provider restricts access by IP (for
 example, with a Conditional Access policy), allowlist these addresses there.
 The calls Cube makes on your behalf, such as token exchanges and API requests,
 come from them, not from your users' browsers. On GitHub, you can instead let
-the Cube GitHub App bypass the IP allow list.
+the Cube Cloud GitHub App bypass the IP allow list.
 
 Cube doesn't rotate these addresses. If either one has to change, Cube will
 notify customers by email at least 30 days in advance.
@@ -189,13 +190,17 @@ infrastructure and BYOC, where the AI Engineer runs in the region:
   IPs** on **Settings → Data sources**. The wizard's **Set up a database
   connection** step lists them too. Multi-tenant regions share them with other
   customers.
+
+  <Frame>
+    <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/85add882-df6b-4bb9-baad-8fb44563eac8/-/format/auto/-/quality/smart/data-sources-ips-light.png" alt="Data sources page in deployment settings with Allow queries from these IPs expanded, showing the Cube IPs to copy, and the list of data sources" />
+    <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/29ca3629-16e9-4bf0-84a5-d30cd68a4f49/-/format/auto/-/quality/smart/data-sources-ips-dark.png" alt="Data sources page in deployment settings with Allow queries from these IPs expanded, showing the Cube IPs to copy, and the list of data sources" />
+  </Frame>
+
 - **BYOC:** traffic leaves through the NAT gateways that Cube creates in the
   region's network in your cloud account, so allowlist their public IP
   addresses. You can find them on those NAT gateways in your cloud console.
   See the BYOC setup page for [AWS][ref-byoc-aws], [Azure][ref-byoc-azure] or
   [GCP][ref-byoc-gcp].
-
-{/* TODO: screenshot — Settings → Data sources with Allow queries from these IPs expanded */}
 
 ## Regions {#understanding-cube-cloud-region}
 
@@ -226,12 +231,16 @@ as "Acme Corp Production (N. Virginia)".
 - It's part of the deployment's API endpoint, such as
   `https://awesome-ecom.gcp-us-central1.cubecloudapp.dev/cubejs-api/v1`. You
   can copy the endpoint under **Cube API** on the same page.
+
+  <Frame>
+    <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/47b340a0-ce8c-4588-bcf3-0c67451ed71f/-/format/auto/-/quality/smart/region-and-cube-api-light.png" alt="General settings page with the Cloud provider, the Cloud region identifier and the Cube API endpoint with a copy button" />
+    <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/51d46598-220f-4d3d-90d2-efb0d46ed732/-/format/auto/-/quality/smart/region-and-cube-api-dark.png" alt="General settings page with the Cloud provider, the Cloud region identifier and the Cube API endpoint with a copy button" />
+  </Frame>
+
 - **Admin → Regions** lists the identifiers of your account's single-tenant and
   BYOC regions, including regions with no deployment yet. Only admins see it.
   See [Find your region identifier and set its
   domains][ref-dedicated-region-id].
-
-{/* TODO: screenshot — Settings → General with Cloud region and the Cube API endpoint */}
 
 [ref-create-deployment]: /admin/deployment#creating-a-new-deployment
 [ref-dedicated-vpc]: /admin/deployment/dedicated

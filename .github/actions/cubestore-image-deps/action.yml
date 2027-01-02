@@ -1,0 +1,113 @@
+name: 'Dependencies of the Cube Store image'
+description: 'Pass the dependencies that an earlier run compiled to the build of the Cube Store image, or keep them'
+# An artifact and no cache of GitHub Actions: at this size, it's usually evicted before the next run can use it.
+# The versions of the crates are left out of its name on purpose, see cubestore-deps.sh.
+# The caller needs `actions: read`.
+inputs:
+  command:
+    description: 'restore, before the build, or save, after it'
+    required: true
+  arch:
+    description: 'amd64 or arm64'
+    required: true
+  build-args:
+    description: 'Build arguments of the image'
+    required: true
+  artifact:
+    description: 'The `artifact` output of restore. Only for save.'
+    default: ''
+outputs:
+  artifact:
+    description: 'Name of the artifact, empty if there is none for this build'
+    value: ${{ steps.key.outputs.artifact }}
+  build-contexts:
+    description: 'build-contexts of the build, empty if it has to compile everything'
+    value: ${{ steps.prepare.outcome == 'success' && format('ci-deps={0}/ci-deps', runner.temp) || '' }}
+  missing:
+    description: 'true if the build compiles a dependency, so the caller should save them'
+    value: ${{ steps.prepare.outcome == 'success' && steps.prepare.outputs.exact != 'true' }}
+runs:
+  using: "composite"
+  steps:
+    - name: Hash configuration
+      id: key
+      if: inputs.command == 'restore'
+      shell: bash
+      env:
+        ARCH: ${{ inputs.arch }}
+        BUILD_ARGS: ${{ inputs.build-args }}
+      run: |
+        # The tag of the base image can move, and its libraries and compiler with it
+        BASE="$(awk '/^FROM / && $NF == "deps" { print $2 }' rust/cubestore/Dockerfile)"
+        test -n "$BASE"
+        if ! DIGEST="$(docker buildx imagetools inspect "$BASE" --format '{{.Manifest.Digest}}')"; then
+          echo "::warning::Can't look up $BASE, so no dependencies are reused"
+          exit 0
+        fi
+        HASHES="$(git rev-parse HEAD:.github/actions/cubestore-image-deps HEAD:.github/actions/cubestore-deps.sh \
+          HEAD:.github/actions/deps-archive.sh HEAD:rust/cubestore/Dockerfile HEAD:rust/cubestore/rust-toolchain.toml)"
+        echo "artifact=cubestore-image-deps-$ARCH-$(sha256sum <<< "$DIGEST $HASHES $BUILD_ARGS" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+    - name: Find dependencies of an earlier build
+      id: find
+      if: steps.key.outputs.artifact != ''
+      continue-on-error: true
+      uses: ./.github/actions/find-artifact
+      with:
+        name: ${{ steps.key.outputs.artifact }}
+    - name: Download dependencies
+      id: download
+      if: steps.find.outputs.run-id != ''
+      continue-on-error: true
+      uses: actions/download-artifact@v8
+      with:
+        name: ${{ steps.key.outputs.artifact }}
+        path: ${{ runner.temp }}/ci-deps
+        run-id: ${{ steps.find.outputs.run-id }}
+        github-token: ${{ github.token }}
+    # The build and the export below need the same content here: otherwise the export compiles everything again
+    - name: Prepare build context
+      id: prepare
+      if: steps.key.outputs.artifact != ''
+      shell: bash
+      env:
+        CONTEXT: ${{ runner.temp }}/ci-deps
+        DOWNLOADED: ${{ steps.download.outcome == 'success' }}
+      run: |
+        # A download that failed can leave a part of the archive
+        if [ "$DOWNLOADED" != "true" ]; then rm -rf "$CONTEXT"; fi
+        mkdir -p "$CONTEXT/.github/actions"
+        cp .github/actions/cubestore-deps.sh .github/actions/deps-archive.sh "$CONTEXT/.github/actions/"
+        cp .github/actions/cubestore-image-deps/image.sh "$CONTEXT/"
+        ./.github/actions/cubestore-deps.sh versions > "$RUNNER_TEMP/versions"
+        if [ -f "$CONTEXT/versions" ] && cmp -s "$CONTEXT/versions" "$RUNNER_TEMP/versions"; then
+          # The build can't report a broken archive, and `exact` would keep it from being replaced
+          if zstd -tq "$CONTEXT/deps.tar.zst"; then
+            echo "exact=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::The archive of dependencies is broken, so everything is compiled again"
+            rm -f "$CONTEXT/deps.tar.zst"
+          fi
+        fi
+        mv "$RUNNER_TEMP/versions" "$CONTEXT/versions"
+    - name: Export dependencies
+      id: export
+      if: inputs.command == 'save'
+      uses: docker/build-push-action@v7
+      with:
+        context: ./rust/
+        file: ./rust/cubestore/Dockerfile
+        target: packed-deps
+        platforms: linux/${{ inputs.arch }}
+        build-args: ${{ inputs.build-args }}
+        build-contexts: ci-deps=${{ runner.temp }}/ci-deps
+        outputs: type=local,dest=${{ runner.temp }}/packed-deps
+        push: false
+    - name: Upload dependencies
+      if: steps.export.outcome == 'success'
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.artifact }}
+        path: ${{ runner.temp }}/packed-deps
+        compression-level: 0
+        retention-days: 14
+        overwrite: true

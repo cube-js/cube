@@ -1,0 +1,361 @@
+---
+title: Matching multi-fact and multi-stage queries
+description: How to design rollups that serve multi-fact views, rolling-window measures and time-shift measures.
+---
+
+Queries on multi-fact views, and queries with rolling-window, time-shift and
+other multi-stage measures, need more from a rollup than the [matching
+algorithm][ref-matching-algorithm] covers. Use the rules on this page to design
+rollups that serve such queries, and to find out why a query misses one.
+
+## Queries with several subqueries
+
+A query on a [multi-fact view][ref-multi-fact-views] runs one subquery per fact
+cube, or per role of a fact. A query with [multi-stage
+measures][ref-multi-stage] runs one per stage. Cube matches a rollup to each
+subquery on its own, so one query can be served by several rollups. If any
+subquery has no matching rollup, the whole query runs against the data source.
+
+The inner stage of a multi-stage measure groups by the dimensions in its
+[`grain.include`][ref-grain] too, so store them in the rollup. For example, a
+measure that averages `{revenue}` with `include: [customer_id]` needs a rollup
+that stores `revenue` by `status` and `customer_id` to serve a query by `status`.
+The inner stage also applies the filters in the measure's
+[`filter.include`][ref-filter], so store the members they filter by.
+
+The rollups that serve one query need the same [`external`][ref-external] value.
+If the first matches differ, Cube looks for a match for every subquery among the
+rollups in Cube Store, and then among those in the data source.
+
+Set each rollup's `time_dimension` to the one its subquery groups by:
+
+- With a common dimension cube, such as `dates`, use `dates.date` in every
+  rollup. A rollup with its own cube's time dimension, such as
+  `orders.created_at`, misses such a query. The two are equal by the join
+  condition, but matching considers only the members a rollup stores.
+- With a [shared view dimension][ref-shared-view-dimensions], use the member that
+  the `cubes` entry maps it to in `dimension_remap`, e.g., `income.received_at`
+  in one rollup and `expenses.spent_at` in the other.
+
+## Rolling-window measures
+
+For a [rolling-window measure][ref-rolling-window], a rollup stores one value
+per period of its `granularity`, and Cube computes the window from these
+periods. So the rollup's granularity must divide each of these evenly (some
+rollups don't serve a window even then, see [Limitations](#limitations)):
+
+- the query's granularity;
+- the unit of the window's `trailing` and `leading` intervals, not their
+  length: `7 day` needs a `day` rollup even though it spans a week, while
+  `1 week` works with a `week` rollup;
+- the period of a `to_date` window: a `quarter` rollup serves quarter-to-date
+  and year-to-date measures, but not month-to-date ones. A `week` rollup serves
+  none of them, because weeks straddle month, quarter and year boundaries.
+
+When the query or a `to_date` window uses a [custom
+granularity][ref-custom-granularity] with an `interval`, use a standard rollup
+granularity that [serves it][ref-matching-granularity].
+
+When a query with a date range uses a granularity [defined with
+`sql`][ref-matching-granularity], such as a fiscal `month` of a [calendar
+cube][ref-calendar-cubes], only a rollup at exactly that granularity can serve
+it. The rules above still apply: a rollup by fiscal `month` doesn't serve a
+`7 day` window, so by fiscal `month` that measure runs on the data source.
+
+All rolling-window measures of a rollup have to meet these rules. Otherwise, the
+refresh worker never builds the rollup (see [Limitations](#limitations)). For
+example, don't put a month-to-date measure in a `quarter` rollup next to a
+quarter-to-date one.
+
+A rolling-window measure that reads a column, such as `sql: amount`, is served
+only by a rollup that lists that measure in `measures`. If its type is
+`count_distinct` or `avg`, no rollup serves it in a query that sets a
+granularity, because Cube has to compute each window from the raw rows. Replace
+it with an [additive form][ref-non-additive-recipe] that keeps the
+`rolling_window`: a `count_distinct_approx` measure, or a rolling-window `sum`
+divided by a rolling-window `count`.
+
+For a [multi-stage][ref-multi-stage] rolling-window measure that references
+another measure, such as `sql: "{revenue}"`, store `revenue` in the rollup. A
+rollup that stores only the rolling-window measure serves it only at the
+rollup's own dimensions and granularity.
+
+For example, this rollup stores a month-to-date measure at `day`:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
+
+    measures:
+      - name: revenue_mtd
+        sql: amount
+        type: sum
+        rolling_window:
+          type: to_date
+          granularity: month
+
+    pre_aggregations:
+      - name: revenue_daily
+        measures:
+          - revenue_mtd
+        time_dimension: created_at
+        granularity: day
+        partition_granularity: week
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
+
+  measures: {
+    revenue_mtd: {
+      sql: `amount`,
+      type: `sum`,
+      rolling_window: {
+        type: `to_date`,
+        granularity: `month`
+      }
+    }
+  },
+
+  pre_aggregations: {
+    revenue_daily: {
+      measures: [CUBE.revenue_mtd],
+      time_dimension: CUBE.created_at,
+      granularity: `day`,
+      partition_granularity: `week`
+    }
+  }
+});
+```
+
+</CodeGroup>
+
+`revenue_daily` serves `revenue_mtd` by day, week, month, quarter and year, in
+queries with a date range (see [Limitations](#limitations)).
+
+## Time-shift measures
+
+Cube serves a [time-shift measure][ref-time-shift] from a rollup that stores the
+measure it references and the time dimension, by shifting the stored time
+dimension values. So the time shift must be a whole number of the rollup's
+periods. For example, a `quarter` rollup fits a shift of `3 months` or `1 year`,
+but not `1 month`. A `week` rollup fits a shift of `52 weeks`, but not `1 year`.
+If the rollup's granularity doesn't fit the shift, use a finer one, e.g., `day`
+(see [Limitations](#limitations)).
+
+A rollup can't shift a time dimension of a [calendar cube][ref-calendar-cubes],
+even if the time shift is defined with `interval`, because Cube applies it
+through the calendar's rows. For such a time shift, add the time-shift measure to
+the `measures` of a rollup that serves the whole query (see
+[Limitations](#limitations)):
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: fiscal_calendar
+    calendar: true
+    # ...
+
+    dimensions:
+      - name: date
+        sql: calendar_date
+        type: time
+        primary_key: true
+        public: true
+        time_shift:
+          - type: prior
+            interval: 1 year
+            sql: "{CUBE}.year_ago"
+
+  - name: orders
+    # ...
+
+    measures:
+      - name: revenue
+        sql: amount
+        type: sum
+
+      - name: revenue_prior_year
+        multi_stage: true
+        sql: "{revenue}"
+        type: number
+        time_shift:
+          - type: prior
+            interval: 1 year
+
+    pre_aggregations:
+      - name: revenue_by_day
+        measures:
+          - revenue
+          - revenue_prior_year
+        dimensions:
+          - status
+        time_dimension: fiscal_calendar.date
+        granularity: day
+```
+
+```javascript title="JavaScript"
+cube(`fiscal_calendar`, {
+  calendar: true,
+  // ...
+
+  dimensions: {
+    date: {
+      sql: `calendar_date`,
+      type: `time`,
+      primary_key: true,
+      public: true,
+      time_shift: [
+        { type: `prior`, interval: `1 year`, sql: `${CUBE}.year_ago` }
+      ]
+    }
+  }
+});
+
+cube(`orders`, {
+  // ...
+
+  measures: {
+    revenue: {
+      sql: `amount`,
+      type: `sum`
+    },
+
+    revenue_prior_year: {
+      multi_stage: true,
+      sql: `${revenue}`,
+      type: `number`,
+      time_shift: [
+        { type: `prior`, interval: `1 year` }
+      ]
+    }
+  },
+
+  pre_aggregations: {
+    revenue_by_day: {
+      measures: [CUBE.revenue, CUBE.revenue_prior_year],
+      dimensions: [CUBE.status],
+      time_dimension: fiscal_calendar.date,
+      granularity: `day`
+    }
+  }
+});
+```
+
+</CodeGroup>
+
+Each row of `revenue_by_day` holds the prior fiscal year's revenue for its day
+and status. Cube can also aggregate these values again, e.g., without `status`
+or to a coarser granularity that the rollup
+[serves][ref-matching-time-dimensions], when the time-shift measure meets all of
+these conditions:
+
+- Its `sql` references one measure, e.g., `{revenue}`, not an expression such
+  as `{revenue} * 2`.
+- Its type is `number`, `string`, `time`, `boolean`, `sum`, `min`, `max` or
+  `avg`.
+- It has no [`grain`][ref-grain], [`filter`][ref-filter],
+  [`filters`][ref-filters], `case` or `rolling_window` parameter.
+- The measure it references has the type `count`, `sum`, `min`, `max` or
+  `count_distinct_approx`, and is neither a multi-stage nor a rolling-window
+  measure. It can also be another time-shift measure that meets all of these
+  conditions.
+
+Cube then aggregates the stored values the way the referenced measure
+aggregates, e.g., with `max` when it references a `max` measure. Otherwise, the
+rollup serves the time-shift measure only at its own dimensions and granularity.
+
+Cube reads the stored values of the time-shift measure only when the query
+groups or filters by each rollup time dimension the time shift applies to. A
+time shift with its own `time_dimension` applies to that one, and a time shift
+without one applies to every time dimension of the rollup.
+
+## Limitations
+
+- The refresh worker skips a rollup that can't serve all of its own measures in
+  one query at its own granularity, without an error. Queries that match the
+  rollup, even on its other measures, then fail with *No pre-aggregation
+  partitions were built yet*, unless the API instance [builds missing
+  pre-aggregations][ref-build-missing]. If the rollup sets
+  [`fallback_to_source_outside_build_range`][ref-fallback-to-source], queries
+  with a date range run on the data source instead. The worker skips a rollup
+  that stores one of these:
+  - A rolling-window measure whose window unit or `to_date` period the rollup's
+    granularity doesn't divide, e.g., a month-to-date measure in a `week` rollup.
+    Store such a rollup at a finer granularity, e.g., `day`.
+  - A rolling-window `count_distinct` or `avg` measure that reads a column, such
+    as `sql: user_id`, in a rollup with a `granularity`. [Replace
+    it](#rolling-window-measures) with an additive form, or leave it out of the
+    rollup.
+  - A rolling-window measure next to a time-shift measure on a calendar cube, or
+    next to another multi-stage measure whose referenced measures the rollup
+    doesn't store. Put the rolling-window measures in a separate rollup.
+- Some rollups don't serve a rolling window even when their granularity divides
+  its unit. The refresh worker skips a rollup that holds such a measure too:
+  - A `week` rollup doesn't serve a window in weeks with `offset: start`, such as
+    `trailing: 1 week`. Use a `day` rollup.
+  - A `quarter` rollup doesn't serve a window in quarters, such as
+    `trailing: 1 quarter`. Write the window in months, e.g., `trailing: 3 months`,
+    and use a `month` rollup.
+  - A rollup at a [custom granularity][ref-custom-granularity] defined with
+    `interval`, such as a fiscal quarter, doesn't serve any rolling window. Use a
+    default granularity that divides both the custom one and the window's unit,
+    e.g., `month`.
+  - A rollup at a `week` defined with `sql`, such as a retail week of a [calendar
+    cube][ref-calendar-cubes], doesn't serve any rolling window. Leave
+    rolling-window measures out of it. With a date range, queries for them by that
+    week run on the data source.
+- In a query that sets a granularity, a rollup in Cube Store can't serve a
+  `to_date` window over a period defined with `sql`, such as a fiscal `month`. Cube
+  reads the start of each period from the calendar's table, which exists only in
+  the data source. The query still matches the rollup and fails with an error about
+  that table, e.g., *Inline table … was not found*. Define the measure on a column,
+  such as `sql: amount`, and store it only in a rollup with
+  [`external: false`][ref-external]. A measure that references another one, such as
+  `sql: "{revenue}"`, also matches a rollup in Cube Store that stores only
+  `revenue`.
+- When a rollup in Cube Store serves a rolling-window measure in a query that
+  sets a granularity, the query needs a date range, even if your data source
+  [doesn't require one][ref-measure-limitations]. Without it, the query fails
+  with *Date range is required for time series*.
+- Cube Store can't read an interval in quarters. When a rollup in Cube Store
+  serves a rolling window such as `trailing: 1 quarter`, or Cube shifts its time
+  dimension by `interval: 1 quarter`, the query fails with *Invalid input syntax
+  for type interval*. Write the interval in months, e.g., `3 months`.
+- Cube doesn't check that a time shift is a whole number of the rollup's periods.
+  A rollup that [doesn't fit the shift](#time-shift-measures) still serves the
+  query and returns wrong values without an error. Use a rollup at a finer
+  granularity, e.g., `day`. If you also keep the coarser rollup, define the finer
+  one first, because Cube uses the [first rollup that
+  matches][ref-eligible-pre-aggregations].
+- A rollup serves a time shift on a calendar cube only when it serves the whole
+  query. If the query also has a rolling-window measure, or a multi-stage measure
+  that the rollup doesn't store, such as a year-over-year ratio, the query runs on
+  the data source. Query rolling-window measures separately, and store the ratio
+  in the rollup too. The rollup then serves the ratio at its own dimensions and
+  granularity.
+
+[ref-eligible-pre-aggregations]: /docs/pre-aggregations/matching-pre-aggregations#eligible-pre-aggregations
+[ref-matching-algorithm]: /docs/pre-aggregations/matching-pre-aggregations#matching-algorithm
+[ref-matching-granularity]: /docs/pre-aggregations/matching-pre-aggregations#granularity
+[ref-matching-time-dimensions]: /docs/pre-aggregations/matching-pre-aggregations#matching-time-dimensions
+[ref-multi-fact-views]: /docs/data-modeling/multi-fact-views
+[ref-shared-view-dimensions]: /docs/data-modeling/multi-fact-views#facts-with-dimensions-of-their-own
+[ref-multi-stage]: /docs/data-modeling/measures#multi-stage-measures
+[ref-measure-limitations]: /reference/data-modeling/measures#limitations
+[ref-rolling-window]: /reference/data-modeling/measures#rolling_window
+[ref-build-missing]: /docs/pre-aggregations/refreshing-pre-aggregations#build-missing-pre-aggregations-on-api-instances
+[ref-fallback-to-source]: /reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range
+[ref-external]: /reference/data-modeling/pre-aggregations#external
+[ref-custom-granularity]: /reference/data-modeling/dimensions#granularities
+[ref-time-shift]: /reference/data-modeling/measures#time_shift
+[ref-calendar-cubes]: /docs/data-modeling/concepts/calendar-cubes
+[ref-grain]: /reference/data-modeling/measures#grain
+[ref-filter]: /reference/data-modeling/measures#filter
+[ref-filters]: /reference/data-modeling/measures#filters
+[ref-non-additive-recipe]: /recipes/pre-aggregations/non-additivity

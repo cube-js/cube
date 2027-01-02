@@ -3,11 +3,11 @@ title: Edit an app's code
 description: Edit an app's files in the app editor, run them, undo changes, and find and fix the problems the app reports.
 ---
 
-An [app][ref-apps] is made of JavaScript, CSS and JSON files. Switch the app
-editor from **Preview** to **Code** to change them yourself, for example to fix
-an error, tune a component's styling or adjust what the agent wrote. Only people
-who can edit the workbook see the code and its problems; viewers of the
-published app don't.
+An [app][ref-apps] is made of JavaScript, CSS and JSON files, plus any
+[fonts you add][ref-own-font]. Switch the app editor from **Preview** to **Code**
+to change the code yourself, for example to fix an error, tune a component's
+styling or adjust what the agent wrote. Only people who can edit the workbook see
+the code and its problems; viewers of the published app don't.
 
 ## Edit and run the code
 
@@ -15,6 +15,8 @@ published app don't.
 The app starts from its entry file, which **Files** marks as **Entry**. The
 agent copies components into the app's files, so you can change their code and
 styling for this app. See [App components][ref-components] for what they do.
+**Files** lists fonts too, but you can't edit them. To replace a font,
+[attach the new file][ref-own-font] in the agent chat.
 
 <Frame>
   <img
@@ -101,7 +103,8 @@ saved on the app, so **Problems** shows a **Blocked navigation to** row even
 when the navigation happened while someone viewed the published app. The row
 shows how long ago the app last tried, or, when the code names the origin, the
 file and line. Admins also get an [inbox notification][ref-inbox-types], for up
-to 3 flagged sites per app at a time.
+to 3 flagged sites per app at a time. In an embed, the browser blocks
+the navigation too, but Cube doesn't flag the app or notify admins.
 
 <Frame>
   <img
@@ -165,6 +168,7 @@ Cube couldn't fetch the app's files, so the app editor didn't open. Click
 
 [ref-apps]: /docs/explore-analyze/apps
 [ref-components]: /docs/explore-analyze/apps/components
+[ref-own-font]: /docs/explore-analyze/apps#use-your-own-font
 [ref-governed]: /docs/explore-analyze/apps#governed-data-access
 [ref-inbox-types]: /docs/inbox#notification-types
 [ref-apps-troubleshooting]: /docs/explore-analyze/apps#troubleshooting

@@ -256,7 +256,7 @@ impl QtraceEclass {
         Self { id, nodes }
     }
 
-    pub fn make(eclass: &EClass<LogicalPlanLanguage, LogicalPlanData>) -> Self {
+    pub fn make(eclass: &EClass<LogicalPlanLanguage, Box<LogicalPlanData>>) -> Self {
         Self {
             id: usize::from(eclass.id),
             nodes: eclass
