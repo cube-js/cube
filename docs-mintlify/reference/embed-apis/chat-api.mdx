@@ -20,9 +20,10 @@ In a Chat API session, the agent never
 creates or changes workspace content, such as explorations, workbooks or
 dashboards, whatever the user's role allows.
 
-The API reference lists every field of the requests and responses, and every
+The API reference lists the fields of the requests and responses, and every
 error: [Stream chat state][ref-api-stream] and
-[Abort chat stream][ref-api-abort].
+[Abort chat stream][ref-api-abort]. For what a tool call's `input` and `result`
+hold, see [Tool calls](#tool-calls).
 
 ## Get the endpoint URL
 
@@ -668,7 +669,7 @@ its `aggType`:
 rows. When the agent draws a chart, the result can also hold a spec to
 [draw it from](#displaying-charts).
 
-Its input has:
+Your application can use these fields of its input:
 
 - `sqlQuery` (string): the query.
 - `queryTitle` (string): a title for the query.
@@ -679,7 +680,7 @@ Its input has:
   - `answer`: the agent shows the query's rows to the user.
   - `lookup`: the query finds something a later query needs, such as an ID, a
     name or which values exist.
-- `chartCategory` (string): the kind of chart the agent drew: `vega`, `table`,
+- `chartCategory` (string): the kind of chart the agent asked for: `vega`, `table`,
   `kpi`, `html`, `map` or `sankey`. See
   [Displaying charts](#displaying-charts) for the ones your application can
   draw.
@@ -692,9 +693,12 @@ Its input has:
   `outputs`. Present when the user asks to compare periods. See
   [Period comparisons][ref-mcp-period-comparisons].
 
-Its result has the input's `sqlQuery`, `queryTitle`, `description`,
-`userRequest`, `purpose`, `chartCategory`, `vegaSpec` and `mapChartSpec`, and
-adds:
+Its result repeats the input's `sqlQuery`, `queryTitle`, `description`,
+`userRequest` and `purpose`, and has its own `chartCategory`, `vegaSpec` and
+`mapChartSpec`. Draw charts from the result, not from the input, because Cube can
+reject the chart that the agent asked for. `chartCategory` is then `null` in the
+result, so show the rows as a table. Your application can also use these fields
+of the result:
 
 - `schema` (array): the result's columns, each with its `name` and
   `column_type`.
@@ -964,7 +968,9 @@ if (result.vegaSpec) {
 
 When the result's `truncated` is `true`, `data` holds only part of the rows,
 and so does a chart drawn from it. [Load all results](#loading-all-results)
-first, and draw from the rows you get there.
+first, and draw from the rows you get there. Those rows don't have the columns in
+`periodComparisonColumns`. If the chart uses one of them, draw it from `data`
+instead, and tell the user that it's partial.
 
 A `map` chart comes with a `mapChartSpec` instead of a `vegaSpec` (see
 [Displaying maps](#displaying-maps)). Other kinds of charts, and some `vega`
@@ -1012,33 +1018,56 @@ Vega-Lite docs for every option.
 
 When the agent draws a map, the result has `chartCategory: "map"` and a
 `mapChartSpec` that names the columns of `data` to draw with your map library.
-Its `renderKind` is `point` or `region`.
+Any field of the spec can be missing.
+
+`renderKind` is `point` or `region`. When it's not set, draw a `point` map if the
+spec has `latitudeField` or `longitudeField`. Otherwise, draw a `region` map.
 
 A `point` map draws one marker per row:
 
 - `latitudeField` and `longitudeField`: the columns that place each marker.
-- `sizeField`: the measure that scales the markers. When it's not set, all
-  markers have the same size.
-- `sizeRange`: the smallest and largest marker radius, in pixels.
-- `colorMode`: how to color the markers. `default`, or no `colorMode`, gives
-  every marker the one color in `defaultColor`, or your own when it's not set.
-  `palette` gives each value of `colorField` its own color, and `column` means
-  `colorField` holds the color itself.
-- `colorField`: the column that `palette` and `column` color the markers by.
-- `density`: when its `enabled` is `true`, draw a heat surface instead of
-  markers. Its `weightField` is the measure that weights each row; when it's
-  not set, each row counts as 1.
+  If either is missing, show the rows as a table.
+- `sizeField`: the measure that scales the markers. When it's not set, give all
+  markers the smallest radius.
+- `sizeRange`: the smallest and largest marker radius, in pixels. When it's not
+  set, use your own.
+- `defaultSize`: the smallest marker radius, in pixels. When it's set, it
+  replaces the first value of `sizeRange`.
+- `colorField`: the column to color the markers by. Color a measure on a
+  gradient, and give each value of a dimension its own color, even when the
+  values are numbers. In `sqlQuery`, a measure is an aggregate, such as
+  `MEASURE(revenue)`. The columns in `periodComparisonColumns` are measures too.
+- `colorMode`: when it's `default`, ignore `colorField`. With any other value, or
+  none, color the markers by `colorField`.
+- `colorPalette`: the name of a palette in Cube. Use your own colors instead.
+- `clustering`: when `true`, draw nearby markers as one. Ignore it when `density`
+  is on.
+- `clusterMaxZoom`: the zoom level up to which `clustering` applies. The default
+  is 14.
+- `density`: a heat surface to draw instead of the markers.
+  - `enabled`: `true` when the surface is on.
+  - `weightField`: the measure that weights each row. When it's not set, each row
+    counts as 1.
+  - `pointsFromZoom`: the zoom level from which to draw the markers instead of
+    the surface. The default is 12.
+  - `radius`, `intensity`, `opacity` and `colors`: how the surface looks in Cube.
+    You can ignore them.
 
 A `region` map fills one area per row. Your application supplies the area
 outlines:
 
-- `regionSource`: the boundaries to draw, from the table below.
-- `geojsonUrl`: the URL of the GeoJSON file that holds the outlines, when
-  `regionSource` is `custom`.
+- `regionSource`: the boundaries to draw, from the table below. The default is
+  `countries`.
+- `geojsonUrl`: the URL of the GeoJSON file that holds the outlines. When it's
+  set, use it whatever the `regionSource`. If it's missing and `regionSource` is
+  `custom`, show the rows as a table.
 - `joinDimension`: the column that identifies each row's area.
 - `regionProperty`: the name of the outline property that holds the same value
-  as `joinDimension`.
-- `measureField`: the measure that fills the areas.
+  as `joinDimension`. Ignore case and surrounding spaces when you match them.
+  If either field is missing, show the rows as a table.
+- `measureField`: the measure that colors the areas, on a gradient.
+- `fillUnmatched`: when `true`, fill the areas that have no row with a faint
+  `defaultColor`. Otherwise, draw only their outlines.
 
 | `regionSource` | Boundaries | `regionProperty` | Example value |
 | --- | --- | --- | --- |
@@ -1055,9 +1084,15 @@ that holds the same value.
 
 Both kinds of map also have:
 
+- `defaultColor`: the color of markers and areas that you don't color by a
+  column, or that have no value in it. When it's not set, use your own.
 - `tooltipFields`: the columns to show when the user points at a marker or an
   area.
-- `projection`: `mercator` for a flat map, or `globe` for a globe.
+- `projection`: `mercator` for a flat map, or `globe` for a globe. When it's not
+  set, draw a flat map.
+- `viewMode`: when it's `custom`, open the map at the spec's `center`
+  (`[longitude, latitude]`) and `zoom`. Otherwise, or when one of the two is
+  missing, fit the map to the data.
 
 For example, a map of store revenue:
 
@@ -1084,9 +1119,8 @@ For example, a map of store revenue:
 }
 ```
 
-When `truncated` is `true`, [load all results](#loading-all-results) before you
-draw the map, as for [other charts](#displaying-charts). When your application
-can't draw maps, show the rows as a table rather than another kind of chart.
+When your application can't draw maps, show the rows as a table rather than
+another kind of chart.
 
 ### Tool errors
 
