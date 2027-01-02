@@ -782,7 +782,7 @@ Takes an object, or a function that returns one for a request context.
 | `rollupOnlyMode` | If `true`, a query that no pre-aggregation can serve fails instead of querying the data source. A query to a rollup with [`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range) can still run on the data source; see [rollup-only mode](/docs/pre-aggregations/using-pre-aggregations#rollup-only-mode). Can't be `true` on an API instance with `CUBEJS_PRE_AGGREGATIONS_BUILDER=true`: Cube rejects the combination, and every query fails with an error. | `CUBEJS_ROLLUP_ONLY`, `false` |
 | `testConnectionTimeout` | Milliseconds Cube waits for a connection test of a data source, as on the [`/readyz`](/api-reference/data/readiness-check) probe. Values below `45000` count as `45000`. Cube passes it only to the drivers it creates from environment variables or from a `driver_factory` result that has only a `type`. | The driver's own timeout, at least `45000` |
 | `queryCacheOptions.refreshKeyRenewalThreshold` | Seconds Cube reuses the result of a [cube's][ref-schema-cube-ref-refresh-key] or a [pre-aggregation's][ref-pre-aggregations-refresh-key] `refresh_key` query, a [refresh group's][ref-schema-cube-ref-refresh-groups] `watermark` query, or a pre-aggregation's [build range][ref-pre-aggregations-build-range] queries before it runs the query again. `0` counts as unset. For refresh keys that [`CUBEJS_REFRESH_KEY_LOCAL_TIME`](/reference/configuration/environment-variables#cubejs_refresh_key_local_time) computes from Cube's own clock, see that variable. | Depends on the query, see below |
-| `queryCacheOptions.backgroundRenew` | If `true`, queries with the `stale-if-slow` [cache strategy][ref-cache-control], which is the default, use `stale-while-revalidate` instead: Cube returns the cached result and refreshes it in the background. WebSocket subscriptions with the default strategy can then query the data source even when the `refresh_key` hasn't changed: see [Limitations](#limitations). | `false` |
+| `queryCacheOptions.backgroundRenew` | If `true`, queries with the `stale-if-slow` [cache strategy][ref-cache-control], which is the default, use `stale-while-revalidate` instead: Cube returns the cached result and refreshes it in the background. Subscriptions with the default strategy can then query the data source even when the `refresh_key` hasn't changed: see [Limitations](#limitations). | `false` |
 | `queryCacheOptions.queueOptions` | The queue that runs queries against the data source. See the queue options below. | |
 | `preAggregationsOptions.queueOptions` | The queue that runs pre-aggregation builds against the data source. See the queue options below. | |
 | `preAggregationsOptions.externalRefresh` | If `true`, the instance doesn't check or build pre-aggregations while it serves a query: it reads only the tables that a refresh worker built. | `false` in development mode, on a refresh worker, and with `CUBEJS_PRE_AGGREGATIONS_BUILDER=true`; otherwise `true` |
@@ -2259,13 +2259,14 @@ environment variable. The option takes precedence.
 - `web_sockets: false` doesn't turn off the WebSocket transport when
   `CUBEJS_WEB_SOCKETS` is `true`. Set the environment variable to `false`
   instead.
-- A WebSocket subscription with the `stale-while-revalidate`
-  [cache strategy][ref-cache-control] can query the data source every
-  [`process_subscriptions_interval`](#process_subscriptions_interval), even when
-  the `refresh_key` hasn't changed. Use the default strategy instead. If
+- A subscription with the `stale-while-revalidate`
+  [cache strategy][ref-cache-control] can query the data source on every run, even
+  when the `refresh_key` hasn't changed. Over WebSocket, a run happens every
+  [`process_subscriptions_interval`](#process_subscriptions_interval). Over HTTP,
+  it happens on every poll. Use the default strategy instead. If
   [`queryCacheOptions.backgroundRenew`](#orchestrator_options) is `true`, the
-  default strategy has the same problem, so set `cache` to `must-revalidate` in
-  the subscription's query.
+  default strategy has the same problem, so set the subscription's `cache` to
+  `must-revalidate`.
 - [`jwt.claimsNamespace`](#jwt) applies only to the `SECURITY_CONTEXT` variable
   of the data model. `query_rewrite`, access policies, `COMPILE_CONTEXT` and
   `context_to_app_id` get the whole token payload, with the claims still under

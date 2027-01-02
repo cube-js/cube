@@ -328,7 +328,9 @@ for example to give each query in an array its own strategy. A
 [WebSocket subscription](#websocket-transport) uses the strategy on every run.
 With `no-cache`, it runs its query every
 [`process_subscriptions_interval`][ref-process-subscriptions-interval], even when
-the `refresh_key` hasn't changed. The strategy is `stale-if-slow` by default:
+the `refresh_key` hasn't changed. With `stale-while-revalidate`, a subscription
+can also query the data source on every run: see [Limitations][ref-config-limitations]
+of the configuration options. The strategy is `stale-if-slow` by default:
 
 | Strategy | Description |
 | --- | --- |
@@ -379,8 +381,8 @@ Send the same request again until you get the result, with the same `spanId` in
 Over [WebSocket](#websocket-transport), a slow `load` gets a reply whose
 `message` has `"error": "Continue wait"`. Send the same message again, with
 the same `messageId` and `requestId`, until you get the result. A subscription
-gets the same reply until its first result, but you don't need to send it again:
-Cube keeps re-running it and sends the result when it's ready.
+can get the same reply, but you don't need to send it again: Cube keeps
+re-running it and sends the result when it's ready.
 
 The [JavaScript SDK][ref-javascript-sdk] handles `Continue wait` for you.
 `/graphql` returns it with `500`: see [Limitations](#limitations).
@@ -564,6 +566,7 @@ policies still apply to queries.
 [ref-conf-queue-opts]: /reference/configuration/config#orchestrator_options
 [ref-rest-query-format]: /reference/core-data-apis/rest-api/query-format#query-properties
 [ref-ref-meta-endpoint]: /api-reference/data/load-metadata
+[ref-config-limitations]: /reference/configuration/config#limitations
 [ref-config-cors]: /reference/configuration/config#http-cors
 [ref-schema-ref-cube-refresh-key]: /reference/data-modeling/cube#refresh_key
 [ref-jwt]: /embedding/authentication/jwt#generating-json-web-tokens

@@ -60,7 +60,7 @@ granularity. Everything else is optional.
 | `total` | Set to `true` to also get the number of rows without `limit` and `offset`, for example to [paginate][ref-pagination]. See [Total query][ref-total-query] |
 | `timezone` | The [time zone][ref-time-zone] of the query, as a [TZ Database Name][link-tz], e.g., `America/Los_Angeles`. Date ranges, date filters and granularities use it |
 | `ungrouped` | Set to `true` to get rows without grouping. The query can't have filters on measures, except `measureFilter`. See [Ungrouped query][ref-ungrouped-query] |
-| `cache` | The [cache strategy][ref-cache-control] of the query, `stale-if-slow` by default. The `cache` parameter of the request overrides it. For WebSocket subscriptions, see [Limitations][ref-rest-limitations] |
+| `cache` | The [cache strategy][ref-cache-control] of the query, `stale-if-slow` by default. The `cache` parameter of the request overrides it |
 | `joinHints` | The joins to follow, as pairs of cube names, when there's more than one path between cubes, or when Cube can't find one. See [Join hints][ref-join-hints] |
 | `responseFormat` | The layout of the rows in the response: `default`, `compact` or `columnar`. The last two make large responses smaller. See [`/v1/load`][ref-load] |
 
@@ -455,7 +455,6 @@ The JavaScript SDK does it for you. The response has a result for each range. Se
 
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-cache-control]: /reference/core-data-apis/rest-api#cache-control
-[ref-rest-limitations]: /reference/core-data-apis/rest-api#limitations
 [ref-load]: /api-reference/data/json-query
 [ref-javascript-sdk]: /reference/javascript-sdk
 [ref-join-alias]: /reference/data-modeling/joins#querying-members-through-an-alias
