@@ -37,11 +37,11 @@ class OpenedPostgresQuery extends PostgresQuery {
 }
 
 describe('pre-aggregations', () => {
-  const describePartitions = async (dialect: DialectClass, timeDimension: string) => {
+  const describePartitions = async (dialect: DialectClass, timeDimension: string, cubeSql = 'SELECT * FROM orders') => {
     const compilers = prepareYamlCompiler(`
       cubes:
         - name: orders
-          sql_table: orders
+          sql: ${cubeSql}
           dimensions:
             - name: created_at
               sql: created_at
@@ -102,6 +102,16 @@ describe('pre-aggregations', () => {
 
     expect(loadSql[0]).toContain(cast);
     expect(structureVersionLoadSql).toEqual([loadSql[0].split(cast).join(castOfMilliseconds), loadSql[1]]);
+  });
+
+  // Only the casts of the bounds Cube sends are mapped
+  it.each([
+    [ClickHouseQuery, 'SELECT id, parseDateTime64BestEffort(ts, 6) AS created_at FROM events'],
+    [TrinoQuery, 'SELECT id, CAST(from_iso8601_timestamp_nanos(ts) AS TIMESTAMP(6) WITH TIME ZONE) AS created_at FROM events'],
+  ])('%p keeps the casts of the data model in the structure version', async (dialect, cubeSql) => {
+    const { structureVersionLoadSql } = await describePartitions(dialect, 'created_at', cubeSql);
+
+    expect(structureVersionLoadSql[0]).toContain(cubeSql);
   });
 
   it('keeps the SQL as the structure version of a dialect whose SQL is unchanged', async () => {

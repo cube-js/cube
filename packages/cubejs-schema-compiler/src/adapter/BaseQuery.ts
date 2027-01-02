@@ -4807,6 +4807,11 @@ export class BaseQuery {
     return sql;
   }
 
+  /** Whether `value` is a parameter: `?`, or numbered by `ParamAllocator` (`$0$`) or Tesseract (`$_0_$`) */
+  protected isParamPlaceholder(value: string): boolean {
+    return value === '?' || /^\$(\d+|_\d+_)\$$/.test(value);
+  }
+
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   public convertTz(field: string): string {
     throw new Error('Not implemented');

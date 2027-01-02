@@ -140,7 +140,7 @@ shown with its parameters filled in:
 ```sql
 SELECT MAX(updated_at)
 FROM public.orders
-WHERE ((created_at >= '2021-08-01T00:00:00.000Z'::timestamptz AND created_at <= '2021-08-31T23:59:59.999Z'::timestamptz))
+WHERE ((created_at >= '2021-08-01T00:00:00.000Z'::timestamptz AND created_at <= '2021-08-31T23:59:59.999999Z'::timestamptz))
 ```
 
 Once an hour, as set by [`every`][ref-refresh-key-every], Cube runs this query

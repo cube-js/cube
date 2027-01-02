@@ -156,19 +156,23 @@ export class ClickHouseQuery extends BaseQuery {
       .join(' + ');
   }
 
-  // Date range bounds, partition bounds included, keep microseconds: at milliseconds, a partition
-  // that ends at `23:59:59.999999` would miss the rows in its last millisecond
+  // A bound Cube sends, a partition's included, keeps microseconds: at milliseconds, a partition
+  // that ends at `23:59:59.999999` would miss the rows in its last millisecond. Other values keep
+  // the cast they had, so the types of columns and series don't change.
   public timeStampCast(value: string): string {
-    return `parseDateTime64BestEffort(${value}, ${this.partitionBoundPrecision()})`;
+    return this.isParamPlaceholder(value) ?
+      `parseDateTime64BestEffort(${value}, ${this.partitionBoundPrecision()})` :
+      this.dateTimeCast(value);
   }
 
   public override partitionBoundPrecision(): number {
     return 6;
   }
 
-  // Tables built before date range bounds kept microseconds keep their names
+  // Tables built before bounds kept microseconds keep their names. Only a cast of a parameter
+  // matches, which a data model writes only through FILTER_PARAMS.
   public override preAggregationStructureVersionSql(sql: string): string {
-    return sql.replace(/parseDateTime64BestEffort\(([^()]*), 6\)/g, 'parseDateTime64BestEffort($1, 3)');
+    return sql.replace(/parseDateTime64BestEffort\(\?, 6\)/g, 'parseDateTime64BestEffort(?, 3)');
   }
 
   public dateTimeCast(value: string, timezone?: string): string {
