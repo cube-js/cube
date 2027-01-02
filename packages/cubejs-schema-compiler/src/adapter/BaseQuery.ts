@@ -496,6 +496,20 @@ export class BaseQuery {
         this.memberMaskFilters[item.member] = item.filter;
       }
     }
+
+    this.timezone = this.options.timezone;
+
+    // Backstop for every dialect convertTz() sink: callers that bypass the API gateway
+    // (queryRewrite, refresh scheduler, SQL API sessions) reach the dialects through here.
+    if (this.timezone) {
+      const timezone = canonicalTimezone(this.timezone);
+      if (!timezone) {
+        throw new UserError(`Incorrect timezone ${this.timezone}`);
+      }
+
+      this.timezone = timezone;
+    }
+
     this.compilerCache = this.compilers.compiler.compilerCache;
     this.queryCache = this.compilerCache.getQueryCache({
       measures: this.options.measures,
@@ -524,6 +538,8 @@ export class BaseQuery {
       expressionParams: this.options.expressionParams,
       convertTzForRawTimeDimension: this.options.convertTzForRawTimeDimension,
       localRefreshKey: this.options.localRefreshKey,
+      // Refresh keys, and the build SQL of dialects that convert to a fixed offset, inline the UTC offset
+      utcOffsets: this.cubeEvaluator.refreshKeyUtcOffsets(this.timezone),
       from: this.options.from,
       multiStageQuery: this.options.multiStageQuery,
       multiStageDimensions: this.options.multiStageDimensions,
@@ -535,19 +551,6 @@ export class BaseQuery {
     });
     this.from = this.options.from;
     this.multiStageQuery = this.options.multiStageQuery;
-    this.timezone = this.options.timezone;
-
-    // Backstop for every dialect convertTz() sink: callers that bypass the API gateway
-    // (queryRewrite, refresh scheduler, SQL API sessions) reach the dialects through here.
-    if (this.timezone) {
-      const timezone = canonicalTimezone(this.timezone);
-      if (!timezone) {
-        throw new UserError(`Incorrect timezone ${this.timezone}`);
-      }
-
-      this.timezone = timezone;
-    }
-
     this.rowLimit = this.options.rowLimit;
     this.offset = this.options.offset;
     this.preAggregations = this.newPreAggregations();
@@ -5960,6 +5963,8 @@ export class BaseQuery {
       groupPath,
       this.options.queryFactory ? null : this.constructor.name,
       this.timezone,
+      // The members' build SQL inlines the UTC offset on dialects that convert to a fixed one
+      this.cubeEvaluator.refreshKeyUtcOffsets(this.timezone),
       ContextReads.topLevelKeys(contextSymbols),
       this.preAggregationsSchemaOption,
       this.cubeStorePreAggregationsSchemaOption,

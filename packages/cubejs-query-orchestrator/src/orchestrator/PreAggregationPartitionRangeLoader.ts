@@ -586,17 +586,20 @@ export class PreAggregationPartitionRangeLoader {
   public async partitionPreAggregations(): Promise<PreAggregationDescription[]> {
     if (this.preAggregation.partitionGranularity && !this.preAggregation.expandedPartition) {
       const { buildRange, dateRange } = await this.resolveDateRanges();
-      const { preAggregationId, tableName, dataSource, timezone, partitionGranularity, timestampFormat, timestampPrecision } = this.preAggregation;
+      const { preAggregationId, tableName, dataSource, timezone, partitionGranularity, timestampFormat, timestampPrecision, invalidateKeyQueries, loadSql, refreshGroups } = this.preAggregation;
       const identity = { preAggregationId, tableName, dataSource, timezone, partitionGranularity, timestampFormat, timestampPrecision };
-      const cachedPlan = this.compilerCacheFn<{ rangeKey: string | null; descriptions: PreAggregationDescription[] }>(
+      const cachedPlan = this.compilerCacheFn<{ rangeKey: string | null; sqlKey?: string; descriptions: PreAggregationDescription[] }>(
         ['partitionPlan', JSON.stringify(identity)], () => ({ rangeKey: null, descriptions: [] })
       );
+      // All can change at a DST switch with the same compilers: the SQL inlines the UTC offset, and
+      // group versions hash the members' SQL. Compared rather than keyed on, so a new plan replaces the old.
+      const sqlKey = JSON.stringify([invalidateKeyQueries, loadSql, refreshGroups]);
       // Only the last partition can end past the build range, so its load range end is all the build range contributes.
       const [, lastPartition] = timeSeriesBoundaries(
         partitionGranularity, dateRange, { timestampPrecision }
       );
       const rangeKey = JSON.stringify([dateRange, lastPartition && this.loadRangeEnd(lastPartition, buildRange[1])]);
-      if (cachedPlan.rangeKey === rangeKey) {
+      if (cachedPlan.rangeKey === rangeKey && cachedPlan.sqlKey === sqlKey) {
         this.checkMaxPartitions(cachedPlan.descriptions.length);
         return cachedPlan.descriptions;
       }
@@ -604,7 +607,7 @@ export class PreAggregationPartitionRangeLoader {
       const descriptions = this.partitionRangesForDateRange(dateRange)
         .map(range => this.partitionPreAggregationDescription(range, buildRange));
       // Replace only after successful expansion; in-flight requests may still use the old array.
-      Object.assign(cachedPlan, { rangeKey, descriptions });
+      Object.assign(cachedPlan, { rangeKey, sqlKey, descriptions });
       return descriptions;
     } else {
       return [this.preAggregation];
