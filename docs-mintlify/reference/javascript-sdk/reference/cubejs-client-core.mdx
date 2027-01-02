@@ -580,7 +580,7 @@ Returns the query as Cube ran it, with defaults filled in, such as `limit`,
 
 ### `totalRows`
 
-Returns the number of rows the query has without its `limit`, when you run a
+Returns the number of rows the query has without its `limit` and `offset`, when you run a
 [total query][ref-total-query] with `total: true`. Use it to paginate a table.
 
 ### `serialize` and `deserialize`
@@ -1030,7 +1030,7 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
   [additive][ref-additivity], so rollups can serve fewer of its queries. If you only
   need a table, you can keep the measure as it is and use [`tablePivot`](#tablepivot)
   without `castNumerics`.
-- When `y` holds a dimension and a query returns no rows, `fillMissingDates` of
+- When `y` holds a dimension and a query with no `offset` returns no rows, `fillMissingDates` of
   [`PivotConfig`](#pivotconfig) adds only the dates of the query's `dateRange`, even if
   you set `fillWithValue`, as there is no value of that dimension to make a column or a
   series of. [`tablePivot`](#tablepivot) rows hold only the date,
@@ -1039,9 +1039,27 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
   `pivotConfig`. Check that [`rawData`](#rawdata) isn't empty before you show the result.
   In a data blending or a compare date range query, each query that returns no rows is
   missing its columns and series, so check each result set of [`decompose`](#decompose).
-- `fillMissingDates` can't tell a date with no data from a date that the
-  [row limit][ref-row-limit] cut off, so both show `0` or your `fillWithValue`. Set a
-  `limit` that fits every row.
+- When a result has as many rows as its [row limit][ref-row-limit], or the query has an
+  `offset`, some dates can be cut off. `fillMissingDates` then leaves out the dates that
+  may have data:
+  - In a query ordered by date first, which is the default, it adds dates only up to
+    where the rows are cut off. For example, with ascending dates and a `limit`, it adds
+    none after the last returned date.
+  - With any other order, or an empty `order`, it adds no dates.
+  - When a query with an `offset` returns no rows, such as a page after the last one, it
+    adds no dates.
+  - In a data blending or a compare date range query, a date stays when any of the results
+    has rows at the same position. For example, when you compare January and February,
+    January 3 stays if February 3 has rows. A result whose own date at that position may
+    be cut off gets `null` there, not `fillWithValue`.
+
+  Dates with no data can be left out too, because the client can't tell them from the
+  dates that are cut off. To get every date, use no `offset`, and set a `limit` higher
+  than the number of rows. If the rows exactly fill the `limit`, you can set
+  `total: true` in the query instead, so the client knows that the result is complete.
+- When `y` has dimensions and the [row limit][ref-row-limit] or an `offset` cuts off some
+  rows of a returned date, their series show `0` or your `fillWithValue` on that date. To
+  avoid it, get every row in one query, with no `offset`.
 - In a query without a `dateRange`, `fillMissingDates` drops the rows with an empty
   date. Set it to `false` to keep them.
 - `fillMissingDates` uses the time zone of the browser or the Node.js process, not of
@@ -1071,7 +1089,7 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
 - In a data blending or a compare date range query, the client joins the rows of the
   queries by position, and drops the rows that the shortest result doesn't have. For
   example, comparing the days of January and February drops the last days of January.
-  If one of the queries returns no rows and `fillMissingDates` adds no dates, such as
+  If one of the queries returns no rows and `fillMissingDates` doesn't apply, such as
   when `x` has dimensions, no rows are left. [`tableColumns`](#tablecolumns) then has
   only the members on `x` and the measures of the first query.
   A value can also end up on the wrong date or, when `x` has dimensions, in the row of
@@ -1112,6 +1130,12 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
 - The TypeScript type of [`sql`](#sql) declares one `SqlQuery`, while a data
   blending or a compare date range query resolves with an array of them. Cast
   the result.
+- The TypeScript types of the values in [`tablePivot`](#tablepivot) and
+  [`pivot`](#pivot) rows, of `xValues` in [`chartPivot`](#chartpivot) rows and of
+  `yValues` in [`seriesNames`](#seriesnames) don't include `null`. A dimension value is
+  `null` there when the data has no value for the dimension. In a data blending or a
+  compare date range query, a measure can also be `null` on a date that may be cut off:
+  see [Tables and charts](#tables-and-charts). Check for `null` before you use a value.
 
 [link-mdn-max-safe-integer]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/MAX_SAFE_INTEGER
 [link-tzdb]: https://en.wikipedia.org/wiki/Tz_database

@@ -30,7 +30,8 @@ import {
   Series,
   SeriesNamesColumn,
   TableColumn,
-  TimeDimension
+  TimeDimension,
+  TQueryOrderArray
 } from './types.js';
 
 const groupByToPairs = function groupByToPairsImpl<T, K>(keyFn: (item: T) => K): (data: T[]) => [K, T[]][] {
@@ -68,6 +69,18 @@ export const QUERY_TYPE: Record<string, QueryType> = {
 
 export type ResultSetOptions = {
   parseDateMeasures?: boolean;
+};
+
+export type FilledDate = {
+  date: string;
+  /** The `limit` or `offset` of the query may have cut off the rows of this date */
+  isCutOff: boolean;
+};
+
+type XRow = {
+  xValues: string[];
+  row: Record<string, any>;
+  isCutOff?: boolean;
 };
 
 export type PivotRowWithMeasures = {
@@ -577,7 +590,7 @@ export default class ResultSet<T extends Record<string, any> = any> {
     const normalizedPivotConfig = this.normalizePivotConfig(pivotConfig);
 
     const pivotImpl = (resultIndex = 0) => {
-      let groupByXAxis = groupByToPairs<{ xValues: string[], row: Record<string, any> }, string>(({ xValues }) => this.axisValuesString(xValues));
+      let groupByXAxis = groupByToPairs<XRow, string>(({ xValues }) => this.axisValuesString(xValues));
       const measureValue = (row: Record<string, any>, measure: string) => row[measure] ?? normalizedPivotConfig.fillWithValue ?? 0;
 
       const filledDates = this.filledDates(normalizedPivotConfig, resultIndex);
@@ -588,14 +601,14 @@ export default class ResultSet<T extends Record<string, any> = any> {
             ({ xValues }) => xValues[0],
             rows
           );
-          return filledDates.map(d => [d, byXValues[d] || [{ xValues: [d], row: {} }]]);
+          return filledDates.map(({ date, isCutOff }) => [date, byXValues[date] || [{ xValues: [date], row: {}, isCutOff }]]);
         };
       }
 
       const xAxisValues = this.axisValues(normalizedPivotConfig.x, resultIndex);
       const yAxisValues = this.axisValues(normalizedPivotConfig.y, resultIndex);
 
-      const xGrouped: [string, { xValues: string[], row: Record<string, any> }[]][] = pipe(
+      const xGrouped: [string, XRow[]][] = pipe(
         map((row: Record<string, any>) => xAxisValues(row).map(xValues => ({ xValues, row }))),
         unnest,
         groupByXAxis
@@ -620,7 +633,7 @@ export default class ResultSet<T extends Record<string, any> = any> {
       const measureOnX = normalizedPivotConfig.x.includes('measures');
 
       return xGrouped.map(([, rows]) => {
-        const { xValues } = rows[0];
+        const { xValues, isCutOff } = rows[0];
         const yGrouped: Record<string, any> = {};
 
         rows.forEach(({ row }) => {
@@ -637,7 +650,7 @@ export default class ResultSet<T extends Record<string, any> = any> {
               ResultSet.measureFromAxis(xValues) :
               ResultSet.measureFromAxis(yValues);
 
-            return [[yValues, measureValue((yGrouped[this.axisValuesString(yValues)] ||
+            return [[yValues, isCutOff ? null : measureValue((yGrouped[this.axisValuesString(yValues)] ||
               ({ row: {} })).row, measure), measure]];
           }))
         };
@@ -657,7 +670,7 @@ export default class ResultSet<T extends Record<string, any> = any> {
    * The dates of the time series `pivot` puts on the x axis when it fills missing dates,
    * or `null` if it doesn't fill them.
    */
-  protected filledDates(normalizedPivotConfig: PivotConfig, resultIndex: number): string[] | null {
+  protected filledDates(normalizedPivotConfig: PivotConfig, resultIndex: number): FilledDate[] | null {
     const { pivotQuery: query } = this.loadResponse;
 
     if (
@@ -681,7 +694,113 @@ export default class ResultSet<T extends Record<string, any> = any> {
       )
     );
 
-    return series[0] ? (series[resultIndex] ?? []) : null;
+    return series[0] ? this.withoutCutOffDates(series[resultIndex] ?? [], resultIndex) : null;
+  }
+
+  /**
+   * Drops the dates whose rows the `limit` or `offset` of the query may have cut off, as filling
+   * them would show `0` for dates that have data. Results are merged by position, so a date stays
+   * in all of them when any result has rows at its position, and has no value where it may be cut off.
+   */
+  protected withoutCutOffDates(dates: string[], resultIndex: number): FilledDate[] {
+    const cutOffDates = this.loadResponses.map((_, index) => this.cutOffDates(index));
+
+    if (cutOffDates.every(isCutOff => !isCutOff)) {
+      return dates.map(date => ({ date, isCutOff: false }));
+    }
+
+    const results = this.loadResponses.map(({ query, annotation }, index) => ({
+      series: index === resultIndex
+        ? dates
+        : this.timeSeries(query.timeDimensions![0], index, annotation.timeDimensions) ?? [],
+      returned: this.returnedDates(index),
+      isCutOff: cutOffDates[index],
+    }));
+
+    return dates
+      .map((date, position) => ({
+        date,
+        isCutOff: Boolean(cutOffDates[resultIndex]?.(date)),
+        isShown: results.some(({ series, returned }) => returned.has(series[position])) ||
+          !results.some(({ series, isCutOff }) => position < series.length && isCutOff?.(series[position])),
+      }))
+      .filter(({ isShown }) => isShown)
+      .map(({ date, isCutOff }) => ({ date, isCutOff }));
+  }
+
+  protected returnedDates(resultIndex: number): Set<string> {
+    const member = ResultSet.timeDimensionMember(this.loadResponses[resultIndex].query.timeDimensions![0]);
+
+    return new Set(
+      this.timeDimensionBackwardCompatibleData(resultIndex).map(row => row[member]).filter(Boolean)
+    );
+  }
+
+  /**
+   * Tells whether the rows of a date may be cut off from a result, or `null` if the result is complete.
+   */
+  protected cutOffDates(resultIndex: number): ((date: string) => boolean) | null {
+    const { query, data, total } = this.loadResponses[resultIndex];
+    const limit = query.limit ?? query.rowLimit;
+    const offset = query.offset ?? 0;
+
+    const startIsCut = offset > 0;
+    const endIsCut = typeof total === 'number'
+      ? offset + data.length < total
+      : limit != null && data.length >= limit;
+
+    if (!startIsCut && !endIsCut) {
+      return null;
+    }
+
+    const returned = this.returnedDates(resultIndex);
+    const direction = this.dateOrder(query, query.timeDimensions![0]);
+
+    if (!returned.size || !direction) {
+      return date => !returned.has(date);
+    }
+
+    // Dates are ISO strings of the same format, so they compare as strings
+    const sorted = Array.from(returned).sort();
+    const [earlierAreCut, laterAreCut] = direction === 'asc' ? [startIsCut, endIsCut] : [endIsCut, startIsCut];
+
+    return date => (earlierAreCut && date < sorted[0]) || (laterAreCut && date > sorted[sorted.length - 1]);
+  }
+
+  /**
+   * The direction in which the rows of a query go through the dates, or `null` if they don't go in date order.
+   */
+  protected dateOrder(query: Query, timeDimension: TimeDimension): 'asc' | 'desc' | null {
+    if (!query.order) {
+      // The default order of the API
+      return 'asc';
+    }
+
+    // The API returns the order as `{ id, desc }` items
+    const [first] = (Array.isArray(query.order) ? query.order : Object.entries(query.order)) as
+      (TQueryOrderArray[number] | { id: string, desc: boolean })[];
+    if (!first) {
+      return null;
+    }
+
+    const [member, isDesc] = Array.isArray(first) ? [first[0], first[1] === 'desc'] : [first.id, first.desc];
+    if (member !== timeDimension.dimension && member !== ResultSet.timeDimensionMember(timeDimension)) {
+      return null;
+    }
+
+    return isDesc ? 'desc' : 'asc';
+  }
+
+  /**
+   * The values on the y axis of all results when none has rows and every date may be cut off,
+   * such as on a page after the last row. They keep the columns the same as on the other pages.
+   */
+  protected yValuesOfEmptyPage(normalizedPivotConfig: PivotConfig): string[][] {
+    if (this.loadResponses.some(({ data }) => data.length) || !this.filledDates(normalizedPivotConfig, 0)) {
+      return [];
+    }
+
+    return unnest(this.loadResponses.map((_, index) => this.yValuesOfEmptyResult(normalizedPivotConfig, index) ?? []));
   }
 
   /**
@@ -1038,8 +1157,11 @@ export default class ResultSet<T extends Record<string, any> = any> {
     };
 
     const pivot = this.pivot(normalizedPivotConfig);
+    const columns: string[][] = pivot.length
+      ? pivot[0].yValuesArray.map(([yValues]) => yValues)
+      : this.yValuesOfEmptyPage(normalizedPivotConfig);
 
-    (pivot[0]?.yValuesArray || []).forEach(([yValues]) => {
+    columns.forEach((yValues) => {
       if (yValues.length > 0) {
         let currentItem = schema;
 
@@ -1094,7 +1216,7 @@ export default class ResultSet<T extends Record<string, any> = any> {
 
     let otherColumns: TableColumn[] = [];
 
-    if (!pivot.length && normalizedPivotConfig.y.includes('measures')) {
+    if (!pivot.length && !columns.length && normalizedPivotConfig.y.includes('measures')) {
       otherColumns = (this.loadResponses[0].query.measures || []).map(
         (key) => ({ ...extractFields(key), dataIndex: key })
       );
