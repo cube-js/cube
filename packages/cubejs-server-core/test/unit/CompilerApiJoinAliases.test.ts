@@ -2,6 +2,38 @@ import { SchemaFileRepository } from '@cubejs-backend/shared';
 import { CompilerApi } from '../../src/core/CompilerApi';
 import { DbTypeInternalFn } from '../../src/core/types';
 
+/**
+ * Registers the hooks that build a `CompilerApi` over `model` for each test of
+ * the calling `describe`, and returns functions that apply RLS and render SQL.
+ */
+const setupRls = (model: string) => {
+  let compilerApi: CompilerApi;
+
+  const repository: SchemaFileRepository = {
+    localPath: () => '/mock/path',
+    dataSchemaFiles: () => Promise.resolve([{ fileName: 'model.yml', content: model }]),
+  };
+  const dbType: DbTypeInternalFn = async () => 'postgres';
+  const context: any = { securityContext: {}, requestId: 'test' };
+
+  beforeEach(() => {
+    compilerApi = new CompilerApi(repository, dbType, {
+      logger: () => {}, // eslint-disable-line @typescript-eslint/no-empty-function
+      contextToGroups: async () => [],
+    });
+  });
+
+  afterEach(() => compilerApi.dispose());
+
+  return {
+    applyRls: async (query: any) => {
+      const normalized = { timezone: 'UTC', filters: [], ...query };
+      return compilerApi.applyRowLevelSecurity(normalized, normalized, context);
+    },
+    getSql: (query: any) => compilerApi.getSql(query),
+  };
+};
+
 const model = `
 cubes:
   - name: orders
@@ -140,28 +172,7 @@ views:
 `;
 
 describe('CompilerApi row level security through join aliases', () => {
-  let compilerApi: CompilerApi;
-
-  const repository: SchemaFileRepository = {
-    localPath: () => '/mock/path',
-    dataSchemaFiles: () => Promise.resolve([{ fileName: 'model.yml', content: model }]),
-  };
-  const dbType: DbTypeInternalFn = async () => 'postgres';
-  const context: any = { securityContext: {}, requestId: 'test' };
-
-  beforeEach(() => {
-    compilerApi = new CompilerApi(repository, dbType, {
-      logger: () => {}, // eslint-disable-line @typescript-eslint/no-empty-function
-      contextToGroups: async () => [],
-    });
-  });
-
-  afterEach(() => compilerApi.dispose());
-
-  const applyRls = async (query: any) => {
-    const normalized = { timezone: 'UTC', filters: [], ...query };
-    return compilerApi.applyRowLevelSecurity(normalized, normalized, context);
-  };
+  const { applyRls, getSql } = setupRls(model);
 
   test('constrains each instance of the cube by its own row filter', async () => {
     const { query, denied } = await applyRls({
@@ -204,7 +215,7 @@ describe('CompilerApi row level security through join aliases', () => {
       measures: ['orders.count'],
       dimensions: ['orders.customer.city', 'orders.manager.email'],
     });
-    const { sql } = await compilerApi.getSql(query as any);
+    const { sql } = await getSql(query as any);
     const [text, params] = sql;
     expect(text).toContain('"orders__customer".city = $');
     expect(text).toContain('"orders__manager".city = $');
@@ -222,7 +233,7 @@ describe('CompilerApi row level security through join aliases', () => {
     expect(rendered).toContain('"member":"orders.customer.city","operator":"equals","values":["Berlin"]');
     expect(rendered).not.toContain('"users.city"');
 
-    const { sql, dataSource } = await compilerApi.getSql(query as any);
+    const { sql, dataSource } = await getSql(query as any);
     expect(dataSource).toBe('default');
     expect(sql[0]).toContain('"orders__customer".city = $');
   });
@@ -234,7 +245,7 @@ describe('CompilerApi row level security through join aliases', () => {
     });
     expect(denied).toBe(false);
     expect(JSON.stringify(query.filters)).toContain('"member":"orders.customer.city","operator":"equals","values":["Berlin"]');
-    const { sql } = await compilerApi.getSql(query as any);
+    const { sql } = await getSql(query as any);
     expect(sql[0]).toContain('"orders__customer".city = $');
     expect(sql[0]).toContain('"orders__customer".secret');
     expect(sql[1]).toEqual(['Berlin']);
@@ -259,7 +270,7 @@ describe('CompilerApi row level security through join aliases', () => {
     expect(rendered).toContain('"member":"orders.manager.departments.head.city","operator":"equals","values":["Berlin"]');
     expect(rendered).not.toContain('"users.city"');
 
-    const { sql } = await compilerApi.getSql(query as any);
+    const { sql } = await getSql(query as any);
     expect(sql[0]).toContain('"orders__manager__departments__head".city = $');
   });
 
@@ -272,7 +283,7 @@ describe('CompilerApi row level security through join aliases', () => {
     expect(rendered).toContain('"member":"orders.customer.departments.head.city","operator":"equals","values":["Berlin"]');
     expect(rendered).toContain('"member":"orders.customer.city","operator":"equals","values":["Berlin"]');
 
-    const { sql } = await compilerApi.getSql(query as any);
+    const { sql } = await getSql(query as any);
     expect(sql[0]).toContain('"orders__customer__departments__head".city = $');
   });
 
@@ -289,7 +300,7 @@ describe('CompilerApi row level security through join aliases', () => {
       expect.objectContaining({ member: 'orders.customer.departments.regions.code' }),
     ]));
 
-    const { sql } = await compilerApi.getSql(query as any);
+    const { sql } = await getSql(query as any);
     expect(sql[0]).toContain('"orders__customer__departments__regions".name = $');
     expect(sql[0]).toContain("'XX'");
   });
@@ -417,28 +428,7 @@ describe('CompilerApi member level access to the join keys of a join alias', () 
     .replace('"{CUBE}.manager_id = {users}.id"', '"{CUBE}.manager_id = {users.id}"')
     .replace('          includes:\n            - id\n            - city', '          includes:\n            - city');
 
-  let compilerApi: CompilerApi;
-
-  const repository: SchemaFileRepository = {
-    localPath: () => '/mock/path',
-    dataSchemaFiles: () => Promise.resolve([{ fileName: 'model.yml', content: memberKeyModel }]),
-  };
-  const dbType: DbTypeInternalFn = async () => 'postgres';
-  const context: any = { securityContext: {}, requestId: 'test' };
-
-  beforeEach(() => {
-    compilerApi = new CompilerApi(repository, dbType, {
-      logger: () => {}, // eslint-disable-line @typescript-eslint/no-empty-function
-      contextToGroups: async () => [],
-    });
-  });
-
-  afterEach(() => compilerApi.dispose());
-
-  const applyRls = async (query: any) => {
-    const normalized = { timezone: 'UTC', filters: [], ...query };
-    return compilerApi.applyRowLevelSecurity(normalized, normalized, context);
-  };
+  const { applyRls } = setupRls(memberKeyModel);
 
   const instanceRowFilter = '"member":"orders.customer.city","operator":"equals","values":["Berlin"]';
 
@@ -469,28 +459,7 @@ describe('CompilerApi member level access to the join keys of a join alias', () 
 });
 
 describe('CompilerApi row level security through plain joins below a join alias', () => {
-  let compilerApi: CompilerApi;
-
-  const repository: SchemaFileRepository = {
-    localPath: () => '/mock/path',
-    dataSchemaFiles: () => Promise.resolve([{ fileName: 'model.yml', content: plainJoinsBelowAliasModel }]),
-  };
-  const dbType: DbTypeInternalFn = async () => 'postgres';
-  const context: any = { securityContext: {}, requestId: 'test' };
-
-  beforeEach(() => {
-    compilerApi = new CompilerApi(repository, dbType, {
-      logger: () => {}, // eslint-disable-line @typescript-eslint/no-empty-function
-      contextToGroups: async () => [],
-    });
-  });
-
-  afterEach(() => compilerApi.dispose());
-
-  const applyRls = async (query: any) => {
-    const normalized = { timezone: 'UTC', filters: [], ...query };
-    return compilerApi.applyRowLevelSecurity(normalized, normalized, context);
-  };
+  const { applyRls, getSql } = setupRls(plainJoinsBelowAliasModel);
 
   test.each([
     ['a view join path', ['staff_view.departments_code'], 'orders.manager.departments', '"orders__manager__departments"'],
@@ -506,7 +475,147 @@ describe('CompilerApi row level security through plain joins below a join alias'
       expect.objectContaining({ member: `${instance}.code` }),
     ]));
 
-    const { sql } = await compilerApi.getSql(query as any);
+    const { sql } = await getSql(query as any);
     expect(sql[0]).toContain(`${tableAlias}.name = $`);
+  });
+});
+
+const joinKeysNextToAliasModel = `
+cubes:
+  - name: line_items
+    sql_table: line_items
+    joins:
+      - name: orders
+        sql: "{CUBE}.order_id = {orders}.id"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+  - name: orders
+    sql_table: orders
+    joins:
+      - name: customers
+        sql: "{CUBE.customer_id} = {customers.id}"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: number
+        sql: number
+        type: number
+      - name: customer_id
+        sql: customer_id
+        type: number
+      - name: customer_region_city
+        sql: "{customers.region.city}"
+        type: string
+
+  - name: customers
+    sql_table: customers
+    joins:
+      - name: regions
+        alias: region
+        sql: "{CUBE.region_id} = {regions.id}"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: name
+        sql: name
+        type: string
+      - name: region_id
+        sql: region_id
+        type: number
+    access_policy:
+      - group: "*"
+        member_level:
+          includes:
+            - name
+
+  - name: regions
+    sql_table: regions
+    joins:
+      - name: countries
+        sql: "{CUBE}.country_id = {countries}.id"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: city
+        sql: "{CUBE}.city"
+        type: string
+      - name: country_name
+        sql: "{countries.name}"
+        type: string
+    segments:
+      - name: big
+        sql: "{CUBE}.population > 100"
+    access_policy:
+      - group: "*"
+        member_level:
+          includes:
+            - city
+            - country_name
+            - big
+
+  - name: countries
+    sql_table: countries
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: name
+        sql: name
+        type: string
+
+views:
+  - name: customers_view
+    cubes:
+      - join_path: customers
+        includes:
+          - name
+      - join_path: customers.region
+        prefix: true
+        includes:
+          - city
+`;
+
+describe('CompilerApi member level access to the join keys next to a join alias', () => {
+  const { applyRls, getSql } = setupRls(joinKeysNextToAliasModel);
+
+  test('checks a join key the policy hides', async () => {
+    const { denied } = await applyRls({ dimensions: ['orders.number', 'customers.name'] });
+    expect(denied).toBe(true);
+  });
+
+  test.each([
+    ['a member of the declaring cube', { dimensions: ['orders.number', 'customers.name', 'customers.region.city'] }],
+    ['a path through the joined cube', { dimensions: ['orders.number', 'customers.name', 'orders.customers.region.city'] }],
+    ['a path through a cube joined below the first one', { dimensions: ['line_items.customers.region.city'] }],
+    ['a segment', { dimensions: ['orders.number', 'customers.name'], segments: ['customers.region.big'] }],
+    ['member SQL', { dimensions: ['orders.number', 'orders.customer_region_city'] }],
+    ['member SQL of the cube the alias joins', { dimensions: ['orders.number', 'customers.name', 'customers.region.country_name'] }],
+    ['a view', { dimensions: ['orders.number', 'customers.name', 'customers_view.region_city'] }],
+  ])('still checks it when the query reads through an alias, in %s', async (_, query) => {
+    const { denied } = await applyRls(query);
+    expect(denied).toBe(true);
+  });
+
+  test('does not check the join keys of the aliased join', async () => {
+    const { query, denied } = await applyRls({ dimensions: ['customers.name', 'customers.region.city'] });
+    expect(denied).toBe(false);
+
+    const { sql } = await getSql(query as any);
+    expect(sql[0]).toContain('"customers__region"');
   });
 });
