@@ -72,8 +72,8 @@ jobs:
   latest-tag-sha:
     uses: ./.github/workflows/latest-tag-sha.yml
 
-  # The jobs of unit, integration-cubestore and integration-smoke unpack this instead of installing and compiling the
-  # same packages each, after they have waited for the native module.
+  # The jobs of unit, integration, integration-cubestore and integration-smoke unpack this instead of installing and
+  # compiling the same packages each, after they have waited for the native module.
   compile-tests:
     needs: [latest-tag-sha]
     if: (needs['latest-tag-sha'].outputs.sha != github.sha)
@@ -82,7 +82,7 @@ jobs:
     strategy:
       matrix:
         # The versions that those jobs use: the install compiles native addons for one version of Node.js
-        node-version: [24.x, 26.x]
+        node-version: [22.x, 24.x, 26.x]
       fail-fast: false
     steps:
       - name: Checkout
@@ -633,7 +633,7 @@ jobs:
           yarn lerna run --concurrency 1 --stream --no-prefix integration:cubestore
 
   integration:
-    needs: [latest-tag-sha, build-native-linux]
+    needs: [latest-tag-sha, compile-tests, build-native-linux]
     runs-on: ubuntu-24.04
     # Firebolt runs its tests three times in one job
     timeout-minutes: ${{ matrix.db == 'firebolt' && 180 || 60 }}
@@ -705,55 +705,9 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
-      - name: Get yarn cache directory path
-        id: yarn-cache-dir-path
-        run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
-        shell: bash
-      # Never saved here: the install below is partial, and every job shares this key
-      - name: Restore yarn cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
-          key: ${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-yarn4-
-      # server-core and postgres-driver bring types that packages compiled below use without declaring them.
-      # postgres-driver is also compiled for all databases: a driver without a tsconfig.json needs what it references.
-      - name: Find the packages to test
-        id: packages
-        env:
-          SCRIPT: integration:${{ matrix.db }}
-        run: |
-          FILES="$(grep -l "\"$SCRIPT\":" packages/*/package.json)"
-          NAMES='@cubejs-backend/server-core @cubejs-backend/postgres-driver'
-          PROJECTS=packages/cubejs-postgres-driver
-          for FILE in $FILES; do
-            NAMES+=" $(jq -r .name "$FILE")"
-            if [ -f "${FILE%/*}/tsconfig.json" ]; then PROJECTS+=" ${FILE%/*}"; fi
-            if [ "$FILE" = packages/cubejs-schema-compiler/package.json ]; then
-              # Its Postgres tests load this driver, which it can't declare: the driver depends on it
-              NAMES+=' @cubejs-backend/ksql-driver'
-              PROJECTS+=' packages/cubejs-ksql-driver'
-            fi
-          done
-          echo "names=$NAMES" >> "$GITHUB_OUTPUT"
-          echo "projects=$PROJECTS" >> "$GITHUB_OUTPUT"
-      - name: Yarn install
-        uses: nick-fields/retry@v4
-        env:
-          CUBESTORE_SKIP_POST_INSTALL: true
-        with:
-          max_attempts: 3
-          retry_on: error
-          retry_wait_seconds: 15
-          timeout_minutes: 20
-          command: yarn workspaces focus cubejs ${{ steps.packages.outputs.names }}
-      - name: Compile the tests
-        env:
-          PROJECTS: ${{ steps.packages.outputs.projects }}
-        run: |
-          # shellcheck disable=SC2086 # one argument per project
-          yarn tsc $PROJECTS
+      - *download-compiled-tests
+      - *download-compiled-tests-again
+      - *unpack-compiled-tests
       - name: Run Integration tests for ${{ matrix.db }} matrix
         id: tests
         uses: nick-fields/retry@v4
@@ -812,7 +766,7 @@ jobs:
           name: coverage-integration-${{ matrix.db }}-${{ matrix.use_tesseract_sql_planner }}
           path: ./combined-integration-${{ matrix.db }}-${{ matrix.use_tesseract_sql_planner }}.lcov
       # On master, only one job at a time can use the Firebolt engine. In jobs of their own, these runs would
-      # wait for each other's checkout, install and compilation too. They run even if the tests above fail.
+      # wait for each other's setup too. They run even if the tests above fail.
       - name: Install Node.js 26.x for Firebolt
         if: &more-firebolt ${{ !cancelled() && matrix.db == 'firebolt' && steps.tests.outcome != 'skipped' }}
         uses: actions/setup-node@v7
