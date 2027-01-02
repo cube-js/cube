@@ -287,7 +287,7 @@ Options of a single request, passed as the `options` argument of most
 | --- | --- | --- |
 | `castNumerics` | `boolean` | Convert values of members of the `number` type in the result of [`load`](#load) and [`subscribe`](#subscribe) from strings to JavaScript numbers. Numbers outside [`Number.MAX_SAFE_INTEGER`][link-mdn-max-safe-integer] and `Number.MIN_SAFE_INTEGER` lose precision, so most data sources return the values as strings. |
 | `cache` | [`CacheMode`](#cachemode) | How Cube uses its cache for this query. Applies to [`load`](#load), [`cubeSql`](#cubesql) and [`cubeSqlStream`](#cubesqlstream). [`subscribe`](#subscribe) ignores it. |
-| `signal` | `AbortSignal` | Cancels the request when aborted. The promise then rejects with a [`RequestError`](#requesterror) whose message is `aborted`. Call `abort()` without a reason: with one, the message can differ (see [Requests and subscriptions](#requests-and-subscriptions)). To stop a subscription, call its [`unsubscribe()`](#subscribe) instead. With a `signal`, the request has no `fetchTimeout`. |
+| `signal` | `AbortSignal` | Cancels the request when aborted. The promise then rejects with a [`RequestError`](#requesterror) whose message is `aborted`. Call `abort()` without a reason: with one, the message can differ (see [Requests and subscriptions](#requests-and-subscriptions)). Over HTTP, it also stops a [subscription](#subscribe): `callback` gets at most one error for it, up to `pollInterval` after the abort. With a `signal`, the request has no `fetchTimeout`. |
 | `progressCallback` | `(progress: ProgressResult) => void` | Called with a [`ProgressResult`](#progressresult) each time Cube reports that the query is still running. Use it to tell users that a query is slow. |
 | `mutexObj`, `mutexKey` | `object`, `string` | Keep only the latest of several requests. When requests share a `mutexObj` and a `mutexKey`, every one but the last resolves with `null`. Use it when, for example, a chart reloads on every filter change. `mutexKey` is `default` by default. |
 | `baseRequestId` | `string` | Prefix of the [request ID][ref-request-id] that Cube logs: over HTTP, Cube gets `<baseRequestId>-span-1`, then `-span-2` and so on for each retry or poll. Use a random, unique value. A random UUID by default. |
@@ -950,11 +950,9 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
   `networkErrorRetries` applies to it, but the retries fail without reaching Cube.
   They only delay the error by `pollInterval` seconds each.
 - Over HTTP, [`subscribe`](#subscribe) has one timeout for all its polls. Once
-  `fetchTimeout` or an `AbortSignal.timeout()` in its `signal` runs out, every later
-  poll fails with `network Error`. Subscribe with a client that has no `fetchTimeout`,
-  and don't pass a timeout in the `signal`.
-- Over HTTP, aborting the `signal` of a [`subscribe`](#subscribe) call doesn't stop
-  it: `callback` gets an error on every poll. Call `unsubscribe()` instead.
+  `fetchTimeout` runs out, every later poll fails with `network Error`. Once an
+  `AbortSignal.timeout()` in its `signal` runs out, the subscription stops. Subscribe
+  with a client that has no `fetchTimeout`, and don't pass a timeout in the `signal`.
 - Over HTTP, `callback` can run once more after you call `unsubscribe()`, with the
   result of the request in progress or of the next poll. Set a flag when you
   unsubscribe, and ignore later calls.

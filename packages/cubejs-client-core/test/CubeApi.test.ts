@@ -1650,3 +1650,120 @@ describe('CubeApi subscribe with a token function', () => {
     expect(transport.authorization).toBe('T1');
   });
 });
+
+describe('CubeApi subscribe with a signal over HTTP', () => {
+  const query: Query = { measures: ['Orders.count'] };
+  const pollInterval = 0.01;
+  // Long enough for several more polls
+  const waitForPolls = () => new Promise(resolve => setTimeout(resolve, pollInterval * 1000 * 10));
+
+  // Like `fetch`: fails when the signal is aborted. Requests after the first `answered` ones stay pending
+  const mockFetch = (answered = Infinity) => {
+    let requests = 0;
+    return vi.spyOn(globalThis, 'fetch').mockImplementation((_url, init) => new Promise((resolve, reject) => {
+      const signal = init!.signal!;
+      const fail = () => reject(signal.reason);
+      if (signal.aborted) {
+        fail();
+        return;
+      }
+      signal.addEventListener('abort', fail);
+      if (++requests <= answered) {
+        resolve(new Response(JSON.stringify(DescriptiveQueryResponse)));
+      }
+    }));
+  };
+
+  const createApi = (options = {}, token: string | (() => Promise<string>) = 'token') => new CubeApi(token, {
+    apiUrl: 'http://localhost:4000/cubejs-api/v1',
+    pollInterval,
+    ...options,
+  });
+
+  const errorsOf = (callback: any) => callback.mock.calls.map(([e]: any) => e?.message).filter(Boolean);
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  test('an abort during a request reports one error and stops polling', async () => {
+    const fetchMock = mockFetch(1);
+    const controller = new AbortController();
+    const callback = vi.fn();
+    createApi().subscribe(query, { signal: controller.signal }, callback);
+
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    controller.abort();
+    await waitForPolls();
+
+    expect(errorsOf(callback)).toEqual(['aborted']);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  test('an abort between polls reports one error and stops polling', async () => {
+    mockFetch();
+    const controller = new AbortController();
+    const callback = vi.fn();
+    createApi().subscribe(query, { signal: controller.signal }, callback);
+
+    await vi.waitFor(() => expect(callback).toHaveBeenCalledWith(null, expect.any(ResultSet)));
+    // The callback has returned, so the subscription waits for its next poll
+    controller.abort();
+    await waitForPolls();
+
+    expect(errorsOf(callback)).toEqual(['aborted']);
+  });
+
+  test('an abort in the callback stops polling', async () => {
+    const fetchMock = mockFetch();
+    const controller = new AbortController();
+    const callback = vi.fn(() => controller.abort());
+    createApi().subscribe(query, { signal: controller.signal }, callback);
+
+    await vi.waitFor(() => expect(callback).toHaveBeenCalled());
+    await waitForPolls();
+
+    expect(callback).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  test('aborting the signal of the client stops polling', async () => {
+    const fetchMock = mockFetch(1);
+    const controller = new AbortController();
+    const callback = vi.fn();
+    createApi({ signal: controller.signal }).subscribe(query, {}, callback);
+
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    controller.abort();
+    await waitForPolls();
+
+    expect(errorsOf(callback)).toEqual(['aborted']);
+  });
+
+  test('the signal of a call takes precedence over the signal of the client', async () => {
+    const fetchMock = mockFetch();
+    const callback = vi.fn();
+    const subscription = createApi({ signal: AbortSignal.abort() })
+      .subscribe(query, { signal: new AbortController().signal }, callback);
+
+    await vi.waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(3));
+    await subscription.unsubscribe();
+
+    expect(errorsOf(callback)).toEqual([]);
+  });
+
+  test('an abort stops the retries of a token function that throws', async () => {
+    const controller = new AbortController();
+    const token = vi.fn(async () => {
+      throw new Error('no token');
+    });
+    const callback = vi.fn(() => controller.abort());
+    createApi({}, token).subscribe(query, { signal: controller.signal }, callback);
+
+    await vi.waitFor(() => expect(callback).toHaveBeenCalled());
+    await waitForPolls();
+
+    expect(token).toHaveBeenCalledTimes(1);
+    expect(errorsOf(callback)).toEqual(['no token']);
+  });
+});
