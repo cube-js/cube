@@ -281,9 +281,9 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
 
         return callback(result, () => {
           // The server runs a subscription again by itself, and any other method once per message,
-          // so a retry after `Continue wait` has to send the message again. After a result, the
-          // next heartbeat does
-          if (method !== 'subscribe' && result.isContinueWait() && transport.ws) {
+          // so a retry after `Continue wait` has to send the message again, unless the heartbeat
+          // already did. After a result, the next heartbeat does
+          if (method !== 'subscribe' && result.isContinueWait() && !subscription.inFlight && transport.ws) {
             delete transport.ws.messageIdSent[message.messageId];
           }
 

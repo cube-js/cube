@@ -81,6 +81,26 @@ describe('Continue wait', () => {
     expect(requests).toHaveLength(1);
   });
 
+  it('a late retry is not sent when the heartbeat has sent the request again', async () => {
+    onRequest = (reply, requestNumber) => {
+      if (requestNumber === 1) {
+        reply(continueWait);
+      }
+    };
+
+    createApi(0.5);
+    const request = transport.request('load', { query });
+    // As when the token function takes longer than a heartbeat
+    request.subscribe(async (_response, next) => {
+      await sleep(700);
+      return next();
+    });
+    await sleep(1200);
+    await request.unsubscribe!();
+
+    expect(requests).toHaveLength(2);
+  });
+
   it('load() with `subscribe: true` repeats after a result only on the heartbeat', async () => {
     onRequest = reply => reply(loadResponse);
 

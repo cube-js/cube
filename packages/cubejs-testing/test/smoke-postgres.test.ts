@@ -323,9 +323,9 @@ describe('postgres over WebSocket', () => {
         cubejsConfig: 'websocket/cube.js',
       },
     );
-    const { apiUrl } = birdbox.configuration;
+    const { apiUrl, wsUrl } = birdbox.configuration;
     transport = new WebSocketTransport({
-      apiUrl: new URL('/', apiUrl.replace(/^http/, 'ws')).toString(),
+      apiUrl: wsUrl,
       authorization: DEFAULT_API_TOKEN,
     });
     client = new CubeApi({ apiUrl, transport });
