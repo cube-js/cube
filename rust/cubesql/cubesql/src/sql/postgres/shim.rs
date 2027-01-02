@@ -2252,9 +2252,23 @@ mod tests {
         TcpStream,
         tokio::task::JoinHandle<Result<(), ConnectionError>>,
     ) {
+        let config = crate::config::ConfigObjImpl {
+            pg_auth_timeout_secs,
+            ..crate::config::ConfigObjImpl::default()
+        };
+
+        run_shim_with_config(config, auth).await
+    }
+
+    async fn run_shim_with_config(
+        config: crate::config::ConfigObjImpl,
+        auth: Arc<dyn crate::sql::SqlAuthService>,
+    ) -> (
+        TcpStream,
+        tokio::task::JoinHandle<Result<(), ConnectionError>>,
+    ) {
         use crate::{
             compile::test::{get_test_tenant_ctx, get_test_transport},
-            config::ConfigObjImpl,
             sql::{
                 compiler_cache::CompilerCacheImpl,
                 postgres::pg_auth_service::PostgresAuthServiceDefaultImpl, ServerManager,
@@ -2263,10 +2277,7 @@ mod tests {
             telemetry::SessionLogger,
         };
 
-        let config_obj = Arc::new(ConfigObjImpl {
-            pg_auth_timeout_secs,
-            ..ConfigObjImpl::default()
-        });
+        let config_obj = Arc::new(config);
         let transport = get_test_transport(get_test_tenant_ctx());
         let server = Arc::new(ServerManager::new(
             auth,
@@ -2410,6 +2421,93 @@ mod tests {
             auth_request_databases(startup_packet()).await,
             vec![None, None]
         );
+    }
+
+    #[tokio::test]
+    async fn test_reauthentication_gets_current_context() {
+        use crate::sql::{
+            AuthContextRef, AuthenticateResponse, HttpAuthContext, SqlAuthService,
+            SqlAuthServiceAuthenticateRequest,
+        };
+
+        fn response(access_token: &str, password: Option<String>) -> AuthenticateResponse {
+            AuthenticateResponse {
+                context: Arc::new(HttpAuthContext {
+                    access_token: access_token.to_string(),
+                    base_path: "fake".to_string(),
+                }),
+                password,
+                skip_password_check: false,
+            }
+        }
+
+        #[derive(Debug, Default)]
+        struct RecordingSqlAuth {
+            current_tokens: std::sync::Mutex<Vec<Option<String>>>,
+        }
+
+        #[async_trait::async_trait]
+        impl SqlAuthService for RecordingSqlAuth {
+            async fn authenticate(
+                &self,
+                _request: SqlAuthServiceAuthenticateRequest,
+                _user: Option<String>,
+                password: Option<String>,
+            ) -> Result<AuthenticateResponse, CubeError> {
+                Ok(response("sign-in", password))
+            }
+
+            async fn reauthenticate(
+                &self,
+                _request: SqlAuthServiceAuthenticateRequest,
+                _user: Option<String>,
+                current: Option<AuthContextRef>,
+            ) -> Result<AuthenticateResponse, CubeError> {
+                let token = current.and_then(|context| {
+                    context
+                        .as_any()
+                        .downcast_ref::<HttpAuthContext>()
+                        .map(|context| context.access_token.clone())
+                });
+                self.current_tokens.lock().unwrap().push(token);
+
+                Ok(response("reauthenticated", None))
+            }
+        }
+
+        for (auth_expire_secs, query) in [
+            (300, b"SET USER = 'good_user'\0".as_slice()),
+            // Every context is expired by the time a query runs
+            (0, b"SELECT 1\0".as_slice()),
+        ] {
+            let auth = Arc::new(RecordingSqlAuth::default());
+            let config = crate::config::ConfigObjImpl {
+                auth_expire_secs,
+                ..crate::config::ConfigObjImpl::default()
+            };
+            let (mut client, handle) = run_shim_with_config(config, auth.clone()).await;
+
+            client.write_all(&startup_packet()).await.unwrap();
+            client
+                .write_all(&frontend_message(b'p', b"pass\0"))
+                .await
+                .unwrap();
+            read_until_ready_for_query(&mut client).await;
+
+            client
+                .write_all(&frontend_message(b'Q', query))
+                .await
+                .unwrap();
+            read_until_ready_for_query(&mut client).await;
+
+            drop(client);
+            handle.await.unwrap().unwrap();
+
+            assert_eq!(
+                auth.current_tokens.lock().unwrap().first(),
+                Some(&Some("sign-in".to_string()))
+            );
+        }
     }
 
     #[tokio::test]

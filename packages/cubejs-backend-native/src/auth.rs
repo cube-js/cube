@@ -1,7 +1,10 @@
 use async_trait::async_trait;
 use cubesql::{
     di_service,
-    sql::{AuthContext, AuthenticateResponse, SqlAuthService, SqlAuthServiceAuthenticateRequest},
+    sql::{
+        AuthContext, AuthContextRef, AuthenticateResponse, SqlAuthService,
+        SqlAuthServiceAuthenticateRequest,
+    },
     transport::LoadRequestMeta,
     CubeError,
 };
@@ -18,6 +21,7 @@ use crate::gateway::{
     GatewayAuthContext, GatewayAuthContextRef, GatewayAuthService, GatewayAuthenticateResponse,
     GatewayCheckAuthRequest,
 };
+use crate::transport::SessionContext;
 use crate::utils::NonDebugInRelease;
 
 #[derive(Debug)]
@@ -64,6 +68,9 @@ struct CheckSQLAuthTransportRequest {
     request: TransportAuthRequest,
     user: Option<String>,
     password: Option<String>,
+    // The session so far, when it is authenticated again; absent on sign-in
+    #[serde(skip_serializing_if = "Option::is_none")]
+    session: Option<SessionContext>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -137,6 +144,33 @@ impl SqlAuthService for NodeBridgeAuthService {
         user: Option<String>,
         password: Option<String>,
     ) -> Result<AuthenticateResponse, CubeError> {
+        self.check_sql_auth(request, user, password, None).await
+    }
+
+    async fn reauthenticate(
+        &self,
+        request: SqlAuthServiceAuthenticateRequest,
+        user: Option<String>,
+        current: Option<AuthContextRef>,
+    ) -> Result<AuthenticateResponse, CubeError> {
+        let session = current.as_ref().map(|context| SessionContext {
+            user: context.user().cloned(),
+            superuser: context.superuser(),
+            security_context: context.security_context().cloned(),
+        });
+
+        self.check_sql_auth(request, user, None, session).await
+    }
+}
+
+impl NodeBridgeAuthService {
+    async fn check_sql_auth(
+        &self,
+        request: SqlAuthServiceAuthenticateRequest,
+        user: Option<String>,
+        password: Option<String>,
+        session: Option<SessionContext>,
+    ) -> Result<AuthenticateResponse, CubeError> {
         trace!("[sql auth] Request ->");
 
         let request_id = Uuid::new_v4().to_string();
@@ -157,6 +191,7 @@ impl SqlAuthService for NodeBridgeAuthService {
             },
             user: user.clone(),
             password: password.clone(),
+            session,
         })?;
         let response: CheckSQLAuthTransportResponse = call_js_with_channel_as_callback(
             self.channel.clone(),

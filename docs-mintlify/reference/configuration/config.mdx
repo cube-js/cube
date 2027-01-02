@@ -1670,6 +1670,13 @@ seconds old. In these later calls, the function gets no password: the argument i
 `None` in Python, and `null` or `undefined` in JavaScript. Cube then doesn't check
 the returned `password`.
 
+In these later calls, the request has a `session` with the `user`, `superuser` and
+`securityContext` that the session had before the call. Use it to keep something
+you only know at sign-in, such as how the user signed in. When the session changes
+its user, `session` still describes the previous user, so copy only the fields you
+need: returning its `securityContext` or `superuser` gives the new user the
+previous user's access.
+
 If your function validates passwords, let it accept calls with no password, but
 don't return `skipPasswordCheck: true` for them. NTLM sign-ins to the DAX API have
 no password either, and Cube would accept them unchecked. An empty string is a

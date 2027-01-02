@@ -157,7 +157,7 @@ export class SQLServer {
         const canSwitch = session.superuser || await canSwitchSqlUser(session.user, request.meta.changeUser);
         if (canSwitch) {
           userForContext = request.meta.changeUser;
-          const current = await checkSqlAuth({ ...request, ...sqlAuthRequest }, userForContext, null);
+          const current = await checkSqlAuth({ ...request, ...sqlAuthRequest, session }, userForContext, null);
           securityContext = current.securityContext;
         } else {
           throw new Error(
@@ -185,9 +185,13 @@ export class SQLServer {
           securityContext
         };
       },
-      checkSqlAuth: async ({ request, user, password }) => {
+      checkSqlAuth: async ({ request, user, password, session }) => {
         try {
-          const { password: returnedPassword, superuser, securityContext, skipPasswordCheck } = await checkSqlAuth(request, user, password);
+          const { password: returnedPassword, superuser, securityContext, skipPasswordCheck } = await checkSqlAuth(
+            session ? { ...request, session } : request,
+            user,
+            password
+          );
 
           return {
             password: returnedPassword,

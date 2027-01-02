@@ -64,6 +64,8 @@ export interface CheckSQLAuthPayload {
   request: Request<BaseMeta>,
   user: string | null,
   password: string | null,
+  /** The session so far, when it is authenticated again; absent on sign-in */
+  session?: SessionContext,
 }
 
 export interface SessionContext {
