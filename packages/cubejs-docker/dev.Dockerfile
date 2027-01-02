@@ -80,11 +80,11 @@ COPY packages/cubejs-databricks-jdbc-driver/package.json packages/cubejs-databri
 RUN mkdir packages/cubejs-databricks-jdbc-driver/bin
 RUN echo '#!/usr/bin/env node' > packages/cubejs-databricks-jdbc-driver/bin/post-install
 
-# Downloads the packages into the cache while apt installs what compiles some of them. Yarn has no command
-# that only does this, but with pnp it doesn't write a node_modules.
-FROM manifests AS fetch
+# Only compiles the packages, so it skips the install scripts. The production install below runs them for the image.
+# Without the scripts, it needs nothing from apt, so it doesn't wait for the base stage.
+FROM manifests AS deps
 RUN --mount=type=cache,target=/usr/local/share/.cache/yarn4,sharing=locked \
-    YARN_NODE_LINKER=pnp yarn install --mode=skip-build
+    yarn install --mode=skip-build
 
 # A project of its own, with its own yarn.lock, so it builds next to everything else.
 FROM node_env AS vizard
@@ -114,13 +114,6 @@ RUN DEBIAN_FRONTEND=noninteractive \
 ENV npm_config_nodedir=/usr/local
 
 COPY --from=manifests /cubejs .
-
-FROM base AS deps
-# Only compiles the packages, so it skips the install scripts. The production install below runs them for the image.
-# Binding a file from fetch only orders this after it, so that the packages are in the cache.
-RUN --mount=type=cache,target=/usr/local/share/.cache/yarn4,sharing=locked \
-    --mount=type=bind,from=fetch,source=/cubejs/yarn.lock,target=/tmp/fetched \
-    yarn install --mode=skip-build
 
 FROM base AS prod_base_dependencies
 # Binding a file from deps only orders this after the full install, which warms the cache; Yarn still downloads if the mount was evicted.
@@ -187,15 +180,18 @@ COPY packages/cubejs-client-ngx/ packages/cubejs-client-ngx/
 COPY packages/cubejs-client-ws-transport/ packages/cubejs-client-ws-transport/
 COPY packages/cubejs-playground/ packages/cubejs-playground/
 
-RUN yarn build
+# `yarn build` in two steps, because tsc below needs only the types of the clients and not their bundles
+RUN yarn tsc packages/cubejs-client-core packages/cubejs-client-react
 # One tsc for all packages: a tsc per package parses the shared types again each time. tsconfig.json also lists packages
-# that aren't copied. The playground and ngx aren't in it, so they build at the same time. The playground runs its build
-# script without vizard, which has its own stage, and without the first tsc, which only checks what build:lib compiles.
+# that aren't copied. The bundles, the playground and ngx aren't in it, so they build at the same time. The playground reads
+# the bundles. It runs its build script without vizard, which has its own stage, and without the first tsc, which only
+# checks what build:lib compiles.
 RUN --mount=type=bind,source=tsconfig.json,target=tsconfig.json \
     --mount=type=bind,from=vizard,source=/vizard.tar,target=/vizard.tar \
     tar -xf /vizard.tar && cp -R packages/cubejs-playground/vizard/build packages/cubejs-playground/public/vizard || exit 1; \
     PROJECTS="$(node -p "require('./tsconfig.json').references.map((r) => r.path).filter(require('fs').existsSync).join(' ')")"; \
     yarn tsc $PROJECTS & TSC=$!; \
+    yarn rollup -c || exit 1; \
     yarn lerna run build --scope @cubejs-client/ngx & NGX=$!; \
     yarn workspace @cubejs-client/playground run build:playground \
     && yarn workspace @cubejs-client/playground run build:lib && wait $NGX && wait $TSC
