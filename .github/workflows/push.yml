@@ -636,15 +636,16 @@ jobs:
 #            'vertica'
         ]
         use_tesseract_sql_planner: [ true ]
+        # The 24.x job of Firebolt also tests the other versions, see the steps at its end
+        exclude:
+          - db: firebolt
+            node-version: 26.x
         include:
           - db: postgres
             node-version: 24.x
             use_tesseract_sql_planner: false
           - db: mssql
             node-version: 24.x
-            use_tesseract_sql_planner: false
-          - db: firebolt
-            node-version: 22.x
             use_tesseract_sql_planner: false
           - db: mysql
             node-version: 22.x
@@ -720,6 +721,7 @@ jobs:
           # shellcheck disable=SC2086 # one argument per project
           yarn tsc $PROJECTS
       - name: Run Integration tests for ${{ matrix.db }} matrix
+        id: tests
         uses: nick-fields/retry@v4
         with:
           max_attempts: 3
@@ -773,6 +775,50 @@ jobs:
         with:
           name: coverage-integration-${{ matrix.db }}-${{ matrix.use_tesseract_sql_planner }}
           path: ./combined-integration-${{ matrix.db }}-${{ matrix.use_tesseract_sql_planner }}.lcov
+      # On master, only one job at a time can use the Firebolt engine. In jobs of their own, these runs would
+      # wait for each other's checkout, install and compilation too. They run even if the tests above fail.
+      - name: Install Node.js 26.x for Firebolt
+        if: ${{ !cancelled() && matrix.db == 'firebolt' && steps.tests.outcome != 'skipped' }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26.x
+      - name: Run Integration tests for firebolt on Node.js 26.x
+        if: ${{ !cancelled() && matrix.db == 'firebolt' && steps.tests.outcome != 'skipped' }}
+        uses: nick-fields/retry@v4
+        with:
+          max_attempts: 3
+          retry_on: error
+          retry_wait_seconds: 15
+          timeout_minutes: 30
+          command: node --version && ./.github/actions/integration/firebolt.sh
+        env:
+          CUBEJS_TESSERACT_SQL_PLANNER: true
+          DRIVERS_TESTS_FIREBOLT_CUBEJS_FIREBOLT_ENGINE_NAME: ${{ secrets.DRIVERS_TESTS_FIREBOLT_CUBEJS_FIREBOLT_ENGINE_NAME }}
+          DRIVERS_TESTS_FIREBOLT_CUBEJS_DB_NAME: ${{ secrets.DRIVERS_TESTS_FIREBOLT_CUBEJS_DB_NAME }}
+          DRIVERS_TESTS_FIREBOLT_CUBEJS_FIREBOLT_ACCOUNT: ${{ secrets.DRIVERS_TESTS_FIREBOLT_CUBEJS_FIREBOLT_ACCOUNT }}
+          DRIVERS_TESTS_FIREBOLT_CUBEJS_DB_USER: ${{ secrets.DRIVERS_TESTS_FIREBOLT_CUBEJS_DB_USER }}
+          DRIVERS_TESTS_FIREBOLT_CUBEJS_DB_PASS: ${{ secrets.DRIVERS_TESTS_FIREBOLT_CUBEJS_DB_PASS }}
+      - name: Install Node.js 22.x for Firebolt
+        if: ${{ !cancelled() && matrix.db == 'firebolt' && steps.tests.outcome != 'skipped' }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22.x
+      - name: Run Integration tests for firebolt on Node.js 22.x with the legacy planner
+        if: ${{ !cancelled() && matrix.db == 'firebolt' && steps.tests.outcome != 'skipped' }}
+        uses: nick-fields/retry@v4
+        with:
+          max_attempts: 3
+          retry_on: error
+          retry_wait_seconds: 15
+          timeout_minutes: 30
+          command: node --version && ./.github/actions/integration/firebolt.sh
+        env:
+          CUBEJS_TESSERACT_SQL_PLANNER: false
+          DRIVERS_TESTS_FIREBOLT_CUBEJS_FIREBOLT_ENGINE_NAME: ${{ secrets.DRIVERS_TESTS_FIREBOLT_CUBEJS_FIREBOLT_ENGINE_NAME }}
+          DRIVERS_TESTS_FIREBOLT_CUBEJS_DB_NAME: ${{ secrets.DRIVERS_TESTS_FIREBOLT_CUBEJS_DB_NAME }}
+          DRIVERS_TESTS_FIREBOLT_CUBEJS_FIREBOLT_ACCOUNT: ${{ secrets.DRIVERS_TESTS_FIREBOLT_CUBEJS_FIREBOLT_ACCOUNT }}
+          DRIVERS_TESTS_FIREBOLT_CUBEJS_DB_USER: ${{ secrets.DRIVERS_TESTS_FIREBOLT_CUBEJS_DB_USER }}
+          DRIVERS_TESTS_FIREBOLT_CUBEJS_DB_PASS: ${{ secrets.DRIVERS_TESTS_FIREBOLT_CUBEJS_DB_PASS }}
 
   integration-smoke:
     needs: [latest-tag-sha, build-cubestore, build-native-linux]
