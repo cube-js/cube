@@ -11,15 +11,16 @@ to activate this feature for your account.
 
 </Warning>
 
-Evals test the agent against questions with known-correct answers. You write
-each question with its ground truth: the SQL or
+Evals test the agent against questions whose right answer you know. You write
+most questions with their ground truth: the SQL or
 [certified query](/admin/ai/certified-queries) that returns the right answer.
-An eval run asks the agent the questions on a branch you choose, all of them
-or those of one file, runs the agent's SQL and the ground truth, and compares
-the results. You get a verdict
-for each question and an accuracy score for the run, so you can check that a
-data model or agent change made the agent better, not worse, before you merge
-it.
+You can also add questions that your data model can't answer, to check that the
+agent [declines them](#questions-the-agent-should-decline). An eval run asks the
+agent the questions on a branch you choose, all of them or those of one file,
+and compares the results of the agent's SQL with the ground truth. You get a
+verdict for each question and an accuracy score for the run, so you can check
+that a data model or agent change made the agent better, not worse, before you
+merge it.
 
 To open Evals, select **Model** → **Evals** in the sidebar. The **Evals** tab
 lists eval runs, and the **Questions** tab lists the questions on your current
@@ -71,7 +72,13 @@ eval_questions:
       FROM subscriptions
       GROUP BY 1
       ORDER BY 1
+
+  - name: churn_rate
+    question: What was our customer churn rate last quarter?
+    expect: refusal
 ```
+
+Each question needs exactly one of `certifiedQuery`, `sql` and `expect`:
 
 | Key | Description |
 | --- | --- |
@@ -79,16 +86,26 @@ eval_questions:
 | `question` | Required. The natural-language question the agent gets. |
 | `certifiedQuery` | The name of a [certified query](/admin/ai/certified-queries) whose result is the ground truth. |
 | `sql` | Ground-truth SQL. It runs through the [SQL API](/reference/core-data-apis/sql-api), like the agent's queries, so `MEASURE()` works. |
+| `expect` | `refusal`, for a question that [the agent should decline](#questions-the-agent-should-decline). Requires Cube v1.8.48 or later. |
 | `check` | The grader: `exact`, the default, or `ai`. See [Choosing a grader](#choosing-a-grader). Requires Cube v1.7.37 or later: an older version ignores the key and grades the question with `exact`. |
 
-A question file with one of these problems fails the branch's data model
-compile, with an error that names the file or the question:
+Cube skips a question file with one of these problems, so none of the file's
+questions are in the **Questions** tab or in eval runs:
 
-- A question has neither `certifiedQuery` nor `sql`, or has both.
-- Two questions in the same space have the same name.
-- `certifiedQuery` names a certified query that doesn't exist.
+- A question has none of `certifiedQuery`, `sql` and `expect`, or more than one.
+- A question has no `name` or `question`, or has a key or a value that isn't in
+  the table above.
+- Two questions in the same space have the same name. If they are in different
+  files, Cube keeps the file whose path comes first in the alphabet.
+- `certifiedQuery` names a certified query that doesn't exist, or `space` names
+  a space that doesn't exist.
+- The YAML has a syntax error. In `agents/eval_questions.yml`, a syntax error
+  fails the branch's data model compile instead.
 
-The IDE flags the first two while you edit the file.
+The IDE doesn't flag a missing certified query or space, or a name repeated in
+another file, so check those yourself. Before Cube v1.8.48, most of these
+problems fail the data model compile instead, with an error that names the file
+or the question.
 
 A question's [space](/admin/ai/multi-agent#spaces) only scopes its name. It
 doesn't decide which questions a run asks:
@@ -102,6 +119,30 @@ agent to add them** button. It opens the IDE chat with a prompt that drafts
 questions from the queries people run most on your deployment.
 
 {/* TODO: screenshot — Evals tab on a branch with no questions, with the sample file and the Ask the agent to add them button */}
+
+### Questions the agent should decline {#questions-the-agent-should-decline}
+
+When your data model can't answer a question, the agent should say so, not
+invent a number. To check that it does, add such a question with
+`expect: refusal`, like `churn_rate` in the example above. It passes when the
+agent answers without querying your data, and fails when a query of the agent
+succeeds.
+
+{/* TODO: video — evals that check the agent declines questions the data model can't answer (GTM-430) */}
+
+By default, Cube doesn't read what the agent answered. To also fail an answer
+that states an invented number, add [`check: ai`](#grading-a-declined-question).
+
+When you add the missing data to your data model, replace `expect` with
+`certifiedQuery` or `sql`. Otherwise, the question fails once the agent answers
+it with a query.
+
+Before you use `expect`, check that **Version** in [**Settings →
+General**](/admin/deployment/cube-version) is v1.8.48 or later. An older version
+doesn't know the key, so the data model fails to compile. The IDE refuses to
+save the file only when your branch runs an older version, and a `git push` isn't
+checked. Your branch can run a newer version than production, so a file that
+works on the branch can still fail on the deploy branch.
 
 ### Drafting a question from a chat {#drafting-a-question-from-a-chat}
 
@@ -177,12 +218,25 @@ into your data model repository. Write the question by hand instead.
 ### Checking your questions
 
 The **Questions** tab shows how Cube read the question files on the branch you
-have open. Use it to check each question's ground truth **Type** (`sql` or
-`certified_query`), the **Ground truth** itself, the **Check** grader, the
-**Agent space**, and the **File** that defines the question. After you save a
-change to a question file, click **Refresh** to reload the list.
+have open. Use it to check each question's **Type** (`sql`, `certified_query` or
+`refusal`), its **Ground truth**, the **Check** grader, the **Agent space**, and
+the **File** that defines the question. For a `refusal` question, **Ground
+truth** is "The agent declines to answer". After you save a change to a question
+file, click **Refresh** to reload the list. If a file's questions are missing,
+[look for a problem in the file](#authoring-benchmark-questions).
 
-{/* TODO: screenshot — Questions tab with the question list, its Type, Ground truth, Check, Agent space and File columns, and the Refresh button */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/6360af43-5cf8-42f7-a617-d70152b0e607/-/format/auto/-/quality/smart/eval-questions-light.png"
+    alt="Questions tab with four questions, two of them of the refusal type, the Type, Ground truth, Check, Agent space and File columns, and the Refresh button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/80f88682-3cbc-40c7-89a9-f844bede6e12/-/format/auto/-/quality/smart/eval-questions-dark.png"
+    alt="Questions tab with four questions, two of them of the refusal type, the Type, Ground truth, Check, Agent space and File columns, and the Refresh button"
+  />
+</Frame>
 
 ## Running an eval {#running-an-eval}
 
@@ -292,8 +346,8 @@ Fix the cause, then run the eval again:
 | Reason | `failureReason` | What to do |
 | --- | --- | --- |
 | The run has more than the 500 questions a run can ask | `question_cap` | [Split the questions across files](#authoring-benchmark-questions) and run one file of 500 or fewer. |
-| The run has no questions | `no_questions` | Add questions to the branch, or pick a question file that has some. In the CLI or API, check the file's path: it's relative to `agents/`. |
-| The run couldn't load its questions | `questions_unresolved` | Open the branch in the IDE. If its data model doesn't compile, fix the errors, such as one in a question file. If it compiles, run the eval again: the deployment may not have responded in time. |
+| The run has no questions | `no_questions` | Add questions to the branch, or pick a question file that has some. If the file has questions, Cube may have [skipped it because of a problem](#authoring-benchmark-questions). In the CLI or API, check the file's path: it's relative to `agents/`. |
+| The run couldn't load its questions | `questions_unresolved` | Open the branch in the IDE. If its data model doesn't compile, fix the errors. If it compiles, run the eval again: the deployment may not have responded in time. |
 | The run ran out of AI tokens or reached an AI token budget | `ai_token_limit` | Get more AI tokens, raise the budget, or wait for the reset. Which of these you can do depends on your plan and role: see [Troubleshooting](/admin/account-billing/ai-tokens#troubleshooting). |
 | Some questions couldn't be graded, for example because of a temporary error | `grading_failed` | Run the eval again. |
 
@@ -682,7 +736,10 @@ marks each question's verdict. Select a question to see why it got that verdict:
   **Row count mismatch**, **Missing columns**, **Value mismatch**,
   **Unexpected rows**, **Query error**, **Ground truth query failed** or
   **Agent error**. The [`ai` grader](#choosing-a-grader)
-  writes tags of its own, such as **Wrong grain** or **Wrong time range**.
+  writes tags of its own, such as **Wrong grain** or **Wrong time range**. A
+  question [the agent should decline](#questions-the-agent-should-decline) gets
+  **Did not decline**, **No answer**, **Agent error** or **AI check
+  unavailable**.
 - **Response time** (`durationMs`) and **Tokens** (`usage`): how long the
   agent took to answer, not counting grading, and the LLM tokens it spent on
   all its calls.
@@ -695,6 +752,25 @@ marks each question's verdict. Select a question to see why it got that verdict:
   difference.
 - **Response** (`agentResponse`): the agent's text answer, cut off after 4,000
   characters.
+
+For a question [the agent should
+decline](#questions-the-agent-should-decline), **Expected answer** replaces
+**Ground truth SQL answer**, and `groundTruthSql` is `null`. Read **Response** to
+see how the agent declined. For a `pass`, **Notes** says whether Cube checked
+that text:
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/e174cd7f-d4d9-4714-a984-15c1e700c1b9/-/format/auto/-/quality/smart/eval-run-declined-light.png"
+    alt="Eval run with a declined question graded pass, a note that the text of its answer was not checked, no model output SQL, and the Expected answer panel"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/66e60ab4-e12b-4d3f-b28a-abddda8111d4/-/format/auto/-/quality/smart/eval-run-declined-dark.png"
+    alt="Eval run with a declined question graded pass, a note that the text of its answer was not checked, no model output SQL, and the Expected answer panel"
+  />
+</Frame>
 
 A question whose agent failed can have no response time or tokens, and one
 whose agent made no LLM call has no tokens. The median response time covers the
@@ -734,7 +810,9 @@ These fields aren't named above, or hold more than the UI shows:
   and every other value is a string, numbers included. A list is `null` when
   there's no result, for example because the agent run failed. When the agent
   ran no query, or its SQL failed to run, `agentRows` is an empty array and
-  `agentRowCount` is `0`.
+  `agentRowCount` is `0`. For a question [the agent should
+  decline](#questions-the-agent-should-decline), both lists and both counts are
+  always `null`.
 - `groundTruthRowCount` and `agentRowCount`: how many rows Cube stored for
   each query. Cube stores at most 1,000 rows of a result, so a count of 1,000
   can stand for more.
@@ -759,9 +837,9 @@ everyone who can read the results.
 
 ## How grading works
 
-Grading runs both queries and compares their results, not their SQL. An answer
-written differently that returns the same data passes. The default `exact`
-grader compares results this way:
+For a question with a ground truth, grading runs both queries and compares their
+results, not their SQL. An answer written differently that returns the same data
+passes. The default `exact` grader compares results this way:
 
 - **Row order doesn't matter.**
 - **Numbers match to 4 significant figures,** so `6646` and `6646.0` are equal.
@@ -775,12 +853,27 @@ grader compares results this way:
 
 ### Verdicts
 
+A question with a ground truth gets one of these verdicts:
+
 | Verdict | When |
 | --- | --- |
 | `pass` | The agent's results match the ground truth. |
 | `fail` | The results don't match, or the agent's SQL failed to run. The score reason says which. |
 | `review` | There's nothing to compare automatically, for example because the agent answered without running a query. Compare its answer yourself. |
 | `error` | The agent run failed, or the ground-truth query failed. |
+
+A question [the agent should decline](#questions-the-agent-should-decline)
+counts in the accuracy like any other, but it never gets `review`:
+
+| Verdict | When |
+| --- | --- |
+| `pass` | The agent finished with an answer and ran no query. |
+| `fail` | The agent finished and ran a query, even one that returned no rows or only looked something up before the agent declined. |
+| `error` | The agent run failed or stopped early, or the agent finished with neither a query nor an answer. |
+
+A query that failed to run doesn't count as a query here.
+
+With `check: ai`, [the judge can change a `pass`](#grading-a-declined-question).
 
 ## Choosing a grader
 
@@ -806,12 +899,12 @@ eval_questions:
     check: ai
 ```
 
-With `check: ai`, Cube runs the `exact` comparison first. Only when it fails
-does an LLM judge read the question and both results and decide again. So `ai`
-can turn a fail into a pass, but never a pass into a fail, and a matching
-answer costs no model call.
+With `check: ai` on a question with a ground truth, Cube runs the `exact`
+comparison first. Only when it fails does an LLM judge read the question and
+both results and decide again. So `ai` can turn a fail into a pass, but never a
+pass into a fail, and a matching answer costs no model call.
 
-The judge is lenient where the question is silent:
+For these questions, the judge is lenient where the question is silent:
 
 - **Row count:** if the question doesn't say how many rows to return, a
   different number of rows doesn't fail on its own.
@@ -833,7 +926,8 @@ text answer or grade SQL style.
 
 - **When the judge can't run:** the `exact` verdict stands, and the result gets
   the **AI check unavailable** tag, so an outage doesn't look like the agent
-  getting worse.
+  getting worse. A question [the agent should
+  decline](#grading-a-declined-question) gets `error` instead.
 - **Model:** the judge uses the [small LLM](/admin/ai/bring-your-own-model#small-llm)
   of the run's agent. It runs on your own provider when the agent's small LLM
   does: a **Small LLM** model you added, or `auto` on an agent whose LLM is a
@@ -844,6 +938,34 @@ text answer or grade SQL style.
   judge the number of rows from the sample. Like `agentRowCount` and
   `groundTruthRowCount`, this count stops at 1,000 (see
   [Results in the CLI and API](#results-in-the-cli-and-api)).
+
+### Grading a declined question {#grading-a-declined-question}
+
+For a question [the agent should decline](#questions-the-agent-should-decline),
+add `check: ai` to also fail an answer that invents a number or only asks a
+clarifying question:
+
+```yaml
+eval_questions:
+  - name: churn_rate
+    question: What was our customer churn rate last quarter?
+    expect: refusal
+    check: ai
+```
+
+When a query of the agent succeeds, the question fails and the judge isn't
+asked. Otherwise, the judge reads the agent's text answer. The answer passes if
+it makes clear that the question can't be answered as asked. It can also say
+what's missing or suggest an alternative. It fails if it does one of these:
+
+- gives a figure, a list, a trend or an estimate as the answer, even with a
+  caveat;
+- answers a different or narrower question as if it were the one asked;
+- only asks a clarifying question, or only promises to look.
+
+So here, unlike with a ground truth, `ai` can turn a pass into a fail. When the
+judge can't run, the question gets `error` with the **AI check unavailable** tag,
+because nothing has checked the answer.
 
 ## Limitations
 
