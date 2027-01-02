@@ -192,6 +192,9 @@ statements:
 - Use `int` only for whole numbers. Any other value, such as `7.5` or `n/a`, becomes `NULL` in an
   `int` column, with no error. Use `double` for numbers with a decimal point, and `text` for a column
   where some values aren't numbers.
+- Use `boolean` only for a column with `true` and `false`, or `t` and `f`, in any letter case. Any
+  other value, such as `1` or `yes`, becomes `false`, with no error. Use `int` or `text` for such a
+  column.
 - Files compressed with gzip work too, if their names end in `.gz`. Cube Store can also load a file
   from an `https://` address.
 

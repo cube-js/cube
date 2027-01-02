@@ -209,16 +209,17 @@ The query needs a partition that was encrypted with a key, but Cube Store no
 longer gets any keys. What to do depends on the cause:
 
 - **You deleted all keys.**
-  [Rebuild the pre-aggregation's partitions](#rebuild-partitions).
+  [Rebuild the pre-aggregation's partitions](#rebuild-partitions). If the query
+  reads a table that your project loaded from a [CSV file][ref-csv-files],
+  [load the file again][ref-cube-store-limitations] instead.
 - **You switched the Cube Store Worker size to Standard.** To keep the data
-  encrypted, switch back to Large or a larger size, then
-  [rebuild](#rebuild-partitions) the partitions that were built on Standard:
-  they [have no key](#check-which-key-a-partition-uses). To stay on Standard,
-  rebuild the encrypted partitions, which leaves them unencrypted.
-
-In both cases, if the query reads a table that your project loaded from a
-[CSV file][ref-csv-files], [load the file again][ref-cube-store-limitations] instead of rebuilding
-partitions.
+  encrypted, switch back to Large or a larger size. Then
+  [rebuild](#rebuild-partitions) the partitions that were built on Standard, as
+  they [have no key](#check-which-key-a-partition-uses), and
+  [load again][ref-cube-store-limitations] the [CSV files][ref-csv-files] that
+  your project loaded on Standard. To stay on Standard, rebuild the encrypted
+  partitions and load again the CSV files that were loaded before the switch,
+  which leaves the data unencrypted.
 
 ### Queries fail with "Parquet file is encrypted with an unknown or out-of-rotation key"
 
