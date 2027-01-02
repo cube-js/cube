@@ -296,19 +296,23 @@ function whereArgToQueryFilters(
     if (['OR', 'AND'].includes(key)) {
       queryFilters.push({
         [key.toLowerCase()]: whereArg[key].reduce(
-          (filters, whereBooleanArg) => [
-            ...filters,
-            ...whereArgToQueryFilters(whereBooleanArg, prefix, metaConfig),
-          ],
+          (filters, whereBooleanArg) => {
+            const objectFilters = whereArgToQueryFilters(whereBooleanArg, prefix, metaConfig);
+
+            // Conditions of one object match together, so OR takes them as one group.
+            return key === 'OR' && objectFilters.length > 1
+              ? [...filters, { and: objectFilters }]
+              : [...filters, ...objectFilters];
+          },
           []
         ),
       });
     } else if (whereArg[key].OR || whereArg[key].AND) {
       // users: {
-      //   OR: {
-      //     name: { equals: "Alex" }
-      //     country: { equals: "US" }
-      //   } # <-- a single boolean filter can be passed in directly
+      //   OR: [
+      //     { name: { equals: "Alex" } }
+      //     { country: { equals: "US" } }
+      //   ]
       //   age: { equals: 28 } # <-- will require AND
       // }
       if (Object.keys(whereArg[key]).length > 1) {

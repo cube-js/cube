@@ -743,6 +743,65 @@ describe('getJsonQueryFromGraphQLQuery', () => {
     )).toEqual(expected);
   });
 
+  describe('conditions in one object of OR', () => {
+    const shipped = { member: 'Orders.status', operator: 'equals', values: ['shipped'] };
+    const id = (operator: string, value: string) => ({ member: 'Orders.id', operator, values: [value] });
+    const paris = { member: 'Users.city', operator: 'equals', values: ['Paris'] };
+
+    it.each([
+      [
+        'on several members',
+        '{ cube { orders(where: { OR: [{ status: { equals: "shipped" }, id: { equals: 2 } }] }) { count } } }',
+        [{ or: [{ and: [shipped, id('equals', '2')] }] }],
+      ],
+      [
+        'with several operators on one member',
+        '{ cube { orders(where: { OR: [{ id: { gte: 2, lte: 3 } }, { status: { equals: "shipped" } }] }) { count } } }',
+        [{ or: [{ and: [id('gte', '2'), id('lte', '3')] }, shipped] }],
+      ],
+      [
+        'of one cube in the where of cube',
+        '{ cube(where: { OR: [{ orders: { status: { equals: "shipped" }, id: { equals: 2 } } }] }) { orders { count } } }',
+        [{ or: [{ and: [shipped, id('equals', '2')] }] }],
+      ],
+      [
+        'of several cubes in the where of cube',
+        `{ cube(where: { OR: [{
+          orders: { status: { equals: "shipped" } }
+          users: { city: { equals: "Paris" } }
+        }] }) { orders { count } } }`,
+        [{ or: [{ and: [shipped, paris] }] }],
+      ],
+      [
+        'next to a nested OR',
+        `{ cube { orders(where: { OR: [{
+          status: { equals: "shipped" }
+          OR: [{ id: { equals: 2 } }, { id: { equals: 3 } }]
+        }] }) { count } } }`,
+        [{ or: [{ and: [shipped, { or: [id('equals', '2'), id('equals', '3')] }] }] }],
+      ],
+    ])('match together %s', (_name, query, filters) => {
+      expect(getJsonQueryFromGraphQLQuery(query, metaConfig)).toEqual({ measures: ['Orders.count'], filters });
+    });
+
+    it('keeps objects with one condition as they are, and the conditions of AND in one list', () => {
+      expect(getJsonQueryFromGraphQLQuery(`{
+        cube {
+          orders(where: {
+            OR: [{ status: { equals: "shipped" } }, { id: { equals: 2 } }]
+            AND: [{ status: { equals: "shipped" }, id: { equals: 2 } }]
+          }) { count }
+        }
+      }`, metaConfig)).toEqual({
+        measures: ['Orders.count'],
+        filters: [
+          { or: [shipped, id('equals', '2')] },
+          { and: [shipped, id('equals', '2')] },
+        ],
+      });
+    });
+  });
+
   it('accepts a query wrapped in an array', () => {
     expect(getJsonQueryFromGraphQLQuery(['query { cube { orders { count } } }'], metaConfig)).toEqual({
       measures: ['Orders.count'],

@@ -290,9 +290,8 @@ conditions, list them in `OR`, each in its own object:
 }
 ```
 
-If one of the alternatives has several conditions, put them in `AND`. Otherwise,
-any one of them is enough to match (see [Limitations](#limitations)). For
-example, this matches orders that are completed, and shipped orders from 2025:
+If one of the alternatives has several conditions, put them in `AND`. For example,
+this matches orders that are completed, and shipped orders from 2025:
 
 ```graphql
 {
@@ -481,8 +480,6 @@ These queries return a wrong result without an error:
 - Selecting the `value` of the window's time dimension together with a rolling
   window measure returns wrong values or extra rows, even next to a granularity.
   Select one granularity instead.
-- Several conditions in one object of `OR` match when any of them does, not when
-  all of them do. Put them in `AND` instead.
 - A filter can be ignored if its variable isn't set or is `null`. Set every
   variable that a filter uses.
 - `orderBy` on `cube`, or in a variable, ignores the order you list members in. It

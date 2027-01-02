@@ -83,7 +83,7 @@ result:
 | Key | Schema | Description |
 | --- | --- | --- |
 | `AND` | [`[RootWhereInput!]`](#rootwhereinput) | Matches when every condition does |
-| `OR` | [`[RootWhereInput!]`](#rootwhereinput) | Matches when any condition does. Give each condition its own object: see [Limitations][ref-limitations] |
+| `OR` | [`[RootWhereInput!]`](#rootwhereinput) | Matches when any object in the list does. For several conditions in one object, see `OR` in [`CubeWhereInput`](#cubewhereinput) |
 | `<cubeName>` | [`CubeWhereInput`](#cubewhereinput) | Filters on one cube or view |
 
 ## `RootOrderByInput`
@@ -104,7 +104,7 @@ result:
 | Key | Schema | Description |
 | --- | --- | --- |
 | `AND` | [`[CubeWhereInput!]`](#cubewhereinput) | Matches when every condition does |
-| `OR` | [`[CubeWhereInput!]`](#cubewhereinput) | Matches when any condition does. Give each condition its own object: see [Limitations][ref-limitations] |
+| `OR` | [`[CubeWhereInput!]`](#cubewhereinput) | Matches when any object in the list does. Conditions in one object have to match together. In Cube v1.8.50 and earlier, any one of them is enough: put them in `AND` instead |
 | `<cubeMember>` | [`Filter`](#filter) | Conditions on one measure or dimension |
 
 ## `CubeOrderByInput`
