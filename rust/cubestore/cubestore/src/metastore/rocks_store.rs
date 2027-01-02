@@ -1742,18 +1742,33 @@ impl RocksStore {
             ))
         })?;
 
-        for live_file in self.db.live_files()? {
+        self.check_live_files(self.db.live_files()?).await
+    }
+
+    async fn check_live_files(&self, live_files: Vec<rocksdb::LiveFile>) -> Result<(), CubeError> {
+        let db_path = self.db.path();
+
+        for live_file in live_files {
             let file_name = live_file.name.trim_start_matches(std::path::MAIN_SEPARATOR);
-            tokio::fs::metadata(db_path.join(file_name).as_path())
-                .await
-                .map_err(|err| {
-                    CubeError::internal(format!(
-                        "Error while checking live file \"{}\" for {}: {}",
-                        file_name,
-                        self.details.get_name(),
-                        err
-                    ))
-                })?;
+            let Err(err) = tokio::fs::metadata(db_path.join(file_name).as_path()).await else {
+                continue;
+            };
+            // A compaction can replace and delete a file after it was listed
+            if err.kind() == std::io::ErrorKind::NotFound
+                && !self
+                    .db
+                    .live_files()?
+                    .iter()
+                    .any(|f| f.name == live_file.name)
+            {
+                continue;
+            }
+            return Err(CubeError::internal(format!(
+                "Error while checking live file \"{}\" for {}: {}",
+                file_name,
+                self.details.get_name(),
+                err
+            )));
         }
 
         Ok(())
@@ -2597,6 +2612,34 @@ mod tests {
             schema_names(&store).await,
             vec!["before_overlap", "new_node", "new_node_log"]
         );
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_healthcheck_during_compaction() -> Result<(), CubeError> {
+        let config = Config::test("healthcheck_compaction");
+        let dirs = UploadTestDirs::new("healthcheck_compaction");
+        let store = dirs.start_on_new_node(&config, dirs.remote_fs()).await;
+        for name in ["first", "second"] {
+            write_test_data(&store, name.to_string()).await;
+            store.db.flush()?;
+        }
+
+        let listed = store.db.live_files()?;
+        store.db.compact_range(None::<&[u8]>, None::<&[u8]>);
+        let path = |file: &rocksdb::LiveFile| {
+            let name = file.name.trim_start_matches(std::path::MAIN_SEPARATOR);
+            store.db.path().join(name)
+        };
+        assert!(listed.iter().any(|file| !path(file).exists()));
+        store.check_live_files(listed).await?;
+        store.healthcheck().await?;
+
+        // A file that is still in use must not be missing
+        fs::remove_file(path(&store.db.live_files()?[0]))?;
+        let error = store.healthcheck().await.unwrap_err();
+        assert!(error.message.contains("live file"), "{}", error);
 
         Ok(())
     }
