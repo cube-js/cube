@@ -4,7 +4,7 @@
 //! inspects the produced SQL for the presence or absence of parentheses
 //! around the substituted expression.
 
-use crate::test_fixtures::cube_bridge::MockSchema;
+use crate::test_fixtures::cube_bridge::{MockDriverTools, MockSchema};
 use crate::test_fixtures::test_utils::TestContext;
 
 fn ctx() -> TestContext {
@@ -92,6 +92,93 @@ fn atomic_dep_in_arithmetic_stays_unwrapped() {
     let ctx = ctx();
     let sql = dimension_sql(&ctx, "expr_cube.arith_over_atomic");
     assert_eq!(sql, "\"expr_cube\".col * 2");
+}
+
+#[test]
+fn compound_under_cast_op_is_wrapped() {
+    let ctx = ctx();
+    let sql = dimension_sql(&ctx, "expr_cube.cast_op_over_compound");
+    assert_eq!(sql, "(\"expr_cube\".a + \"expr_cube\".b)::int");
+}
+
+#[test]
+fn atomic_dep_under_cast_op_stays_unwrapped() {
+    let ctx = ctx();
+    let sql = dimension_sql(&ctx, "expr_cube.cast_op_over_atomic");
+    assert_eq!(sql, "\"expr_cube\".col::int");
+}
+
+#[test]
+fn compound_under_at_time_zone_is_wrapped() {
+    let ctx = ctx();
+    let sql = dimension_sql(&ctx, "expr_cube.time_zone_over_compound");
+    assert_eq!(
+        sql,
+        "(\"expr_cube\".ts + INTERVAL '1 day') AT TIME ZONE 'UTC'"
+    );
+}
+
+#[test]
+fn at_time_zone_under_cast_op_is_wrapped() {
+    let ctx = ctx();
+    // Unwrapped, the cast would apply to the `'UTC'` literal.
+    let sql = dimension_sql(&ctx, "expr_cube.cast_op_over_time_zone");
+    assert_eq!(sql, "(\"expr_cube\".ts AT TIME ZONE 'UTC')::date");
+}
+
+#[test]
+fn at_time_zone_under_timezone_conversion_is_wrapped() {
+    let ctx = ctx();
+    // The conversion casts its input with `::timestamptz`.
+    let sql = dimension_sql(&ctx, "expr_cube.ts_at_utc.day");
+    assert_eq!(
+        sql,
+        "date_trunc('day', ((\"expr_cube\".ts AT TIME ZONE 'UTC')::timestamptz AT TIME ZONE 'UTC'))"
+    );
+}
+
+#[test]
+fn bare_timezone_conversion_under_cast_op_is_wrapped() {
+    // The spellings of the Firebolt and Vertica drivers.
+    for operator in ["AT TIME ZONE", "AT TIMEZONE"] {
+        let schema = MockSchema::from_yaml_file("common/auto_parentheses_tests.yaml");
+        let driver = MockDriverTools::new().with_bare_convert_tz(operator);
+        let base_tools = schema.create_base_tools_with_driver(driver).unwrap();
+        let ctx = TestContext::new_with_base_tools_and_raw_tz(schema, base_tools, true).unwrap();
+
+        let sql = dimension_sql(&ctx, "expr_cube.cast_op_over_raw_ts");
+        assert_eq!(sql, format!("(\"expr_cube\".ts {operator} 'UTC')::date"));
+        // On its own, the converted dimension isn't an operand.
+        let sql = dimension_sql(&ctx, "expr_cube.raw_ts");
+        assert_eq!(sql, format!("\"expr_cube\".ts {operator} 'UTC'"));
+    }
+}
+
+#[test]
+fn wrap_closes_outside_of_a_trailing_line_comment() {
+    let ctx = ctx();
+    let sql = dimension_sql(&ctx, "expr_cube.arith_over_commented_time_zone");
+    assert_eq!(
+        sql,
+        "(\"expr_cube\".ts AT TIME ZONE 'UTC' -- as UTC\n)\n+ INTERVAL '1 day'"
+    );
+}
+
+#[test]
+fn atomic_dep_with_a_trailing_line_comment_is_wrapped() {
+    let ctx = ctx();
+    let sql = dimension_sql(&ctx, "expr_cube.cast_op_over_commented_atomic");
+    assert_eq!(sql, "(\"expr_cube\".col -- raw\n)::int");
+}
+
+#[test]
+fn trailing_line_comment_under_timezone_conversion_is_wrapped() {
+    let ctx = ctx();
+    let sql = dimension_sql(&ctx, "expr_cube.ts_commented.day");
+    assert_eq!(
+        sql,
+        "date_trunc('day', ((\"expr_cube\".ts -- raw\n)::timestamptz AT TIME ZONE 'UTC'))"
+    );
 }
 
 #[test]

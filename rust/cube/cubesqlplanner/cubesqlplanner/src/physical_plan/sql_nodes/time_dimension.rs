@@ -118,7 +118,9 @@ impl SqlNode for TimeDimensionNode {
                         node_processor.clone(),
                         templates,
                     )?;
-                    Ok(templates.convert_tz(input_sql)?)
+                    // Some dialects convert with a bare `AT TIME ZONE`, and no
+                    // parenthesizing node sits above this one to wrap it.
+                    Ok(visitor.paren_safe(templates.convert_tz(input_sql)?))
                 } else {
                     self.input.to_sql(
                         visitor,

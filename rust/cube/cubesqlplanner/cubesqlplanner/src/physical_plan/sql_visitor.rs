@@ -7,6 +7,7 @@ use crate::planner::query_tools::QueryTools;
 use crate::planner::sql_call::CubeRef;
 use crate::planner::sql_templates::PlanSqlTemplates;
 use crate::planner::MemberSymbol;
+use crate::utils::sql_expression_scanner::as_operand;
 use cubenativeutils::CubeError;
 use std::rc::Rc;
 
@@ -118,6 +119,16 @@ impl SqlEvaluatorVisitor {
 
     pub fn arg_needs_paren_safe(&self) -> bool {
         self.arg_needs_paren_safe
+    }
+
+    /// Returns `sql` as a single operand when the caller expects a result that is
+    /// safe next to operators, see [`Self::arg_needs_paren_safe`].
+    pub fn paren_safe(&self, sql: String) -> String {
+        if self.arg_needs_paren_safe {
+            as_operand(sql)
+        } else {
+            sql
+        }
     }
 
     pub fn all_filters(&self) -> Option<Filter> {

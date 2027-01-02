@@ -538,6 +538,21 @@ fn is_operator_keyword(word: &str) -> bool {
     matches_any_keyword(word, KEYWORDS)
 }
 
+/// Whether an `AT TIME ZONE` operator, or `AT TIMEZONE` as the Vertica driver
+/// spells it, starts at `tokens[idx]`. Matched as a sequence, since each of its
+/// words alone may be a column name.
+fn is_at_time_zone(tokens: &[Token<'_>], idx: usize) -> bool {
+    let starts_with = |words: &[&str]| {
+        tokens.get(idx..idx + words.len()).is_some_and(|tokens| {
+            tokens
+                .iter()
+                .zip(words)
+                .all(|(token, word)| token.text.eq_ignore_ascii_case(word))
+        })
+    };
+    starts_with(&["AT", "TIME", "ZONE"]) || starts_with(&["AT", "TIMEZONE"])
+}
+
 fn is_case_start(word: &str) -> bool {
     word.eq_ignore_ascii_case("CASE")
 }
@@ -564,6 +579,7 @@ fn tokenize_all(src: &str) -> Vec<Token<'_>> {
 
 /// Returns `true` if `sql` has a top-level operator (or operator-keyword) and
 /// therefore needs parentheses when embedded in an operator context.
+/// A `::` cast binds tighter than the operators, so it stays atomic.
 /// Atomic forms — identifier, literal, function call (optionally with
 /// `OVER/FILTER/WITHIN GROUP/IGNORE NULLS/RESPECT NULLS` suffixes),
 /// `CAST/EXTRACT/CASE` constructs, or an already-parenthesized expression —
@@ -571,7 +587,8 @@ fn tokenize_all(src: &str) -> Vec<Token<'_>> {
 pub fn is_top_level_compound(sql: &str) -> bool {
     let mut case_depth: usize = 0;
     let mut prev_significant: Option<TokenKind> = None;
-    for tok in tokenize_all(sql) {
+    let tokens = tokenize_all(sql);
+    for (i, tok) in tokens.iter().enumerate() {
         if tok.depth != 0 {
             continue;
         }
@@ -594,6 +611,7 @@ pub fn is_top_level_compound(sql: &str) -> bool {
         match &tok.kind {
             TokenKind::Operator => return true,
             TokenKind::Comma | TokenKind::Semicolon => return true,
+            TokenKind::Word if is_at_time_zone(&tokens, i) => return true,
             TokenKind::Word => {
                 if is_operator_keyword(tok.text) {
                     // Avoid treating "xxx.in" style column refs as operator.
@@ -615,6 +633,19 @@ pub fn ends_in_line_comment(sql: &str) -> bool {
     let mut tokenizer = Tokenizer::new(sql);
     while tokenizer.next_token().is_some() {}
     tokenizer.open_line_comment
+}
+
+/// Returns `sql` as a single operand, safe next to an operator of any precedence.
+/// A trailing line comment would swallow what follows it, so it forces the wrap
+/// even on an atomic `sql`, with the closing parenthesis on its own line.
+pub fn as_operand(sql: String) -> String {
+    if ends_in_line_comment(&sql) {
+        format!("({sql}\n)")
+    } else if is_top_level_compound(&sql) {
+        format!("({sql})")
+    } else {
+        sql
+    }
 }
 
 /// Returns `true` if a `SqlCall` template reads nothing but its placeholders, so
@@ -772,9 +803,9 @@ fn is_placeholder_context_unsafe(tokens: &[Token<'_>], idx: usize) -> bool {
             continue;
         }
         match &tok.kind {
-            TokenKind::Operator => return true,
+            TokenKind::Operator | TokenKind::CastOp => return true,
             TokenKind::Word => {
-                if is_operator_keyword(tok.text) {
+                if is_operator_keyword(tok.text) || is_at_time_zone(tokens, i) {
                     return true;
                 }
             }
@@ -903,6 +934,22 @@ mod tests {
         assert!(!is_top_level_compound("EXTRACT(YEAR FROM ts)"));
         assert!(!is_top_level_compound("x::int"));
         assert!(!is_top_level_compound("x::int::text"));
+    }
+
+    #[test]
+    fn compound_at_time_zone() {
+        assert!(is_top_level_compound("ts AT TIME ZONE 'UTC'"));
+        assert!(is_top_level_compound("ts at  time\nzone 'UTC'"));
+        assert!(is_top_level_compound("ts AT TIMEZONE 'UTC'"));
+        assert!(!is_top_level_compound("t.timezone"));
+        assert!(!is_top_level_compound("(ts AT TIME ZONE 'UTC')"));
+        assert!(!is_top_level_compound("DATE(ts AT TIME ZONE 'UTC')"));
+        assert!(!is_top_level_compound("x::timestamp with time zone"));
+        assert!(!is_top_level_compound(
+            "CASE WHEN a THEN ts AT TIME ZONE 'UTC' END"
+        ));
+        assert!(!is_top_level_compound("t.at"));
+        assert!(!is_top_level_compound("at"));
     }
 
     #[test]
@@ -1184,6 +1231,20 @@ mod tests {
     }
 
     #[test]
+    fn operand_is_wrapped_unless_atomic() {
+        let operand = |sql: &str| as_operand(sql.to_string());
+        assert_eq!(operand("a"), "a");
+        assert_eq!(operand("sum(a)"), "sum(a)");
+        assert_eq!(operand(""), "");
+        assert_eq!(operand("sum(a) IS NOT NULL"), "(sum(a) IS NOT NULL)");
+        assert_eq!(operand("a + b"), "(a + b)");
+        assert_eq!(operand("a -- note"), "(a -- note\n)");
+        assert_eq!(operand("a + b -- note"), "(a + b -- note\n)");
+        assert_eq!(operand("a -- note\n"), "a -- note\n");
+        assert_eq!(operand("a -- note\n + b"), "(a -- note\n + b)");
+    }
+
+    #[test]
     fn line_comment_closed_by_newline() {
         assert!(!ends_in_line_comment("a -- note\n + b"));
         assert!(!ends_in_line_comment("a + b -- note\n"));
@@ -1246,6 +1307,25 @@ mod tests {
     fn cast_arg_is_safe() {
         assert!(!is_unsafe("CAST({arg:0} AS INT)", 0));
         assert!(!is_unsafe("EXTRACT(YEAR FROM {arg:0})", 0));
+    }
+
+    #[test]
+    fn cast_op_is_unsafe() {
+        assert!(is_unsafe("{arg:0}::int", 0));
+        assert!(is_unsafe("{arg:0}::numeric(10, 2)", 0));
+        assert!(is_unsafe("FN(x, {arg:0}::int)", 0));
+        assert!(!is_unsafe("FN({arg:0})::int", 0));
+        assert!(!is_unsafe("FN({arg:0}, x::int)", 0));
+    }
+
+    #[test]
+    fn at_time_zone_is_unsafe() {
+        assert!(is_unsafe("{arg:0} AT TIME ZONE 'UTC'", 0));
+        assert!(is_unsafe("{arg:0} AT TIMEZONE 'UTC'", 0));
+        assert!(is_unsafe("{arg:0} at time zone {arg:1}", 0));
+        assert!(is_unsafe("{arg:0} at time zone {arg:1}", 1));
+        assert!(is_unsafe("EXTRACT(DAY FROM {arg:0} AT TIME ZONE 'UTC')", 0));
+        assert!(!is_unsafe("FN({arg:0}) AT TIME ZONE 'UTC'", 0));
     }
 
     #[test]
