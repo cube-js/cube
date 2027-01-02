@@ -302,7 +302,7 @@ export function OrdersByStatus() {
 
 | Prop | Type | Description |
 | --- | --- | --- |
-| `query` | `Query` \| `Query[]` | The [query][ref-query-format] to run. If its `order` can change, see [Limitations](#renderers). |
+| `query` | `Query` \| `Query[]` | The [query][ref-query-format] to run. |
 | `queries` | `{ [name: string]: Query }` | Named queries to run at once, instead of `query`. `resultSet` is then an object with one `ResultSet` per name. |
 | `render` | `(props) => React.ReactNode` | Renders the result. See the render props below. |
 | `cubeApi` | [`CubeApi`][ref-core-cubeapi] | The client to use. Default: the one from `CubeProvider`. To change it later, see [Limitations](#renderers). |
@@ -411,8 +411,8 @@ progress, can lose changes: see [Limitations](#query-builder).
 | `availableMeasures`, `availableDimensions`, `availableTimeDimensions`, `availableSegments` | The members you can add. |
 | `availableMembers`, `availableFilterMembers` | The same members grouped by cube or view, for grouped pickers. |
 | `updateMeasures`, `updateDimensions`, `updateSegments`, `updateTimeDimensions`, `updateFilters` | [Member updaters](#memberupdater). |
-| `updateQuery` | `(query) => void`. Merges the fields you pass into the query. The default heuristics can then overwrite the `order` and the time dimensions you pass: see [Limitations](#query-builder). Pass `order` as an array, not an object: see [Limitations](#renderers). |
-| `orderMembers`, `updateOrder` | The members you can sort by, each with its `order` (`asc`, `desc` or `none`), and an object with `set(id, order)`, `update(order)` and `reorder(fromIndex, toIndex)`. For `id`, pass the `id` of an item of `orderMembers`. A member that replaced another one can be missing: see [Limitations](#query-builder). Pass an array to `update`, not an object: see [Limitations](#renderers). |
+| `updateQuery` | `(query) => void`. Merges the fields you pass into the query. The default heuristics can then overwrite the `order` and the time dimensions you pass: see [Limitations](#query-builder). |
+| `orderMembers`, `updateOrder` | The members you can sort by, each with its `order` (`asc`, `desc` or `none`), and an object with `set(id, order)`, `update(order)` and `reorder(fromIndex, toIndex)`. For `id`, pass the `id` of an item of `orderMembers`. A member that replaced another one can be missing: see [Limitations](#query-builder). |
 | `chartType`, `updateChartType` | The chart type, and its setter. |
 | `pivotConfig`, `updatePivotConfig` | The [pivot configuration][ref-core-pivotconfig], and an object with `moveItem({ sourceIndex, destinationIndex, sourceAxis, destinationAxis })` and `update(pivotConfig)`. `update` also takes a `limit` that it sets on the query. The default heuristics can discard the changes: see [Limitations](#query-builder). |
 | `missingMembers` | Names in the query that the data model doesn't have, for example after a member was renamed. |
@@ -487,10 +487,6 @@ of the dimension. A custom granularity that overrides a built-in one, such as
   at the same time, such as `key={String(loadSql)}`. For the client, use a
   counter that you increase in the same state update that sets a new client.
   `QueryRenderer` then starts over and loads the result again.
-- `QueryRenderer` and `QueryBuilder` don't run the query again when only the
-  sequence of the keys in an `order` object changes, although it sets the sort
-  priority. Pass `order` as an array instead, such as
-  `[["orders.status", "asc"], ["orders.count", "desc"]]`.
 
 ### Query builder
 
