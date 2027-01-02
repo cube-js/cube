@@ -168,6 +168,24 @@ describe('CubeStoreDriver with initSql', () => {
     expect(changed).not.toEqual(first);
   });
 
+  it('uploads a file under a name of its own for each instance that loads it', async () => {
+    const path = join(dir, 'orders.csv');
+    await writeFile(path, 'id\n1\n');
+    const initSql = createOrders(`file://${path}`);
+    const driver = new TestDriver({ host: 'localhost' });
+    mockConnection(driver);
+    const own = new TestDriver({ host: 'localhost', dataSource: 'default', initSql });
+    mockConnection(own);
+
+    await driver.asDataSource({ initSql }).query('SELECT 3', []);
+    await driver.asDataSource({ initSql }).query('SELECT 3', []);
+    await own.query('SELECT 3', []);
+
+    const names = [...driver.uploads, ...own.uploads].map(({ name }) => name);
+    expect(names).toHaveLength(3);
+    expect(new Set(names).size).toBe(3);
+  });
+
   it('uploads nothing when one of the files of a statement is missing', async () => {
     const path = join(dir, 'orders.csv');
     await writeFile(path, 'id\n1\n');

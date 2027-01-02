@@ -217,6 +217,10 @@ If you return different files for different tenants:
   name all read the file that was loaded first.
 - To use the tenant's name in `sql_table` of the cube, return an app id of its own for each tenant from
   [`context_to_app_id`](/reference/configuration/config#context_to_app_id).
+- If your cubes have pre-aggregations, return a schema of its own for each tenant from
+  [`pre_aggregations_schema`](/reference/configuration/config#pre_aggregations_schema). This needs an
+  app id of its own for each tenant too. Otherwise, the pre-aggregation tables of the tenants
+  overwrite each other.
 
 ## Write SQL for your cubes
 
@@ -578,8 +582,9 @@ differently. They stay in the Cube Store that has the tables, which builds them 
   and [**Generate Cube**](/docs/data-modeling/visual-modeler#add-a-cube) can't list tables in
   Cube Store yet, Iceberg and Hive tables included.
   [Write the cubes](/docs/pre-aggregations/iceberg-data-models#write-a-cube) instead.
-- In Cube, adding, deleting or rotating an [encryption key](/admin/deployment/encryption-keys) can
-  make tables that [`initSql` loaded](#load-csv-files) unreadable. Deployments that never had a key
+- In Cube, a change of the [encryption keys](/admin/deployment/encryption-keys), or of the Cube Store
+  Worker size of a deployment that has a key, can make tables that
+  [`initSql` loaded](#load-csv-files) unreadable. Deployments that never had a key
   aren't affected, whatever their Cube Store Worker size. Queries of a table fail if:
   - The table was loaded without a key, and the deployment now uses one. Tables are loaded without a
     key before you add the first key, and while the worker size is Standard.

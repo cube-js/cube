@@ -1,6 +1,6 @@
 import { pipeline, Writable } from 'stream';
 import { createGzip } from 'zlib';
-import { createHash } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { createReadStream, createWriteStream } from 'fs';
 import { resolve as resolvePath } from 'path';
 import { unlink } from 'fs-extra';
@@ -227,6 +227,12 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
   protected initialized?: Promise<void>;
 
   /**
+   * Keeps uploads of `initSql` apart from those of other instances that load the same file at the
+   * same time: each import deletes its upload.
+   */
+  protected readonly initUploadId: string = randomUUID();
+
+  /**
    * Whether the env variables of a data source point it to a Cube Store of its own, other than
    * the one that keeps pre-aggregations. The type is checked, as `driverFactory` can return this
    * driver while the variables describe another database.
@@ -280,6 +286,7 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
       dialect: { value: SqlDialect.Postgres },
       initSql: { value: initSql },
       initialized: { value: undefined, writable: true },
+      initUploadId: { value: randomUUID() },
     });
   }
 
@@ -341,11 +348,11 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
   }
 
   /**
-   * The same for the same content, so that retries of a statement that fails replace its upload:
-   * Cube Store deletes uploads only after an import.
+   * The same for the same content in this instance, so that retries of a statement that fails
+   * replace its upload: Cube Store deletes uploads only after an import.
    */
   protected async initFileName(statement: string, path: string): Promise<string> {
-    const hash = createHash('sha256').update(JSON.stringify([statement, path]));
+    const hash = createHash('sha256').update(JSON.stringify([this.initUploadId, statement, path]));
 
     try {
       for await (const chunk of createReadStream(resolvePath(path))) {
