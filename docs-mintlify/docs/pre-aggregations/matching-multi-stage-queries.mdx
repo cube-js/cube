@@ -147,10 +147,11 @@ but not `1 month`. A `week` rollup fits a shift of `52 weeks`, but not `1 year`.
 If the rollup's granularity doesn't fit the shift, use a finer one, e.g., `day`
 (see [Limitations](#limitations)).
 
-A `month` rollup [serves a range from January 1 to today][ref-matching-date-range],
-but not for a measure shifted by `1 year`: the shifted range ends partway through
-a past month. To serve such a query, add a `day` rollup that stores the measure
-the time-shift measure references.
+A `month` rollup [serves a range from January 1 to today][ref-matching-date-range].
+If it stores the measure that a time-shift measure references, it doesn't serve
+that range for a shift of `1 year`, because the shifted range ends partway through
+a past month. To serve such a query, store the referenced measure in a `day`
+rollup.
 
 A rollup can't shift a time dimension of a [calendar cube][ref-calendar-cubes],
 even if the time shift is defined with `interval`, because Cube applies it
@@ -332,11 +333,10 @@ without one applies to every time dimension of the rollup.
   serves a rolling window such as `trailing: 1 quarter`, or Cube shifts its time
   dimension by `interval: 1 quarter`, the query fails with *Invalid input syntax
   for type interval*. Write the interval in months, e.g., `3 months`.
-- In a query without a granularity, Cube checks the query's [date
-  range][ref-matching-date-range] for a rolling-window measure, not the dates of
-  its window. For example, a year-to-date measure over March 1 to 31 misses a
-  `quarter` rollup, although it reads January 1 to March 31. Use a rollup at a
-  finer granularity, e.g., `month`.
+- For a rollup that stores a time-shift measure itself, Cube checks the query's
+  [date range][ref-matching-date-range], not the shifted one. So a `month` rollup
+  serves a range from January 1 to today, but its value for the current month
+  covers the whole month a year ago. Use a `day` rollup instead.
 - Cube doesn't check that a time shift is a whole number of the rollup's periods.
   A rollup that [doesn't fit the shift](#time-shift-measures) still serves the
   query and returns wrong values without an error. Use a rollup at a finer

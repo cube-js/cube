@@ -5,6 +5,7 @@ use crate::planner::query_tools::QueryTools;
 use crate::planner::DimensionSymbol;
 use crate::planner::GranularityHelper;
 use crate::planner::QueryDateTime;
+use crate::planner::QueryDateTimeHelper;
 use crate::planner::TimeDimensionSymbol;
 use crate::planner::{MemberId, MemberSymbol};
 use chrono::Utc;
@@ -52,6 +53,9 @@ pub struct DimensionMatcher<'a> {
     // Set while matching the members a date-filtered member is computed from:
     // the filter renders their raw columns against database-timezone bounds.
     in_date_filter_dependencies: bool,
+    // Set when a rolling window replaced the dates that the time dimensions
+    // state: the query reads the window, which may cover whole periods.
+    reads_window: bool,
     // Shifts of the matched query: it reads its date ranges moved by them.
     time_shifts: TimeShiftState,
     result: MatchState,
@@ -98,6 +102,7 @@ impl<'a> DimensionMatcher<'a> {
             projects_stored_dimension: false,
             truncated_join_keys,
             in_date_filter_dependencies: false,
+            reads_window: false,
             time_shifts: TimeShiftState::default(),
             result: MatchState::Full,
         }
@@ -116,6 +121,7 @@ impl<'a> DimensionMatcher<'a> {
         time_dimension_filters: &Vec<FilterItem>,
         segments: &Vec<FilterItem>,
     ) -> Result<(), CubeError> {
+        self.reads_window = time_dimension_filters.iter().any(Self::is_window_filter);
         for dimension in dimensions.iter() {
             let dimension_match = self.try_match_symbol(dimension, true)?;
             self.result = self.result.combine(&dimension_match);
@@ -428,7 +434,7 @@ impl<'a> DimensionMatcher<'a> {
             // A non-strict range still has to be about the periods that start in
             // it, or a coarse column answers for rows outside of it.
             let non_strict_range = match date_range.as_deref() {
-                Some([from, to]) if non_strict => {
+                Some([from, to]) if non_strict && !self.reads_window => {
                     Some((from, to, QueryDateTime::new(Utc::now().with_timezone(&tz))))
                 }
                 _ => None,
@@ -518,6 +524,28 @@ impl<'a> DimensionMatcher<'a> {
                 Ok(result)
             }
         }
+    }
+
+    fn is_window_filter(item: &FilterItem) -> bool {
+        let filter = match item {
+            FilterItem::Item(filter) => filter,
+            FilterItem::Group(group) => return group.items.iter().any(Self::is_window_filter),
+            FilterItem::Segment(_) => return false,
+        };
+        if !filter.operation().is_date_bounded() {
+            return false;
+        }
+        let stated = filter
+            .time_dimension_symbol()
+            .and_then(|symbol| symbol.as_time_dimension().ok())
+            .and_then(|time_dimension| time_dimension.date_range_vec());
+        let Some([from, to]) = stated.as_deref() else {
+            return false;
+        };
+        let stated = QueryDateTimeHelper::format_from_date(from, 3)
+            .ok()
+            .zip(QueryDateTimeHelper::inclusive_to_date(to).ok());
+        filter.typed_filter().date_bounds() != stated
     }
 
     fn try_match_filter_item(

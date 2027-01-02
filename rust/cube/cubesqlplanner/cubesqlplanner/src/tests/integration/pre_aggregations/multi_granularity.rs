@@ -1031,7 +1031,7 @@ async fn range_off_the_day_still_reads_a_non_strict_day_rollup() {
     assert_eq!(usages.len(), 1, "SQL:\n{sql}");
 }
 
-fn shifted_range(measure: &str, from: &str, to: &str) -> String {
+fn measure_over_range(measure: &str, from: &str, to: &str) -> String {
     formatdoc! {r#"
         measures:
           - activity.{measure}
@@ -1050,7 +1050,7 @@ fn shifted_range(measure: &str, from: &str, to: &str) -> String {
 // The query's range ends in an open month, the shifted one in January 2025.
 #[tokio::test(flavor = "multi_thread")]
 async fn shifted_range_ending_in_a_closed_month_skips_a_non_strict_month_rollup() {
-    let query = shifted_range("amount_974_years_ago", "2999-01-01", "2999-01-16");
+    let query = measure_over_range("amount_974_years_ago", "2999-01-01", "2999-01-16");
     if let Some((rollup, source)) = fallback_vs_source(&query, "non_strict_month").await {
         assert_eq!(rollup, source);
     }
@@ -1063,9 +1063,26 @@ async fn shifted_range_of_whole_months_reads_a_non_strict_month_rollup() {
         ("2025-02-01", "2025-02-28"),
         ("2025-02-01", "2025-02-28T23:59:00.000"),
     ] {
-        let query = shifted_range("amount_month_ago", from, to);
+        let query = measure_over_range("amount_month_ago", from, to);
         if let Some((rollup, source)) = rollup_vs_source(&query, "non_strict_month").await {
             assert_eq!(rollup, source, "{from} {to}");
+        }
+    }
+}
+
+// The window reads whole months around a range that starts and ends inside one.
+#[tokio::test(flavor = "multi_thread")]
+async fn rolling_window_over_part_of_a_month_reads_a_non_strict_month_rollup() {
+    let by_month = query("month", "2024-12-15", "2025-01-20").replace(
+        "  - activity.count\n  - activity.amount\n",
+        "  - activity.amount_trailing_2_months\n",
+    );
+    assert!(by_month.contains("amount_trailing_2_months"));
+    let without_granularity =
+        measure_over_range("amount_month_to_date", "2025-01-10", "2025-01-31");
+    for query in [by_month, without_granularity] {
+        if let Some((rollup, source)) = rollup_vs_source(&query, "non_strict_month_windows").await {
+            assert_eq!(rollup, source, "{query}");
         }
     }
 }
