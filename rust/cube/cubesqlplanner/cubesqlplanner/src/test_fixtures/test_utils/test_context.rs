@@ -1039,8 +1039,8 @@ impl TestContext {
     ) {
         client
             .batch_execute(&format!(
-                "DROP TABLE IF EXISTS \"{table_name}\";\n\
-                 CREATE TABLE \"{table_name}\" AS ({inlined_sql})"
+                "DROP TABLE IF EXISTS pg_temp.\"{table_name}\";\n\
+                 CREATE TEMP TABLE \"{table_name}\" AS ({inlined_sql})"
             ))
             .await
             .unwrap_or_else(|e| {
