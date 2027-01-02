@@ -95,6 +95,36 @@ describe('a new key sequence in an order object', () => {
     });
   });
 
+  it('useCubeQuery replaces the previous result of an array of queries', async () => {
+    const states: { isLoading: boolean; resultSet: unknown }[] = [];
+    const Hook = ({ query }: { query: Query[] }) => {
+      const { isLoading, resultSet } = useCubeQuery(query as unknown as Query, { cubeApi });
+      states.push({ isLoading, resultSet });
+      return null;
+    };
+    const resultSet = { name: 'by status' };
+    const newResultSet = { name: 'by count' };
+    let resolveLoad!: (value: unknown) => void;
+    load
+      .mockResolvedValueOnce(resultSet)
+      .mockReturnValueOnce(new Promise((resolve) => {
+        resolveLoad = resolve;
+      }));
+
+    await act(async () => root.render(<Hook query={[base, byStatus]} />));
+    expect(states.pop()).toEqual({ isLoading: false, resultSet });
+
+    states.length = 0;
+    await act(async () => root.render(<Hook query={[base, byCount]} />));
+
+    // Every render since the change, including the first one
+    expect(states.length).toBeGreaterThan(0);
+    states.forEach((state) => expect(state).toEqual({ isLoading: true, resultSet: null }));
+
+    await act(async () => resolveLoad(newResultSet));
+    expect(states.pop()).toEqual({ isLoading: false, resultSet: newResultSet });
+  });
+
   it('QueryBuilder runs the query again', async () => {
     let renderProps!: QueryBuilderRenderProps;
 
