@@ -290,8 +290,11 @@ conditions, list them in `OR`, each in its own object:
 }
 ```
 
-If one of the alternatives has several conditions, put them in `AND`. For example,
-this matches orders that are completed, and shipped orders from 2025:
+If one of the alternatives has several conditions, put them in `AND`. Only Cube
+v1.8.52 and later match them together without `AND`. Earlier versions match any one of
+them, so the result includes too much.
+
+For example, this matches orders that are completed, and shipped orders from 2025:
 
 ```graphql
 {
@@ -316,7 +319,8 @@ this matches orders that are completed, and shipped orders from 2025:
 ```
 
 As in the REST (JSON) API, one `OR` or `AND` can't have both measures and
-dimensions.
+dimensions. A [`where` on `cube`](#query-several-cubes) is stricter: see
+[Limitations](#limitations).
 
 The filter operators depend on the member's type: see [`Filter`][ref-filter].
 They differ from the [REST (JSON) API filters][ref-rest-filters]:
@@ -499,6 +503,10 @@ These queries fail:
 - `orderBy` on `cube` fails with `Cannot resolve` if the name of the cube or view
   starts with a lowercase letter. Set `orderBy` on the cube or view instead
   ([#11700](https://github.com/cube-js/cube/issues/11700)).
+- In a `where` on `cube`, an `OR` or `AND` under the name of a cube or view, if the
+  filters under that name include both measures and dimensions. The status is `500`,
+  with the message `You cannot use dimension and measure in same condition`. Set
+  `where` on the cube or view instead. One `OR` or `AND` still can't have both.
 - A time dimension with empty values: `Cannot return null for non-nullable field`.
   The status is `200`, with the message in `errors`. Filter the empty values out
   with `set: true` ([#6972](https://github.com/cube-js/cube/issues/6972)).
@@ -506,9 +514,11 @@ These queries fail:
   `Cannot return null for non-nullable field`. The status is `200`, with the message
   in `errors`. List the granularity in the query instead
   ([#8717](https://github.com/cube-js/cube/issues/8717)).
-- Selecting a measure that returns a time, such as `max` over a time column. The
+- Selecting a measure of type `time`, or a `max` or `min` over a time column. The
   status is `200`, with the message in `errors`. Use the REST (JSON) API instead
   ([#8153](https://github.com/cube-js/cube/issues/8153)).
+- Comparing a `max` or `min` over a time column with a date in `where`. Filter by a
+  measure of type `time` instead, with `MAX` or `MIN` in its `sql`.
 - Selecting members of a cube or view only in fragments, including a fragment with
   the whole cube or view. The same goes for a fragment inside a cube or view if
   `@include` or `@skip` leaves out all the members outside it. The status is `500`.
