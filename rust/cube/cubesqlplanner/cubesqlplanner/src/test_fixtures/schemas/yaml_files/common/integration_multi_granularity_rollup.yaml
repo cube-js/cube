@@ -1,6 +1,6 @@
 cubes:
   - name: activity
-    sql: "SELECT * FROM mg_activity"
+    sql: "SELECT *, cohort_date AS recorded_at FROM mg_activity"
 
     dimensions:
       - name: id
@@ -19,6 +19,10 @@ cubes:
           - name: half_day
             interval: 12 hours
             origin: "2024-07-01"
+
+      - name: recorded_at
+        sql: recorded_at
+        type: time
 
       - name: cohort_date_alias
         sql: "{cohort_date}"
@@ -96,6 +100,16 @@ cubes:
           - interval: 974 year
             type: prior
             time_dimension: activity.cohort_date
+
+      - name: amount_early_january_utc
+        type: number
+        multi_stage: true
+        sql: "{amount}"
+        filter:
+          include:
+            - member: activity.cohort_date
+              operator: inDateRange
+              values: ["2025-01-04T00:00:00Z", "2025-01-06T23:59:59Z"]
 
       - name: amount_early_january
         type: number
@@ -304,6 +318,19 @@ cubes:
           - app_name
         time_dimension: cohort_date
         granularity: month
+        allow_non_strict_date_range_match: true
+
+      - name: non_strict_two_months
+        type: rollup
+        measures:
+          - amount_trailing_2_months
+        dimensions:
+          - app_name
+        time_dimensions:
+          - dimension: cohort_date
+            granularity: month
+          - dimension: recorded_at
+            granularity: month
         allow_non_strict_date_range_match: true
 
       - name: raw_week_and_month

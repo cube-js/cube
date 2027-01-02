@@ -56,6 +56,11 @@ When the query or a `to_date` window uses a [custom
 granularity][ref-custom-granularity] with an `interval`, use a standard rollup
 granularity that [serves it][ref-matching-granularity].
 
+By default, in a query that sets a granularity, the [date
+range][ref-matching-date-range] can cover only part of a rollup's period, because
+Cube computes the windows for whole periods. For example, a `month` rollup serves
+a measure with `trailing: 2 month` by month from `2024-12-15` to `2025-01-20`.
+
 When a query with a date range uses a granularity [defined with
 `sql`][ref-matching-granularity], such as a fiscal `month` of a [calendar
 cube][ref-calendar-cubes], only a rollup at exactly that granularity can serve

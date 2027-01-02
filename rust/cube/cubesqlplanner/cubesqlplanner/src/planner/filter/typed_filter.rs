@@ -77,6 +77,15 @@ impl FilterOp {
         )
     }
 
+    pub fn is_rolling_window(&self) -> bool {
+        matches!(
+            self,
+            FilterOp::RegularRollingWindow(_)
+                | FilterOp::RollingWindowOffset(_)
+                | FilterOp::ToDateRollingWindow(_)
+        )
+    }
+
     /// The band a rolling-window filter's base scan reads, or `None` for any
     /// other filter. `span_end` picks a series' upper bound, which depends on
     /// the shape the dialect renders the series in.

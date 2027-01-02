@@ -1086,3 +1086,59 @@ async fn rolling_window_over_part_of_a_month_reads_a_non_strict_month_rollup() {
         }
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn to_date_window_ending_inside_a_month_skips_a_non_strict_month_rollup() {
+    for from in ["2025-01-01", "2025-01-10"] {
+        let query = measure_over_range("amount_month_to_date", from, "2025-01-16");
+        if let Some((rollup, source)) = fallback_vs_source(&query, "non_strict_month_windows").await
+        {
+            assert_eq!(rollup, source, "{from}");
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn rolling_window_keeps_the_range_check_of_another_time_dimension() {
+    let query = |to: &str| {
+        formatdoc! {r#"
+            measures:
+              - activity.amount_trailing_2_months
+            time_dimensions:
+              - dimension: activity.cohort_date
+                granularity: month
+                dateRange: ["2024-12-15", "2025-01-20"]
+              - dimension: activity.recorded_at
+                dateRange: ["2025-01-01", "{to}"]
+            order:
+              - id: activity.cohort_date
+        "#}
+    };
+    if let Some((rollup, source)) =
+        fallback_vs_source(&query("2025-01-16"), "non_strict_two_months").await
+    {
+        assert_eq!(rollup, source);
+    }
+    if let Some((rollup, source)) =
+        rollup_vs_source(&query("2025-01-31"), "non_strict_two_months").await
+    {
+        assert_eq!(rollup, source);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn measure_range_over_part_of_a_month_skips_a_non_strict_month_rollup() {
+    for measure in ["amount_early_january", "amount_early_january_utc"] {
+        let query = formatdoc! {r#"
+            measures:
+              - activity.{measure}
+            dimensions:
+              - activity.app_name
+            order:
+              - id: activity.app_name
+        "#};
+        if let Some((rollup, source)) = fallback_vs_source(&query, "non_strict_month").await {
+            assert_eq!(rollup, source, "{measure}");
+        }
+    }
+}

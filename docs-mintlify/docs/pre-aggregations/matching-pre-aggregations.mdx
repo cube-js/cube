@@ -73,7 +73,9 @@ flowchart TB
   [dimensions and segments](#matching-dimensions-and-segments), [time
   dimensions](#matching-time-dimensions) and [`switch`
   dimensions](#matching-switch-dimensions) don't have to be stored exactly as
-  the query uses them.
+  the query uses them. The query's granularity and date range also have to fit
+  the rollup's periods (see [Matching time
+  dimensions](#matching-time-dimensions)).
 - **Does the query group by every dimension of the pre-aggregation, at its
   granularity, and apply every segment it stores?** Then Cube reads the stored
   rows as they are, so any measure works, including `count_distinct` and `avg`.
@@ -195,7 +197,7 @@ that start within the range. So a `day` rollup answers 10:00 on January 1 to
 A rollup with longer periods, such as `week`, `month`, `quarter` or `year`,
 doesn't serve a range that covers only part of a period. A `month` rollup serves
 `2024-01-01` to `2024-01-31`, but not `2024-01-01` to `2024-01-16`. Such a query
-uses a rollup with a finer granularity or runs on the data source. There are two
+uses a rollup with a finer granularity or runs on the data source. There are three
 exceptions:
 
 - A start or an end that falls short of a period boundary by less than 12 hours
@@ -205,6 +207,8 @@ exceptions:
 - The end can be anywhere in a period if it's today or later, so a `month` rollup
   serves a range from January 1 to today. If your table has rows with future
   dates, see [Limitations](#limitations).
+- Rolling-window measures in a query that sets a granularity can use the rollup for
+  any range (see [Rolling-window measures][ref-matching-rolling-window]).
 
 A rollup at a granularity defined with `sql` serves any range by default, because
 Cube can't tell where its periods start. If the range covers only part of a

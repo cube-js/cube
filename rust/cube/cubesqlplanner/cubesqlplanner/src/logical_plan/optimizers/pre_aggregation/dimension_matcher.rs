@@ -1,11 +1,11 @@
 use super::{CompiledPreAggregation, PreAggregationSource};
+use crate::cube_bridge::base_query_options::FilterValue;
 use crate::planner::filter::{BaseFilter, FilterGroupOperator, FilterItem};
 use crate::planner::planners::multi_stage::TimeShiftState;
 use crate::planner::query_tools::QueryTools;
 use crate::planner::DimensionSymbol;
 use crate::planner::GranularityHelper;
 use crate::planner::QueryDateTime;
-use crate::planner::QueryDateTimeHelper;
 use crate::planner::TimeDimensionSymbol;
 use crate::planner::{MemberId, MemberSymbol};
 use chrono::Utc;
@@ -32,6 +32,12 @@ impl MatchState {
     }
 }
 
+#[derive(Clone)]
+enum ReadRange {
+    Dates(String, String),
+    Window,
+}
+
 struct StoredTimeDimension {
     index: usize,
     symbol: Rc<TimeDimensionSymbol>,
@@ -53,9 +59,9 @@ pub struct DimensionMatcher<'a> {
     // Set while matching the members a date-filtered member is computed from:
     // the filter renders their raw columns against database-timezone bounds.
     in_date_filter_dependencies: bool,
-    // Set when a rolling window replaced the dates that the time dimensions
-    // state: the query reads the window, which may cover whole periods.
-    reads_window: bool,
+    // What the filters read of each time dimension. A rolling window replaces
+    // the dates that the time dimension itself states.
+    read_ranges: HashMap<MemberId, ReadRange>,
     // Shifts of the matched query: it reads its date ranges moved by them.
     time_shifts: TimeShiftState,
     result: MatchState,
@@ -102,7 +108,7 @@ impl<'a> DimensionMatcher<'a> {
             projects_stored_dimension: false,
             truncated_join_keys,
             in_date_filter_dependencies: false,
-            reads_window: false,
+            read_ranges: HashMap::new(),
             time_shifts: TimeShiftState::default(),
             result: MatchState::Full,
         }
@@ -121,7 +127,9 @@ impl<'a> DimensionMatcher<'a> {
         time_dimension_filters: &Vec<FilterItem>,
         segments: &Vec<FilterItem>,
     ) -> Result<(), CubeError> {
-        self.reads_window = time_dimension_filters.iter().any(Self::is_window_filter);
+        for filter in time_dimension_filters.iter() {
+            self.collect_read_ranges(filter);
+        }
         for dimension in dimensions.iter() {
             let dimension_match = self.try_match_symbol(dimension, true)?;
             self.result = self.result.combine(&dimension_match);
@@ -433,12 +441,16 @@ impl<'a> DimensionMatcher<'a> {
             };
             // A non-strict range still has to be about the periods that start in
             // it, or a coarse column answers for rows outside of it.
-            let non_strict_range = match date_range.as_deref() {
-                Some([from, to]) if non_strict && !self.reads_window => {
-                    Some((from, to, QueryDateTime::new(Utc::now().with_timezone(&tz))))
-                }
-                _ => None,
-            };
+            let non_strict_range =
+                match (date_range.as_deref(), self.read_ranges.get(&base_symbol_id)) {
+                    (Some(_), _) if !non_strict => None,
+                    // Its series reads whole periods around the range.
+                    (Some(_), Some(ReadRange::Window)) => None,
+                    (Some(_), Some(ReadRange::Dates(from, to))) | (Some([from, to]), None) => {
+                        Some((from, to, QueryDateTime::new(Utc::now().with_timezone(&tz))))
+                    }
+                    _ => None,
+                };
             let shift = self
                 .time_shifts
                 .get_for_symbol(&time_dimension.base_symbol())
@@ -526,26 +538,39 @@ impl<'a> DimensionMatcher<'a> {
         }
     }
 
-    fn is_window_filter(item: &FilterItem) -> bool {
+    fn collect_read_ranges(&mut self, item: &FilterItem) {
         let filter = match item {
             FilterItem::Item(filter) => filter,
-            FilterItem::Group(group) => return group.items.iter().any(Self::is_window_filter),
-            FilterItem::Segment(_) => return false,
+            FilterItem::Group(group) => {
+                for item in group.items.iter() {
+                    self.collect_read_ranges(item);
+                }
+                return;
+            }
+            FilterItem::Segment(_) => return,
         };
-        if !filter.operation().is_date_bounded() {
-            return false;
+        if filter.time_dimension_symbol().is_none() {
+            return;
         }
-        let stated = filter
-            .time_dimension_symbol()
-            .and_then(|symbol| symbol.as_time_dimension().ok())
-            .and_then(|time_dimension| time_dimension.date_range_vec());
-        let Some([from, to]) = stated.as_deref() else {
-            return false;
+        let read = if filter.operation().is_rolling_window() {
+            ReadRange::Window
+        } else if let [FilterValue::Str(from), FilterValue::Str(to)] = filter.values().as_slice() {
+            ReadRange::Dates(from.clone(), to.clone())
+        } else {
+            return;
         };
-        let stated = QueryDateTimeHelper::format_from_date(from, 3)
-            .ok()
-            .zip(QueryDateTimeHelper::inclusive_to_date(to).ok());
-        filter.typed_filter().date_bounds() != stated
+        self.insert_read_range(&filter.member_evaluator(), &read);
+    }
+
+    // A time dimension computed from another one passes its range on to it.
+    fn insert_read_range(&mut self, member: &Rc<MemberSymbol>, read: &ReadRange) {
+        let member = member.peel_refs();
+        self.read_ranges
+            .entry(member.id().clone())
+            .or_insert_with(|| read.clone());
+        for dep in member.get_dependencies() {
+            self.insert_read_range(&dep, read);
+        }
     }
 
     fn try_match_filter_item(
