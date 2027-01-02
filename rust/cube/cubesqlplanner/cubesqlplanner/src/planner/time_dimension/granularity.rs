@@ -287,6 +287,34 @@ impl Granularity {
         Ok(on_grain(start)? && on_grain(end)?)
     }
 
+    /// Starts of the bucket `date` is in and of the one after it, as
+    /// `apply_to_input_sql` computes them.
+    fn bucket_around(
+        &self,
+        date: &QueryDateTime,
+    ) -> Result<(QueryDateTime, QueryDateTime), CubeError> {
+        let interval = &self.granularity_interval;
+        if let (true, Some(offset)) = (self.is_natural_aligned, &self.granularity_offset) {
+            // Stepping from the origin would keep a day clamped by a short month.
+            let offset = offset.parse::<SqlInterval>()?;
+            let truncated = date
+                .sub_interval(&offset)?
+                .start_of(&interval.min_granularity()?)?;
+            let next = truncated.add_interval(interval)?;
+            return Ok((
+                truncated.add_interval(&offset)?,
+                next.add_interval(&offset)?,
+            ));
+        }
+        let start = if self.is_predefined_granularity {
+            date.start_of(&self.granularity)?
+        } else {
+            self.align_date_to_origin(date.clone())?
+        };
+        let next = start.add_interval(interval)?;
+        Ok((start, next))
+    }
+
     /// Whether the buckets starting within `[from, to]` stand for that range. Its
     /// end may fall inside a bucket that is still open: one that, moved back by
     /// `shift`, is on the day of `now` or later.
@@ -304,15 +332,10 @@ impl Granularity {
         }
         let tolerance = Duration::hours(COARSE_BUCKET_TOLERANCE_HOURS);
         let bucket_start_at = |date: &QueryDateTime| -> Result<Option<QueryDateTime>, CubeError> {
-            let start = if self.is_predefined_granularity {
-                date.start_of(&self.granularity)?
-            } else {
-                self.align_date_to_origin(date.clone())?
-            };
+            let (start, next) = self.bucket_around(date)?;
             if &start == date {
                 return Ok(Some(start));
             }
-            let next = start.add_interval(&self.granularity_interval)?;
             Ok((next.naive_local() - date.naive_local() < tolerance).then_some(next))
         };
         let start =
@@ -506,6 +529,31 @@ mod tests {
             "2025-01-02T03:00:00",
             now
         ));
+    }
+
+    #[test]
+    fn coarse_offset_buckets_start_where_the_sql_puts_them() {
+        let now = "2027-01-15T10:00:00";
+        for (interval, offset, from, to, expected) in [
+            ("1 month", "-1 day", "2026-03-31", "2026-04-29", true),
+            ("1 month", "-1 day", "2026-03-30", "2026-04-29", false),
+            ("1 month", "-1 day", "2026-02-28", "2026-03-30", true),
+            ("1 month", "-1 day", "2026-01-31", "2026-05-30", true),
+            ("1 month", "-7 days", "2026-02-22", "2026-03-24", true),
+            ("1 month", "-7 days", "2026-02-25", "2026-03-24", false),
+            ("1 month", "14 days", "2026-02-15", "2026-03-14", true),
+            ("1 quarter", "-1 day", "2026-03-31", "2026-06-29", true),
+            ("1 quarter", "-1 day", "2026-03-30", "2026-06-29", false),
+            ("1 week", "-1 day", "2026-03-01", "2026-03-07", true),
+            ("1 week", "-1 day", "2026-03-02", "2026-03-08", false),
+        ] {
+            let grain = custom(interval, None, Some(offset));
+            assert_eq!(
+                covers(&grain, "UTC", from, to, now),
+                expected,
+                "{interval} {offset} {from} {to}"
+            );
+        }
     }
 
     fn offset_of(interval: &str, origin: &str) -> Option<String> {
