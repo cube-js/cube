@@ -4,18 +4,19 @@
 # Calls the function for each version, up to <count> of them at once, and fails if any of them failed.
 # All versions run, also when one fails. The output of each is printed in one piece, in the order of the versions.
 run_versions() {
-  local count="$1" run="$2" status=0 logs version
+  local count="$1" run="$2" status=0 stopped=0 logs version
   shift 2
   logs="$(mktemp -d)"
-  # When CI stops a step that takes too long, still print what the versions wrote
-  trap 'status=1' TERM
+  # When CI stops a step that takes too long, start no more versions and print what the others wrote
+  trap 'stopped=1' TERM
 
   local -A pids=()
   local last="${!#}"
   for version in "$@"; do
-    while (( $(jobs -rp | wc -l) >= count )); do
+    while (( !stopped && $(jobs -rp | wc -l) >= count )); do
       wait -n || true # the status is collected below
     done
+    if (( stopped )); then break; fi
     (
       set -eo pipefail
       # Nx keeps a database there, which runs at the same time shouldn't share
@@ -29,6 +30,7 @@ run_versions() {
 
   for version in "$@"; do
     local result=0
+    if [[ -z "${pids[$version]:-}" ]]; then continue; fi
     wait "${pids[$version]}" || result=$?
     echo "::group::$version"
     cat "$logs/$version.log"
@@ -40,6 +42,7 @@ run_versions() {
   done
 
   trap - TERM
+  if (( stopped )); then status=1; fi
   rm -rf "$logs"
   return "$status"
 }
