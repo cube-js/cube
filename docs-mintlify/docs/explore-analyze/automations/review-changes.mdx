@@ -680,31 +680,32 @@ These queries may break too. The **Overview** tab says how many there are, but n
 which ones. Look for them on the change request's branch, because production
 doesn't have the change yet:
 
-1. On the **Model changes** tab, note the fields that show as **Removed**. Some
+1. On the **Model changes** tab, note the fields and
+   [segments](/reference/data-modeling/segments) that show as **Removed**. Some
    of them can come from newer changes in the deploy branch (see
    [what the list compares](#see-what-changes-in-the-data-model)).
 2. If you're in [development mode](/docs/data-modeling/dev-mode), exit it, so
    that your own edits don't affect the result. Then select **Open in IDE**.
    This switches you to the branch everywhere in the deployment.
-3. Find the reports that use
-   [advanced semantic queries](/docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries),
-   and the ones that use a removed field in a calculation, only for sorting, in
-   a [custom SQL filter](/docs/explore-analyze/workbooks/filtering#custom-sql-filters),
-   or in a filter with a
-   [SQL parameter](/docs/explore-analyze/workbooks/sql-parameters#using-a-parameter-in-a-filter).
+3. Find the reports that use one of these:
+   - an [advanced semantic query](/docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries);
+   - a removed segment;
+   - a removed field in a calculation, for sorting, in a
+     [custom SQL filter](/docs/explore-analyze/workbooks/filtering#custom-sql-filters),
+     or in a filter with a
+     [SQL parameter](/docs/explore-analyze/workbooks/sql-parameters#using-a-parameter-in-a-filter).
+
    Run them in their workbooks, and open their charts on the published
    dashboards.
 4. Reports with [Python analysis](/docs/explore-analyze/workbooks/python-analysis)
-   query production, so look for the removed fields in their
+   query production, so look for the removed fields and segments in their
    [input SQL](/docs/explore-analyze/workbooks/python-analysis#change-the-input-sql)
    instead.
 5. To go back to production, pick the deploy branch in the
    [branch picker](/docs/data-modeling/data-model-ide#git-integration).
 
 The number can include queries in workbooks that you can't open. Ask an admin to
-check those. It can also include
-[Source SQL tabs](/docs/explore-analyze/workbooks/source-sql-tabs). Skip those:
-they query tables, not the views and fields of the data model.
+check those.
 
 ## Limitations
 
@@ -719,8 +720,7 @@ they query tables, not the views and fields of the data model.
     Otherwise, it skips them without a warning. Admins see every task, so ask one
     to check the others. To go back to production, pick the deploy branch in the
     [branch picker](/docs/data-modeling/data-model-ide#git-integration).
-  - **The [segments](/reference/data-modeling/segments) and
-    [custom granularities](/docs/data-modeling/dimensions#custom-granularities)
+  - **The [custom granularities](/docs/data-modeling/dimensions#custom-granularities)
     that reports use.** To find the reports that use a removed or renamed one, note
     its old name in **Files changed**, follow
     [the steps for unchecked queries](#queries-not-checked), and look for that name
@@ -737,10 +737,6 @@ they query tables, not the views and fields of the data model.
   - **Changes to the [access policies](/docs/data-modeling/data-access-policies) of
     a view, or of a cube behind it.** For some people, reports on the view can
     fail, return fewer rows or none, or show masked values.
-- The check can list a
-  [Source SQL tab](/docs/explore-analyze/workbooks/source-sql-tabs) that queries a
-  table with the same name as a cube or a view. Ignore it: these tabs query
-  tables, not the views and fields of the data model.
 - With **Edit data model**, the check also counts the reports that would break in
   workbooks that you can't open, but doesn't say which ones. With only **Edit data
   model on dev branches**, it doesn't check those workbooks. In both cases, ask an

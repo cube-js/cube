@@ -39,8 +39,8 @@ that you can access. In each workbook, it checks the draft reports and the
 report snapshots of its published [dashboard][ref-dashboards]. Each report's
 query is checked with the same parser the report editor uses, so a reference
 flagged here is the broken reference a viewer hits when opening that report.
-[Source SQL tabs](/docs/explore-analyze/workbooks/source-sql-tabs) are an
-exception: they can be flagged by mistake (see [Limitations](#limitations)).
+The page skips [Source SQL tabs](/docs/explore-analyze/workbooks/source-sql-tabs),
+because they query tables, not the views and fields of the data model.
 
 It also checks the conditions of the scheduled tasks you can see. A task is
 flagged when the **Measure** or **Time dimension** of its condition no longer
@@ -87,9 +87,12 @@ nothing breaks. For what the page doesn't tell you about, see
 - **Workbooks that fail to load:** a warning above the result says how many,
   and their reports aren't checked. Reload the page to validate again.
 - **Reports that couldn't be checked:** mostly reports with
-  [advanced semantic queries][ref-advanced-queries]. The line above the table
-  counts them. With no findings, a warning above *No broken references found*
-  gives the count.
+  [advanced semantic queries][ref-advanced-queries]. The count also includes some
+  reports that use a missing [segment][ref-segments], or a missing field only in a
+  calculation, for sorting, in a [custom SQL filter][ref-custom-sql-filters] or in
+  a filter with a [SQL parameter][ref-parameter-filters]. The line above the table
+  shows the count. With no findings, a warning above *No broken references found*
+  shows it.
 - **Scheduled tasks that fail to load:** a warning says they weren't checked.
   Reload the page to validate again.
 
@@ -193,26 +196,33 @@ report is deleted, and validation runs again afterwards.
   parser can't fully read, such as a `WITH` clause, a join or a subquery. For
   these, the Content Validator checks only the views: every `FROM` and `JOIN`
   target that is neither a view nor a CTE of the query is flagged as a missing
-  view. It doesn't check their fields. Such a report is counted as not checked,
-  unless it's flagged for a missing view.
+  view. It doesn't check their fields. Unless such a report is flagged for a
+  missing view, it's counted as not checked.
 - The page counts the reports it couldn't check but doesn't say which ones they
-  are. A report isn't counted if its draft or its published chart could be
-  checked. After a change that removes or renames members, check your advanced
-  semantic queries yourself: open the reports in their workbooks, and their
-  charts on the published dashboards.
-- The page doesn't check [segments](/reference/data-modeling/segments),
-  [custom granularities](/docs/data-modeling/dimensions#custom-granularities), or
-  fields that a report uses only in a calculation, for sorting, in a
-  [custom SQL filter](/docs/explore-analyze/workbooks/filtering#custom-sql-filters),
-  or in a filter with a
-  [SQL parameter](/docs/explore-analyze/workbooks/sql-parameters#using-a-parameter-in-a-filter).
-  It doesn't count these reports either. After a change that removes or renames
-  any of these, open the reports that use them, and their charts on the published
-  dashboards.
-- [Source SQL tabs](/docs/explore-analyze/workbooks/source-sql-tabs) are checked
-  as if they queried views, so they can be flagged for missing views or fields.
-  Ignore these findings: these tabs query tables, not the views and fields of the
-  data model.
+  are. The count includes a report if its draft or its published chart couldn't be
+  checked. After a change that removes or renames members or segments, find these
+  reports yourself: look for advanced semantic queries, and for the old names in
+  calculations, sorting and filters. Open the reports in their workbooks, and
+  their charts on the published dashboards.
+- On the branch that production runs, the page can miss a report that names a
+  missing member or [segment][ref-segments] without its view, such as
+  `UPPER(region)` instead of `UPPER(orders.region)`. This can happen in
+  calculations, [custom SQL filters][ref-custom-sql-filters] and
+  [Semantic SQL edited by hand][ref-edit-semantic-sql]. The page doesn't count the
+  reports it misses this way. Advanced semantic queries aren't affected. Open the
+  Content Validator on your branch before you deploy. There, it compares the data
+  model with production, so it also counts most of these reports if your branch
+  removed the member or the segment.
+- On any branch, the page can miss a removed name inside an expression if its
+  letter case differs from the data model, such as `UPPER(REGION)`. After a change that removes or renames
+  members or segments, look for the old names in any letter case in calculations,
+  custom SQL filters and Semantic SQL edited by hand. Open the reports that use
+  them, and their charts on the published dashboards.
+- The page never checks
+  [custom granularities](/docs/data-modeling/dimensions#custom-granularities), and
+  doesn't count a report for using a missing one. After a change that removes or
+  renames a custom granularity, open the reports that use it, and their charts on
+  the published dashboards.
 - If AI isn't turned on for your account, or you can't use the agent, scheduled
   tasks aren't checked, and the page doesn't say so.
 
@@ -225,6 +235,10 @@ report is deleted, and validation runs again afterwards.
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-member-public]: /reference/data-modeling/dimensions#public
 [ref-access-policies]: /docs/data-modeling/data-access-policies
+[ref-segments]: /reference/data-modeling/segments
+[ref-custom-sql-filters]: /docs/explore-analyze/workbooks/filtering#custom-sql-filters
+[ref-parameter-filters]: /docs/explore-analyze/workbooks/sql-parameters#using-a-parameter-in-a-filter
+[ref-edit-semantic-sql]: /docs/explore-analyze/workbooks/semantic-sql#editing-semantic-sql-by-hand
 [ref-advanced-queries]: /docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries
 [ref-custom-roles-actions]: /admin/users-and-permissions/custom-roles#actions
 [ref-broken-certified]: /docs/organize-content/certification#broken-dashboards-and-workbooks
