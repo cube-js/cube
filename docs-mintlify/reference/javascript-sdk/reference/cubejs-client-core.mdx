@@ -623,7 +623,7 @@ values of a dimension into columns of a table or series of a chart.
 | `x` | `string[]` | Members on the `x` axis: the rows of a table, or the points of a chart. |
 | `y` | `string[]` | Members on the `y` axis: the columns of a table, or the series of a chart. |
 | `fillMissingDates` | `boolean` | Add the dates with no data when the `x` axis holds only the query's time dimension with a granularity, so a chart has no gaps. That time dimension must be the first one in the query's `timeDimensions`. `true` by default. While it applies, rows come in ascending date order, whatever the query's `order`. Set it to `false` to keep the query's order. Filling dates can lose rows: see [Tables and charts](#tables-and-charts). |
-| `fillWithValue` | `string \| number` | Value of every empty cell: on the added dates, for dimension values with no data, and where a measure is `null`. The number `0` by default, so a `null` measure shows as `0` even where the other values are strings. When a query returns no rows, it has no effect if the `y` axis holds a dimension: see [Tables and charts](#tables-and-charts). |
+| `fillWithValue` | `string \| number` | Value of every empty cell: on the added dates, for dimension values with no data, and where a measure is `null`. The number `0` by default, so a `null` measure shows as `0` even where the other values are strings. When a query returns no rows, it has no effect if the `y` axis holds a dimension other than `compareDateRange`: see [Tables and charts](#tables-and-charts). |
 | `aliasSeries` | `string[]` | Prefixes of the series, one per series in order, such as `['all', 'completed']`. Use it to tell apart the same measure from different queries of a data blending query in [`chartPivot`](#chartpivot), [`series`](#series) and [`seriesNames`](#seriesnames). [`tablePivot`](#tablepivot) and [`tableColumns`](#tablecolumns) ignore it: see [Tables and charts](#tables-and-charts). |
 
 To place the measures, add `measures` to either axis, as its last item. Elsewhere
@@ -1007,7 +1007,8 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
   without values: there is no value of that dimension to make a column or a series of.
   [`tablePivot`](#tablepivot) rows hold only the date, and [`series`](#series) returns
   an empty array. With only `measures` on `y`, the default, every measure gets
-  `fillWithValue` on each date.
+  `fillWithValue` on each date. `compareDateRange` doesn't count as a dimension here,
+  so a compared date range with no rows keeps its series.
 - `fillMissingDates` can't tell a date with no data from a date that the
   [row limit][ref-row-limit] cut off, so both show `0` or your `fillWithValue`. Set a
   `limit` that fits every row.

@@ -749,4 +749,26 @@ describe('compare date range', () => {
       ]);
     });
   });
+
+  describe('a date range with no rows', () => {
+    const emptyPeriod = structuredClone(loadResponses[0]);
+    emptyPeriod.results[1].data = [];
+    const resultSet = new ResultSet(emptyPeriod as any);
+    const empty = '2020-08-03T00:00:00.000 - 2020-08-09T23:59:59.999';
+
+    test('keeps its series, filled with zeros', () => {
+      expect(resultSet.seriesNames().map(({ key }) => key)).toStrictEqual([
+        '2020-08-10T00:00:00.000 - 2020-08-16T23:59:59.999,Orders.count',
+        `${empty},Orders.count`,
+      ]);
+      const series = resultSet.series().find(({ key }) => key === `${empty},Orders.count`);
+      expect(series?.series).toHaveLength(7);
+      expect(series?.series.every(({ value }) => value === 0)).toBe(true);
+    });
+
+    test('keeps its table column', () => {
+      expect(resultSet.tableColumns().map(({ key }) => key)).toContain(empty);
+      expect(resultSet.tablePivot()[0][`${empty},Orders.count`]).toBe(0);
+    });
+  });
 });

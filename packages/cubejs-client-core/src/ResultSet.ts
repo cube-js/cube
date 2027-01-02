@@ -612,9 +612,9 @@ export default class ResultSet<T extends Record<string, any> = any> {
         });
       });
       let allYValues = Object.values(yValuesMap);
-      if (!allYValues.length && filledDates?.length && this.onlyMeasuresOnAxis(normalizedPivotConfig.y)) {
-        // No row has data, so take the series from the measures of the query
-        allYValues = yAxisValues({});
+      if (!allYValues.length && filledDates?.length) {
+        // No row has data, so take the series from the query
+        allYValues = this.yValuesOfEmptyResult(normalizedPivotConfig, resultIndex) ?? [];
       }
 
       const measureOnX = normalizedPivotConfig.x.includes('measures');
@@ -684,8 +684,28 @@ export default class ResultSet<T extends Record<string, any> = any> {
     return series[0] ? (series[resultIndex] ?? []) : null;
   }
 
-  protected onlyMeasuresOnAxis(axis: string[] = []): boolean {
-    return axis.length > 0 && axis.every(d => d === 'measures');
+  /**
+   * The values on the y axis of a result without rows, when the query alone gives them: the
+   * axis may hold only the measures and `compareDateRange`, whose value is the result's date range.
+   */
+  protected yValuesOfEmptyResult(normalizedPivotConfig: PivotConfig, resultIndex: number): string[][] | null {
+    const y = normalizedPivotConfig.y || [];
+    if (!y.length || !y.every(d => d === 'measures' || d === 'compareDateRange')) {
+      return null;
+    }
+
+    const row: Record<string, string> = {};
+    if (y.includes('compareDateRange')) {
+      const dateRange = (this.loadResponses[resultIndex].query.timeDimensions || [])
+        .find(td => Array.isArray(td.dateRange))?.dateRange;
+      if (!Array.isArray(dateRange) || dateRange.length < 2) {
+        return null;
+      }
+      // The API joins the date range the same way
+      row.compareDateRange = dateRange.join(' - ');
+    }
+
+    return this.axisValues(y, resultIndex)(row);
   }
 
   private mergePivots(pivots: Pivot[][], joinDateRange: ((pivots: Pivot, joinDateRange: any) => PivotRow[]) | false): PivotRowWithMeasures[] {
@@ -1158,12 +1178,8 @@ export default class ResultSet<T extends Record<string, any> = any> {
       );
 
       // Same series as `pivot` gives dates it fills in a result without rows
-      if (
-        !names.length &&
-        this.onlyMeasuresOnAxis(normalizedPivotConfig.y) &&
-        this.filledDates(normalizedPivotConfig, index)?.length
-      ) {
-        return yAxisValues({});
+      if (!names.length && this.filledDates(normalizedPivotConfig, index)?.length) {
+        return this.yValuesOfEmptyResult(normalizedPivotConfig, index) ?? [];
       }
 
       return names;
