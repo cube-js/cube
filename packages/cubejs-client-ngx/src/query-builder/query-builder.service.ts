@@ -48,6 +48,8 @@ export class QueryBuilderService implements OnDestroy {
 
   protected _metaSubscription: Subscription | undefined;
 
+  protected _stateSubscription: Subscription | undefined;
+
   public readonly builderMeta = new Promise<BuilderMeta>((resolve) => {
     this._resolveBuilderMeta = resolve;
   });
@@ -202,20 +204,29 @@ export class QueryBuilderService implements OnDestroy {
     this.init();
   }
 
+  // Runs again on each `setCubeClient` and `deserialize`, so it replaces the last subscription
   private subscribe() {
+    this._stateSubscription?.unsubscribe();
+    const subscription = new Subscription();
+    this._stateSubscription = subscription;
+
     Object.getOwnPropertyNames(this).forEach((key) => {
-      if (this[key] instanceof StateSubject) {
-        this[key].subject.subscribe((value) => this.setPartialState({
+      // `_query` is in `state` as `query`
+      if (this[key] instanceof StateSubject && !(this[key] instanceof Query)) {
+        subscription.add(this[key].subject.subscribe((value) => this.setPartialState({
           [key]: value,
-        }));
+        })));
       }
     });
     this.query.then((query) => {
-      query.subject.subscribe((cubeQuery) => {
-        this.setPartialState({
-          query: cubeQuery,
-        });
-      });
+      // A later call can replace this subscription before the metadata loads
+      if (!subscription.closed) {
+        subscription.add(query.subject.subscribe((cubeQuery) => {
+          this.setPartialState({
+            query: cubeQuery,
+          });
+        }));
+      }
     });
   }
 
