@@ -52,6 +52,11 @@ SSO][ref-sso].
 - An LDAP server with a public address that accepts connections from Cube's
   IP addresses.
 - A directory account that Cube can use to search for users.
+- **Enable Cloud Auth Integration** turned on in the [configuration
+  flags][ref-config-flags] of each deployment people connect to. It's on by
+  default only for new deployments. Without it, Cube doesn't check passwords
+  against your directory. If you don't see this flag, reach out to the [Cube
+  support team](/admin/account-billing/support).
 
 ## Connect your directory
 
@@ -105,13 +110,23 @@ attributes][ref-user-attributes] for the values Cube ignores.
    are, such as `ou=people,dc=example,dc=com`. **Test connection** doesn't
    check it. Then check the other directory settings: Cube fills them in with
    the defaults in the table, which suit most Active Directory servers.
-8. Click **Test connection**. Cube connects to your server and signs in with
+8. In **Default role**, pick the role of users that Cube creates when people
+   first connect with their directory password, such as `AIBIViewer` for Viewer.
+   See [Limitations](#limitations) for the other names in the list. A custom
+   role must grant [**Access deployment**][ref-deployment-permissions] on the
+   deployments people connect to.
+
+   If you leave **No role**, Cube still creates these users, but refuses their
+   password connections until you assign them a role on the
+   [Users][ref-manage-users] page. Picking a default role later doesn't change
+   users who already exist.
+9. Click **Test connection**. Cube connects to your server and signs in with
    the bind account. If the test fails, the error tells you whether the address
    isn't public, the server can't be reached, or the server refused the bind
    account.
-9. Map the user attributes your access policies read, as in [Take user
-   attributes from your directory](#take-user-attributes-from-your-directory),
-   then click **Apply** at the top of the **LDAP** section.
+10. Map the user attributes your access policies read, as in [Take user
+    attributes from your directory](#take-user-attributes-from-your-directory),
+    then click **Apply** at the top of the **LDAP** section.
 
 <Frame>
   <img
@@ -152,10 +167,13 @@ to show each person only their department's rows.
   secure connection fail, even for a server whose certificate comes from a
   public certificate authority. Paste that authority's root certificate in
   **Certificate authority**.
-- **Default role** applies only to people whose first connection sends a
-  password. A user that Cube creates from a [Kerberos][ref-kerberos] or
-  [NTLM][ref-ntlm] connection gets no role: assign one on the
-  [Users][ref-manage-users] page.
+- **Default role** applies only to users that Cube creates when someone connects
+  with a password. It doesn't change the roles of existing Cube users, and a
+  user that Cube creates from a [Kerberos][ref-kerberos] or [NTLM][ref-ntlm]
+  connection gets no role: assign one on the [Users][ref-manage-users] page.
+- If you rename or delete the custom role picked in **Default role**, new users
+  get no role. Pick a role there again, and assign one on the
+  [Users][ref-manage-users] page to anyone created in the meantime.
 - The **Default role** list shows built-in roles by their API names, along with
   `Developer`, `D3User`, and `EmbedUser`, which are legacy or embedding roles.
   Pick `AIBIViewer` for Viewer, `AIBIUser` for Explorer, `AIBIDeveloper` for
@@ -170,3 +188,5 @@ to show each person only their department's rows.
 [ref-ntlm]: /reference/core-data-apis/dax-api/ntlm
 [ref-sso]: /admin/sso
 [ref-manage-users]: /admin/users-and-permissions/manage-users
+[ref-config-flags]: /admin/deployment/settings#configuration-flags
+[ref-deployment-permissions]: /admin/users-and-permissions/custom-roles#deployment-permissions
