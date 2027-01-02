@@ -170,7 +170,7 @@ jobs:
         timeout-minutes: 1
         uses: actions/download-artifact@v8
         with:
-          name: ${{ needs.build-native-linux.outputs.artifact }}
+          name: missing-${{ needs.build-native-linux.outputs.artifact }}
           path: ./packages/cubejs-backend-native/
       - &download-native-again
         name: Download backend-native artifact (retry)
@@ -196,7 +196,7 @@ jobs:
         timeout-minutes: 1
         uses: actions/download-artifact@v8
         with:
-          name: compiled-tests-node-${{ matrix.node-version }}
+          name: missing-compiled-tests-node-${{ matrix.node-version }}
           path: ${{ runner.temp }}/compiled-tests
       - &download-compiled-tests-again
         name: Download compiled tests (retry)
@@ -335,7 +335,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           path: ./rust/cubestore/target/release/
-          name: ${{ needs.build-cubestore.outputs.artifact }}
+          name: missing-${{ needs.build-cubestore.outputs.artifact }}
       - &download-cubestored-again
         name: Download cubestored artifact (retry)
         if: steps.download-cubestored.outcome != 'success'
@@ -858,7 +858,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           path: rust/cubestore/downloaded/latest/bin/
-          name: ${{ needs.build-cubestore.outputs.artifact }}
+          name: missing-${{ needs.build-cubestore.outputs.artifact }}
       - name: Download cubestored-x86_64-unknown-linux-gnu-release artifact (retry)
         if: steps.download-cubestored.outcome != 'success'
         timeout-minutes: 10
@@ -1080,7 +1080,7 @@ jobs:
         timeout-minutes: 3
         uses: actions/download-artifact@v8
         with:
-          name: compiled-dev-tests
+          name: missing-compiled-dev-tests
           path: ${{ runner.temp }}/compiled-tests
       - name: Download compiled tests (retry)
         if: steps.download-tests.outcome != 'success'
@@ -1100,7 +1100,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           path: ${{ runner.temp }}/cubestored
-          name: ${{ needs.build-cubestore.outputs.artifact }}
+          name: missing-${{ needs.build-cubestore.outputs.artifact }}
       - name: Download cubestored artifact (retry)
         if: steps.download-cubestored.outcome != 'success'
         timeout-minutes: 10
