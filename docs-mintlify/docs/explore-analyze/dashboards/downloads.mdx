@@ -1,11 +1,11 @@
 ---
 title: Downloads and printing
-description: Download a dashboard or a single chart as PNG, PDF or CSV, choose the control values in the file, and print a dashboard or a table on A4 pages.
+description: Download a dashboard or a single chart as PNG, PDF, CSV or XLSX, choose the control values in the file, and print a dashboard or a table on A4 pages.
 ---
 
 You can download a published dashboard as a PNG or PDF file to share it outside
 Cube, or print it as an A4 document with every tab and every table row up to
-its row limit. A single chart downloads as CSV, PNG or PDF.
+its row limit. A single chart downloads as CSV, XLSX, PNG or PDF.
 
 ## Prerequisites
 
@@ -92,17 +92,17 @@ Users who can only view the workbook can download the draft they see.
 
 To download one chart, hover it and click its **Download** button, the download
 icon beside **⋮** at its top right. You don't have to wait for the chart to
-load: Cube makes a PNG or PDF on its servers, and a CSV is saved once the rows
-arrive (see [CSV of a chart](#csv-of-a-chart)). In the dialog, choose:
+load: Cube makes a PNG or PDF on its servers, and a CSV or XLSX is saved once the
+rows arrive (see [CSV or XLSX of a chart](#csv-of-a-chart)). In the dialog, choose:
 
-- **Format**: **CSV**, **PNG** or **PDF**. The dialog opens on **CSV**.
+- **Format**: **CSV**, **XLSX**, **PNG** or **PDF**. The dialog opens on **CSV**.
 - **Layout**, on a table with **PNG** or **PDF**: **Snapshot** is the table as on
   your screen, on its first page. **Print version** [prints the
   table](#print-a-single-table) with its rows up to its row limit, for PDF only.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/7e56b8ad-ff67-43be-b8f6-cf58fccaa797/-/format/auto/-/quality/smart/chart-download-settings-csv-light.png" alt="A chart's Download settings dialog with Format on CSV and the CSV settings: Headers, Include granularity in time dimensions and Values" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/81aa0925-cbcd-4d90-8710-463e371f3a62/-/format/auto/-/quality/smart/chart-download-settings-csv-dark.png" alt="A chart's Download settings dialog with Format on CSV and the CSV settings: Headers, Include granularity in time dimensions and Values" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d01c0c81-cbe8-429e-8ee6-ab77aa54a45f/-/format/auto/-/quality/smart/chart-download-settings-csv-light.png" alt="A chart's Download settings dialog with Format on CSV and the CSV settings: Headers, Include granularity in time dimensions and Values" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/6a800acf-1476-4d97-bcc2-298c8b50fa24/-/format/auto/-/quality/smart/chart-download-settings-csv-dark.png" alt="A chart's Download settings dialog with Format on CSV and the CSV settings: Headers, Include granularity in time dimensions and Values" />
 </Frame>
 
 The file carries your current control selections and
@@ -113,16 +113,18 @@ row. For a PNG or PDF made after you switched a filter's operator, see
 {/* TODO: video — the Download settings dialog for charts and workbook tabs */}
 
 On a draft preview or a version in the version history, a chart downloads as
-CSV only. PNG and PDF need the published dashboard or the dashboard builder.
+CSV or XLSX only. PNG and PDF need the published dashboard or the dashboard builder.
 
-### CSV of a chart {#csv-of-a-chart}
+### CSV or XLSX of a chart {#csv-of-a-chart}
 
-The CSV file holds the rows loaded in the chart, up to its row limit. On a
-table you [paged past the limit][ref-table-pagination], it holds the first block
-only.
-With **CSV** picked, use **CSV settings** to choose the headers and the value
-format. The preview shows the file (see [Downloading results as
-CSV][ref-csv-settings]).
+Pick **XLSX** to work with the chart's data in Excel or another spreadsheet: its
+numbers and dates [stay numbers and dates][ref-xlsx-values] with any regional
+settings. Pick **CSV** to load the data into another tool.
+
+The file holds the rows loaded in the chart, up to its row limit. On a table you
+[paged past the limit][ref-table-pagination], it holds the first block only. Use
+the settings under **Format** to choose the headers and the value format. The
+preview shows the file (see [Downloading a CSV or XLSX file][ref-csv-settings]).
 
 You can click **Download** while the rows load, or while [live
 refresh][ref-live-refresh] reloads them. The dialog closes, and the file is
@@ -150,12 +152,12 @@ you share it. The file captures only that chart and is named after its title.
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/7134cfca-f68f-4515-b6e6-b37f622a5a6a/-/format/auto/-/quality/smart/chart-download-settings-pdf-light.png"
+    src="https://lgo0ecceic.ucarecd.net/71c32ce5-cb4c-4682-97d2-418d83431196/-/format/auto/-/quality/smart/chart-download-settings-pdf-light.png"
     alt="Download settings dialog of a chart with Format on PDF, and a Preview of the file with 1 page"
   />
   <img
     className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/877377b1-ff63-467d-b703-be0922315a06/-/format/auto/-/quality/smart/chart-download-settings-pdf-dark.png"
+    src="https://lgo0ecceic.ucarecd.net/4f912393-1432-46ff-8741-f7f12031fe49/-/format/auto/-/quality/smart/chart-download-settings-pdf-dark.png"
     alt="Download settings dialog of a chart with Format on PDF, and a Preview of the file with 1 page"
   />
 </Frame>
@@ -294,13 +296,13 @@ pick **Print version** under **Layout**. Only tables, including a table inside a
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/490d899d-a3c4-4070-9354-5d8e2e13a7c7/-/format/auto/-/quality/smart/table-download-settings-print-light.png"
-    alt="Download settings dialog of a table with Format on PDF, Layout on Print version, and a Preview of the file with 6 pages"
+    src="https://lgo0ecceic.ucarecd.net/ceb0f90e-91fe-4cb4-98ae-73d7df37899c/-/format/auto/-/quality/smart/table-download-settings-print-light.png"
+    alt="Download settings dialog of a table with Format on PDF, Layout on Print version, and a Preview of the file with 3 pages"
   />
   <img
     className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/4cc20744-94d5-4e50-a69d-10f9e85c8bb7/-/format/auto/-/quality/smart/table-download-settings-print-dark.png"
-    alt="Download settings dialog of a table with Format on PDF, Layout on Print version, and a Preview of the file with 6 pages"
+    src="https://lgo0ecceic.ucarecd.net/fe58a13d-69b9-4a3a-ab95-104bd2431c8b/-/format/auto/-/quality/smart/table-download-settings-print-dark.png"
+    alt="Download settings dialog of a table with Format on PDF, Layout on Print version, and a Preview of the file with 3 pages"
   />
 </Frame>
 
@@ -327,7 +329,7 @@ Automations and the API print the whole dashboard only.
 - You can make one PNG, PDF or print download of a dashboard at a time. While
   one is being prepared, **Download** is unavailable for PNG and PDF on the
   dashboard and on its charts. A chart's dialog still shows its preview, and
-  CSV stays available.
+  CSV and XLSX stay available.
 - A print version that is too large to export isn't downloaded. Narrow the
   dashboard's filters and download it again.
 
@@ -352,4 +354,5 @@ Automations and the API print the whole dashboard only.
 [ref-table-row-grouping]: /docs/explore-analyze/charts/chart-types/table#row-grouping
 [ref-table-pagination]: /docs/explore-analyze/charts/chart-types/table#pagination
 [ref-csv-settings]: /docs/explore-analyze/workbooks/downloading-results#download-as-csv
+[ref-xlsx-values]: /docs/explore-analyze/workbooks/downloading-results#xlsx-values
 [ref-export-api]: /api-reference/dashboard-exports/export-a-dashboard-as-png-or-pdf

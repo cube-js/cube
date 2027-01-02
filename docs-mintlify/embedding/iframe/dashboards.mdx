@@ -181,8 +181,8 @@ it sits in the header. You can't allow only some file formats with
 the Creator Mode report builder.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d4b56633-d145-4c09-887f-f978e23e2700/-/format/auto/-/quality/smart/embed-dashboard-download-light.png" alt="Embedded published dashboard with the dashboard's Download button above it and a chart's Download settings dialog" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/74d418aa-7cec-4910-a160-f33df728e201/-/format/auto/-/quality/smart/embed-dashboard-download-dark.png" alt="Embedded published dashboard with the dashboard's Download button above it and a chart's Download settings dialog" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2b426c71-dfb1-4e01-b79a-92e89af2509c/-/format/auto/-/quality/smart/embed-dashboard-download-light.png" alt="Embedded published dashboard with the dashboard's Download button above it and a chart's Download settings dialog" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/60b34da3-9bd2-43cc-b01e-f2770503f535/-/format/auto/-/quality/smart/embed-dashboard-download-dark.png" alt="Embedded published dashboard with the dashboard's Download button above it and a chart's Download settings dialog" />
 </Frame>
 
 To keep each chart's **Download** but hide the dashboard's, for an application
@@ -196,17 +196,17 @@ It does nothing without `allowExport=true`. On a published-dashboard embed,
 which has no header, `showDashboardHeader=false` doesn't hide this button.
 
 Inside an embed, `allowExport` decides whether chart and dashboard download
-actions appear, not the viewer's Cube role. It doesn't cover the AI chat:
-viewers can download and copy the results of a chat answer without it. The
+actions appear, not the viewer's Cube role. It covers AI chat answers too:
+without it, they have no CSV download, and **Copy** leaves out their tables. The
 account-wide **Allow data downloads** switch outranks `allowExport`, and turning
 it off also removes chat answer downloads: see [Restricting data
 downloads](/admin/users-and-permissions/roles-and-permissions#restricting-data-downloads).
 
-A chart's CSV holds the rows the chart loads, and downloading it doesn't run
-another query (see [CSV of a
-chart](/docs/explore-analyze/dashboards/downloads#csv-of-a-chart)). Its **CSV
-settings** choose the headers and the value format: see [Downloading results as
-CSV](/docs/explore-analyze/workbooks/downloading-results#download-as-csv).
+A chart's CSV or XLSX file holds the rows the chart loads, and downloading it
+doesn't run another query (see [CSV or XLSX of a
+chart](/docs/explore-analyze/dashboards/downloads#csv-of-a-chart)). The settings
+under **Format** choose the headers and the value format: see [Downloading a CSV
+or XLSX file](/docs/explore-analyze/workbooks/downloading-results#download-as-csv).
 
 The print version's summary line states the value of every control, including
 [Hidden](/docs/explore-analyze/dashboards/widgets/controls#visibility) ones. So
@@ -434,5 +434,5 @@ You can style an embedded dashboard — background, padding, widget borders, tit
 ## Limitations
 
 - With [AI features](/embedding/iframe/feature-visibility#ai) off, viewers can
-  download a chart's CSV but no PNG or PDF, so the dashboard's **Download**
+  download a chart as CSV or XLSX but not as PNG or PDF, so the dashboard's **Download**
   button has nothing to offer. Hide it with `showDashboardExportMenu=false`.

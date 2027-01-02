@@ -43,7 +43,7 @@ When a chart can't take a control, it usually shows a warning icon and its data 
 
 ## Sort a table {#sorting-a-table}
 
-Sort a table chart on the dashboard to change which rows it shows and in what order, without changing the workbook tab. The table runs its query with the sort, so a table at its tab's [row limit][ref-row-limit] shows the first rows of the new order. A table that [pages past the limit][ref-row-limit-paging] fetches the next rows in that order too, and downloaded CSV files keep it.
+Sort a table chart on the dashboard to change which rows it shows and in what order, without changing the workbook tab. The table runs its query with the sort, so a table at its tab's [row limit][ref-row-limit] shows the first rows of the new order. A table that [pages past the limit][ref-row-limit-paging] fetches the next rows in that order too, and downloaded CSV and XLSX files keep it.
 
 {/* TODO: video — sorting a table tile at its row limit shows the first rows of the new order (GTM-370) */}
 
@@ -57,7 +57,7 @@ Some tables sort only the rows they have fetched, or can't be sorted. See [Limit
 
 ## Explore, download or edit a published chart {#chart-menu}
 
-Hover over a chart on a published dashboard to see its buttons. Click **Explore** to [change the chart's query][ref-explore-chart] without changing the dashboard, or **Download** to [save the chart][ref-download-chart] as a CSV, PNG or PDF file.
+Hover over a chart on a published dashboard to see its buttons. Click **Explore** to [change the chart's query][ref-explore-chart] without changing the dashboard, or **Download** to [save the chart][ref-download-chart] as a CSV, XLSX, PNG or PDF file.
 
 - **Explore** needs the Explorer, Developer or Admin [role][ref-roles], or a custom role with Explorer or Developer as its [Base role][ref-base-role].
 - **Download** needs [data downloads][ref-restrict-downloads] turned on for your account. It also needs the **Download data** permission, except in [Usage Analytics][ref-usage-analytics-download].
@@ -207,7 +207,7 @@ To hide the title, choose **Hide title** in the chart's gear menu (`⚙`) in the
 
 ## Limitations
 
-- **Some tables sort only the rows they have fetched** when you sort them on the dashboard. Their downloaded CSV files keep the query's order. These are:
+- **Some tables sort only the rows they have fetched** when you sort them on the dashboard. Their downloaded CSV and XLSX files keep the query's order. These are:
   - a table with a dimension in **Columns** of its pivot, or with **Measures** in **Rows**;
   - a table whose query has a [pivot][ref-pivoting] in the **Results** table, a [period comparison][ref-period-comparison] or [fills in missing rows][ref-fill-missing-rows];
   - a table from a [Source SQL tab][ref-source-sql];
