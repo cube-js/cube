@@ -1,32 +1,25 @@
 #!/bin/bash
 set -eo pipefail
 
+source "$(dirname "${BASH_SOURCE[0]}")/versions.sh"
+
 # Debug log for test containers
 export DEBUG=testcontainers
 
-# Recursive CTE based generated time series require MySQL 8.0+.
-# Keep it disabled for 5.6/5.7 (falls back to the portable VALUES series) and
-# enable it only for the 8.0.x run below.
-export CUBEJS_DB_MYSQL_USE_GENERATED_TIME_SERIES=false
+test_mysql() {
+  export TEST_MYSQL_VERSION="$1"
 
-export TEST_MYSQL_VERSION=5.6
+  if [[ "$TEST_MYSQL_VERSION" == 8.* ]]; then
+    export CUBEJS_DB_MYSQL_USE_GENERATED_TIME_SERIES=true
+  else
+    # Recursive CTE based generated time series require MySQL 8.0+.
+    # 5.6 and 5.7 fall back to the portable VALUES series.
+    export CUBEJS_DB_MYSQL_USE_GENERATED_TIME_SERIES=false
+  fi
 
-echo "::group::MySQL ${TEST_MYSQL_VERSION}";
-docker pull mysql:${TEST_MYSQL_VERSION}
-yarn lerna run --concurrency 1 --stream --no-prefix integration:mysql
-echo "::endgroup::"
+  docker pull "mysql:${TEST_MYSQL_VERSION}"
+  yarn lerna run --concurrency 1 --stream --no-prefix integration:mysql
+}
 
-export TEST_MYSQL_VERSION=5.7
-
-echo "::group::MySQL ${TEST_MYSQL_VERSION}";
-docker pull mysql:${TEST_MYSQL_VERSION}
-yarn lerna run --concurrency 1 --stream --no-prefix integration:mysql
-echo "::endgroup::"
-
-export TEST_MYSQL_VERSION=8.0.24
-export CUBEJS_DB_MYSQL_USE_GENERATED_TIME_SERIES=true
-
-echo "::group::MySQL ${TEST_MYSQL_VERSION}";
-docker pull mysql:${TEST_MYSQL_VERSION}
-yarn lerna run --concurrency 1 --stream --no-prefix integration:mysql
-echo "::endgroup::"
+# Most of the time, these tests wait for MySQL to start or for timeouts, so all versions can run at once
+run_versions 3 test_mysql 5.6 5.7 8.0.24
