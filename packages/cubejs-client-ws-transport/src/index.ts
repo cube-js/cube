@@ -32,6 +32,10 @@ class WebSocketTransportResult {
   }
 }
 
+// Delay before the second reconnect attempt in a row, doubled for each later one
+const RECONNECT_BASE_DELAY_MS = 500;
+const RECONNECT_MAX_DELAY_MS = 10000;
+
 type WebSocketTransportOptions = {
   authorization?: string,
   apiUrl: string,
@@ -69,6 +73,11 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
 
   protected messageQueue: Message[] = [];
 
+  // Since a connection last stayed up for longer than `RECONNECT_MAX_DELAY_MS`
+  protected reconnectAttempts: number = 0;
+
+  protected reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+
   public constructor({ authorization, apiUrl, heartBeatInterval, hearBeatInterval }: WebSocketTransportOptions) {
     this.token = authorization;
     this.apiUrl = apiUrl;
@@ -84,15 +93,20 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
   public set authorization(token) {
     this.token = token;
 
-    if (this.ws) {
+    // A connecting socket sends the current token once it opens
+    if (this.ws && this.ws.readyState !== WebSocket.CONNECTING) {
+      // Closing a connection on purpose isn't a failed attempt
+      this.reconnectAttempts = 0;
       this.ws.close();
     }
   }
 
   public async close(): Promise<void> {
     if (this.ws) {
-      // Flush send queue before sending close frame
-      this.ws.sendQueue();
+      // Flush send queue before sending close frame; a connecting socket can't send yet
+      if (this.ws.readyState === WebSocket.OPEN) {
+        this.ws.sendQueue();
+      }
 
       this.ws.close();
     }
@@ -105,6 +119,11 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
   protected initSocket() {
     if (this.ws) {
       return this.ws.initPromise;
+    }
+
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
     }
 
     const ws: any = new WebSocket(this.apiUrl);
@@ -151,6 +170,7 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
 
         const message: any = JSON.parse(event.data.toString());
         if (message.handshake) {
+          ws.connectedAt = Date.now();
           ws.reconcile();
           ws.reconcileTimer = setInterval(() => {
             // Repeating a request the server still works on would bring a second response to it.
@@ -203,13 +223,19 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
             });
 
             this.messageIdToSubscription = {};
+            this.messageQueue = [];
+            this.resetReconnectIfIdle();
 
             return;
           }
 
-          if (Object.keys(this.messageIdToSubscription).length) {
-            this.initSocket();
+          // A handshake or a response doesn't prove that the connection works: a pending request
+          // can make the server close every connection it's sent over
+          if (ws.connectedAt && Date.now() - ws.connectedAt > RECONNECT_MAX_DELAY_MS) {
+            this.reconnectAttempts = 0;
           }
+
+          this.reconnect();
         }
       };
 
@@ -221,7 +247,53 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
     return this.ws.initPromise;
   }
 
-  protected sendMessage(message: any) {
+  /**
+   * With nothing pending, an outage mustn't delay a later request or keep a timer running.
+   */
+  protected resetReconnectIfIdle(): boolean {
+    if (Object.keys(this.messageIdToSubscription).length) {
+      return false;
+    }
+
+    this.reconnectAttempts = 0;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+
+    return true;
+  }
+
+  /**
+   * Reconnects if anything is pending: right away after a connection that stayed up, and with
+   * a growing delay while connections keep failing.
+   */
+  protected reconnect() {
+    if (this.resetReconnectIfIdle()) {
+      return;
+    }
+
+    const attempt = this.reconnectAttempts++;
+    if (attempt === 0) {
+      this.initSocket();
+      return;
+    }
+
+    const delay = Math.min(RECONNECT_BASE_DELAY_MS * 2 ** (attempt - 1), RECONNECT_MAX_DELAY_MS);
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      this.initSocket();
+      // Jitter, so that clients don't all come back at the same moment
+    }, delay * (0.5 + Math.random() / 2));
+  }
+
+  protected sendMessage(message: any, isNewRequest: boolean = false) {
+    // A request dropped in the meantime, for example after a message that was too big, must not
+    // be sent again: nothing would receive its result
+    if (message.messageId && !this.messageIdToSubscription[message.messageId]) {
+      return;
+    }
+
     if (message.unsubscribe && this.messageQueue.find(m => m.messageId === message.unsubscribe)) {
       this.messageQueue = this.messageQueue.filter(m => m.messageId !== message.unsubscribe);
     } else {
@@ -229,6 +301,19 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
     }
 
     setTimeout(async () => {
+      if (!this.ws) {
+        // The queue can only hold an unsubscribe for a connection that is gone
+        if (!Object.keys(this.messageIdToSubscription).length) {
+          this.messageQueue = [];
+          return;
+        }
+
+        // A subscription sends its message again after each result, which mustn't skip the delay
+        if (this.reconnectTimer && !isNewRequest) {
+          return;
+        }
+      }
+
       await this.initSocket();
       this.ws.sendQueue();
     }, 100);
@@ -267,10 +352,12 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
     this.messageIdToSubscription[message.messageId] = subscription;
 
     const transport = this;
+    let isNewRequest = true;
 
     return {
       async subscribe(callback) {
-        transport.sendMessage(message);
+        transport.sendMessage(message, isNewRequest);
+        isNewRequest = false;
 
         const result = await new Promise<WebSocketTransportResult>((resolve) => {
           nextMessage = resolve;
@@ -295,6 +382,7 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
         // they reply to it with a 500
         transport.sendMessage({ unsubscribe: message.messageId });
         delete transport.messageIdToSubscription[message.messageId];
+        transport.resetReconnectIfIdle();
       }
     };
   }

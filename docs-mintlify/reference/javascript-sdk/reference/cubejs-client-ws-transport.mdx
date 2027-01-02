@@ -51,7 +51,7 @@ await subscription.unsubscribe()
 | --- | --- | --- |
 | `apiUrl` | `string` | The WebSocket URL of the Cube API, such as `ws://localhost:4000/`, or `wss://` for an API served over HTTPS. Required. |
 | `authorization` | `string` | The [API token][ref-auth]. A connection with an invalid token gets `Not authorized` errors. |
-| `heartBeatInterval` | `number` | How often, in seconds, the transport checks the connection. If it receives no message for four intervals, it closes the connection. It opens a new one right away if a subscription is active, and otherwise on the next request. Default: `60`. |
+| `heartBeatInterval` | `number` | How often, in seconds, the transport checks the connection. If it receives no message for four intervals, it closes the connection. If a subscription is active or a request is pending, it then [reconnects][ref-core-reconnect]. Otherwise, it opens a new connection on the next request. Default: `60`. |
 
 ### `authorization`
 
@@ -61,30 +61,25 @@ Set it to a new token, for example after the old one is refreshed:
 transport.authorization = newToken
 ```
 
-The transport closes its connection. It opens a new one with the new token right away if a subscription is active, and otherwise on the next request.
+The transport closes its connection. If a subscription is active or a request is pending, it then [reconnects][ref-core-reconnect] with the new token. Otherwise, it opens a new connection on the next request.
 
 ### `close`
 
-Closes the connection, for example when the user signs out. Unsubscribe from
-every subscription first: while a subscription is active, the transport opens a
-new connection right away. A request after `close` also opens a new connection.
+Closes the connection, for example when the user signs out. First, unsubscribe from
+every subscription, and let pending requests, such as a `load`, finish. If you passed a
+[callback][ref-core-cube-api] when you made a request, you can drop it instead of
+waiting: call `unsubscribe()` on the object that the request returned. If anything is
+still active or pending, the transport [reconnects][ref-core-reconnect]. A request after
+`close` also opens a new connection.
 
 ```javascript
 await subscription.unsubscribe()
-// Let the transport send the queued unsubscribe message (see Limitations)
-await new Promise((resolve) => setTimeout(resolve, 150))
 await transport.close()
 ```
 
-## Limitations
-
-- `close` doesn't hold if you call it within about 100 ms of a request or an
-  `unsubscribe`: the transport opens a new connection to send the messages it
-  has queued. Wait for 150 ms after the last request before you call `close`,
-  as in the example above.
-
-
 [ref-core-subscribe]: /reference/javascript-sdk/reference/cubejs-client-core#subscribe
+[ref-core-cube-api]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapi
+[ref-core-reconnect]: /reference/javascript-sdk/reference/cubejs-client-core#requests-and-subscriptions
 [ref-react-usecubequery]: /reference/javascript-sdk/reference/cubejs-client-react#usecubequery
 [ref-real-time]: /recipes/core-data-api/real-time-data-fetch
 [ref-env-web-sockets]: /reference/configuration/environment-variables#cubejs_web_sockets
