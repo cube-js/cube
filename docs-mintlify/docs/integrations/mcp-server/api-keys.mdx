@@ -3,6 +3,12 @@ title: Authenticate with an API key
 description: Connect a cloud agent, scheduled job or backend app to the MCP server without a browser sign-in, by sending a Cube API key or a token you request with it.
 ---
 
+<Note>
+
+API keys are available on [Starter and above plans](https://cube.dev/pricing).
+
+</Note>
+
 A cloud agent, a scheduled job or your own backend app can't complete a browser sign-in.
 It can call the MCP server's [tools][ref-tools] with a Cube [API key][ref-api-keys]
 instead, in one of two ways:
@@ -17,9 +23,9 @@ instead, in one of two ways:
 
 ## Prerequisites
 
-- [API keys][ref-api-keys] are enabled for your account. If they aren't,
-  **Admin → API keys** shows an admin an **Upgrade to &lt;plan&gt;** or **Contact us**
-  button instead of your account's keys.
+- [API keys][ref-api-keys] are enabled for your account. If they aren't, an
+  admin can [upgrade](/admin/account-billing/billing#upgrade) on the Free plan. On a paid
+  plan, ask [support](/admin/account-billing/support) to enable them.
 - The key isn't limited to particular deployments or to
   [specific endpoints](/admin/account-billing/api-keys#endpoint-scope).
 - The key belongs to an admin, or
