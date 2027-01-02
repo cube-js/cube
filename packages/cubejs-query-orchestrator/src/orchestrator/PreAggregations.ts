@@ -13,6 +13,7 @@ import { QueryQueue } from './QueryQueue';
 import type { QueryQueueOptions } from './QueryQueue';
 import { CacheAndQueryDriverType } from './QueryOrchestrator';
 import { PreAggregationPartitionRangeLoader, SOURCE_FALLBACK_RESULT } from './PreAggregationPartitionRangeLoader';
+import type { PreAggsPartitionRangeLoaderOpts } from './PreAggregationPartitionRangeLoader';
 import { PreAggregationLoader } from './PreAggregationLoader';
 import { PreAggregationLoadCache } from './PreAggregationLoadCache';
 import {
@@ -1111,23 +1112,31 @@ export class PreAggregations {
     };
   }
 
+  protected static readsTable(sql: string, tableName: string): boolean {
+    for (let at = sql.indexOf(tableName); at !== -1; at = sql.indexOf(tableName, at + 1)) {
+      // Not a table whose name only starts with this one
+      if (!/\w/.test(sql.charAt(at + tableName.length))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /**
-   * Whether a later pre-aggregation of the list is built from this one, as a rollup is from
-   * an `original_sql` it uses. A false match only keeps the pre-aggregation off the snapshot.
+   * Whether a later pre-aggregation of the list is built from this one. A false match only keeps
+   * the pre-aggregation off the snapshot.
    */
   protected isBuildDependency(preAggregations: PreAggregationDescription[], index: number): boolean {
-    const { tableName } = preAggregations[index];
-    return preAggregations.slice(index + 1).some(({ loadSql }) => {
-      const sql = loadSql?.[0] || '';
+    return this.dependents(preAggregations, index).length > 0;
+  }
 
-      for (let at = sql.indexOf(tableName); at !== -1; at = sql.indexOf(tableName, at + 1)) {
-        // Not a table whose name only starts with this one
-        if (!/\w/.test(sql.charAt(at + tableName.length))) {
-          return true;
-        }
-      }
-      return false;
-    });
+  /**
+   * The later pre-aggregations of the list that are built from this one, as a rollup is from
+   * an `original_sql` it uses.
+   */
+  protected dependents(preAggregations: PreAggregationDescription[], index: number): PreAggregationDescription[] {
+    const { tableName } = preAggregations[index];
+    return preAggregations.slice(index + 1).filter(({ loadSql }) => PreAggregations.readsTable(loadSql?.[0] || '', tableName));
   }
 
   protected preAggBuildStatusRedisKey(tableName: string): string {
@@ -1444,11 +1453,12 @@ export class PreAggregations {
     const servedWatermarks: WatermarkValues = {};
 
     const preAggregationsTablesToTempTablesPromise =
-      preAggregations.map((p: PreAggregationDescription, i) => async (preAggregationsTablesToTempTables: PreAggregationTableToTempTable[]) => {
+      preAggregations.map((_, i) => async (preAggregationsTablesToTempTables: PreAggregationTableToTempTable[]) => {
         // The query runs on the data source, so the rest isn't loaded
         if (preAggregationsTablesToTempTables.some(([, result]) => result.fallsBackToSource)) {
           return preAggregationsTablesToTempTables;
         }
+        const p = await this.withDateRangeOfDependents(preAggregations, i, queryBody, getLoadCacheByDataSource);
         const loadCache = getLoadCacheByDataSource(p.dataSource, p.preAggregationsSchema);
 
         // Builds, and pre-aggregations a later one is built from, never read snapshot tables.
@@ -1588,6 +1598,80 @@ export class PreAggregations {
   }
 
   /**
+   * A loader that only resolves the partitions of a pre-aggregation, and builds nothing.
+   */
+  protected async partitionPlanLoader(
+    preAggregation: PreAggregationDescription,
+    loadCache: PreAggregationLoadCache,
+    queryBody: Query,
+    options: Partial<PreAggsPartitionRangeLoaderOpts> = {},
+  ): Promise<PreAggregationPartitionRangeLoader> {
+    return new PreAggregationPartitionRangeLoader(
+      () => this.driverFactory(preAggregation.dataSource || 'default', true),
+      this.logger,
+      this.queryCache,
+      this,
+      preAggregation,
+      [],
+      loadCache,
+      {
+        maxPartitions: this.options.maxPartitions,
+        maxSourceRowLimit: this.options.maxSourceRowLimit,
+        waitForRenew: queryBody.cacheMode === 'must-revalidate',
+        requestId: queryBody.requestId,
+        externalRefresh: this.externalRefresh,
+        compilerCacheFn: queryBody.compilerCacheFn,
+        watermarkValues: preAggregation.watermarks && await this.resolveWatermarks(preAggregation.watermarks, loadCache, queryBody, {}),
+        ...options,
+      },
+    );
+  }
+
+  /**
+   * An `original_sql` pre-aggregation, as the rollups of the query built from it need it loaded. They
+   * load whole partitions, which can cover more than the query's dates, or other dates when these are
+   * outside the rollup's build range. Built from the query's dates only, such a partition would stay
+   * incomplete for later queries.
+   */
+  protected async withDateRangeOfDependents(
+    preAggregations: PreAggregationDescription[],
+    index: number,
+    queryBody: QueryBody,
+    loadCacheFor: (dataSource: string, preAggregationsSchema: string) => PreAggregationLoadCache,
+  ): Promise<PreAggregationDescription> {
+    const preAggregation = preAggregations[index];
+    const { type, tableName, expandedPartition, matchedTimeDimensionDateRange: queryRange } = preAggregation;
+    // An instance that leaves builds to a refresh worker only reads what's built
+    const dependents = type === 'originalSql' && !expandedPartition && !this.externalRefresh ? this.dependents(preAggregations, index) : [];
+    if (!dependents.length) {
+      return preAggregation;
+    }
+    // The usages are the query's reads of the rollup: a build reads every partition loaded here
+    const description: PreAggregationDescription = { ...preAggregation, usageMapping: undefined };
+    if (!queryRange || dependents.some(dependent => !dependent.partitionGranularity)) {
+      return { ...description, matchedTimeDimensionDateRange: undefined };
+    }
+
+    const ranges = (await Promise.all(dependents.map(async dependent => {
+      const loader = await this.partitionPlanLoader(dependent, loadCacheFor(dependent.dataSource, dependent.preAggregationsSchema), queryBody, {
+        sourceFallback: Boolean(queryBody.sourceFallbackQuery || queryBody.sourceFallbackError),
+      });
+      // The query runs on the data source then, so the rollup isn't built
+      return await loader.outsideBuildRange() ? [] : [await loader.partitionsLoadRange()];
+    }))).flat();
+    if (!ranges.length || PreAggregations.readsTable(queryBody.query || '', tableName)) {
+      ranges.push(queryRange);
+    }
+    return {
+      ...description,
+      matchedTimeDimensionDateRange: ranges.reduce(([from, to], range) => [
+        range[0] < from ? range[0] : from,
+        range[1] > to ? range[1] : to,
+      ]),
+    };
+  }
+
+  /**
    * The watermarks the refresh worker cached, without running their queries: `undefined` when one
    * isn't cached yet.
    */
@@ -1675,24 +1759,7 @@ export class PreAggregations {
 
     const expandedPreAggregations: PreAggregationDescription[][] = await Promise.all(preAggregations.map(async p => {
       const loadCache = getLoadCacheByDataSource(p.dataSource, p.preAggregationsSchema);
-      const loader = new PreAggregationPartitionRangeLoader(
-        () => this.driverFactory(p.dataSource || 'default', true),
-        this.logger,
-        this.queryCache,
-        this,
-        p,
-        [],
-        loadCache,
-        {
-          maxPartitions: this.options.maxPartitions,
-          maxSourceRowLimit: this.options.maxSourceRowLimit,
-          waitForRenew: queryBody.cacheMode === 'must-revalidate',
-          requestId: queryBody.requestId,
-          externalRefresh: this.externalRefresh,
-          compilerCacheFn: queryBody.compilerCacheFn,
-          watermarkValues: p.watermarks && await this.resolveWatermarks(p.watermarks, loadCache, queryBody, {}),
-        },
-      );
+      const loader = await this.partitionPlanLoader(p, loadCache, queryBody);
 
       return loader.partitionPreAggregations();
     }));

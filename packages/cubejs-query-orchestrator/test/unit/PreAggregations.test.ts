@@ -647,6 +647,125 @@ describe('PreAggregations', () => {
     });
   });
 
+  describe('a rollup built from a partitioned original_sql pre-aggregation', () => {
+    const SOURCE = 'stb_pre_aggregations.payments_main';
+    const ROLLUP = 'stb_pre_aggregations.payments_rollup';
+    const midApril: QueryDateRange = ['2024-04-15T00:00:00.000', '2024-04-20T23:59:59.999'];
+    const may: QueryDateRange = ['2024-05-06T00:00:00.000', '2024-05-08T23:59:59.999'];
+    const aprilWeeks = ['20240401', '20240408', '20240415', '20240422', '20240429'];
+
+    const description = (tableName: string, buildRange: QueryDateRange, overrides: Partial<PreAggregationDescription>) => (
+      partialMock<PreAggregationDescription>({
+        ...mockPreAggregation(),
+        preAggregationsSchema: 'stb_pre_aggregations',
+        tableName,
+        invalidateKeyQueries: [],
+        preAggregationStartEndQueries: [[`BUILD RANGE ${buildRange[0]}`, []], [`BUILD RANGE ${buildRange[1]}`, []]],
+        matchedTimeDimensionDateRange: midApril,
+        ...overrides,
+      })
+    );
+    const originalSql = (overrides: Partial<PreAggregationDescription> = {}) => description(
+      SOURCE, ['2024-01-01T00:00:00.000', '2024-05-31T00:00:00.000'], {
+        type: 'originalSql',
+        partitionGranularity: 'week',
+        loadSql: [`CREATE TABLE ${SOURCE} AS SELECT * FROM payments WHERE paid_at >= ? AND paid_at <= ?`, [FROM_PARTITION_RANGE, TO_PARTITION_RANGE]],
+        ...overrides,
+      }
+    );
+    const rollup = (overrides: Partial<PreAggregationDescription> = {}) => description(
+      ROLLUP, ['2024-01-01T00:00:00.000', '2024-04-30T00:00:00.000'], {
+        type: 'rollup',
+        partitionGranularity: 'month',
+        loadSql: [`CREATE TABLE ${ROLLUP} AS SELECT sum(amount) FROM ${SOURCE} AS payments WHERE paid_at >= ? AND paid_at <= ?`, [FROM_PARTITION_RANGE, TO_PARTITION_RANGE]],
+        ...overrides,
+      }
+    );
+
+    // The partitions of the original_sql pre-aggregation in the SQL that builds the rollup, or that got built
+    const partitionsIn = (sql: string) => [...sql.matchAll(/payments_main(\d{8})_/g)].map(([, date]) => date);
+    const load = async (preAggregations: PreAggregationDescription[], queryBody: QueryBody = {}) => {
+      await createPreAggregations().loadAllPreAggregationsIfNeeded({
+        query: `SELECT * FROM ${ROLLUP}`, preAggregations, requestId: 'original-sql', ...queryBody
+      });
+      const builds = mockDriver!.executedQueries.filter(q => q.startsWith('CREATE TABLE'));
+      return {
+        built: partitionsIn(builds.filter(q => q.includes('FROM payments')).join('\n')).sort(),
+        read: builds.filter(q => q.includes('sum(amount)')).map(partitionsIn),
+      };
+    };
+
+    beforeEach(() => {
+      const driver = mockDriver!;
+      const query = driver.query.bind(driver);
+      jest.spyOn(driver, 'query').mockImplementation(sql => (
+        sql.startsWith('BUILD RANGE') ? Promise.resolve([{ value: sql.slice('BUILD RANGE '.length) }] as any) : query(sql)
+      ));
+    });
+
+    test('reads every partition within its own one', async () => {
+      expect(await load([originalSql(), rollup()])).toEqual({ built: aprilWeeks, read: [aprilWeeks] });
+    });
+
+    test('reads every partition whatever dates the query reads the rollup for', async () => {
+      const usageMapping = { '': { dateRange: midApril } };
+      expect(await load([originalSql({ usageMapping }), rollup({ usageMapping })])).toEqual({ built: aprilWeeks, read: [aprilWeeks] });
+    });
+
+    test('reads the partitions of its last one for a query after its build range', async () => {
+      const matchedTimeDimensionDateRange = may;
+      expect(await load([originalSql({ matchedTimeDimensionDateRange }), rollup({ matchedTimeDimensionDateRange })]))
+        .toEqual({ built: aprilWeeks, read: [aprilWeeks] });
+    });
+
+    test('loads the dates of a query that reads the original_sql pre-aggregation too', async () => {
+      const matchedTimeDimensionDateRange = may;
+      const { built } = await load(
+        [originalSql({ matchedTimeDimensionDateRange }), rollup({ matchedTimeDimensionDateRange })],
+        { query: `SELECT * FROM ${ROLLUP} CROSS JOIN ${SOURCE}` },
+      );
+      expect(built).toEqual([...aprilWeeks, '20240506']);
+    });
+
+    test('reads every partition when it has none itself', async () => {
+      const { read: [read] } = await load([
+        originalSql(),
+        rollup({ partitionGranularity: undefined, matchedTimeDimensionDateRange: undefined }),
+      ]);
+      expect([read[0], read[read.length - 1], read.length]).toEqual(['20240101', '20240527', 22]);
+    });
+
+    test('reads only the partition of the query when the partitions line up', async () => {
+      expect(await load([originalSql({ partitionGranularity: 'month' }), rollup()])).toEqual({ built: ['20240401'], read: [['20240401']] });
+    });
+
+    test('loads no other partitions for a query that falls back to the data source', async () => {
+      const matchedTimeDimensionDateRange = may;
+      expect(await load(
+        [originalSql({ matchedTimeDimensionDateRange }), rollup({ matchedTimeDimensionDateRange, fallbackToSourceOutsideBuildRange: true })],
+        { sourceFallbackQuery: { sql: ['SELECT 1', []] } },
+      )).toEqual({ built: ['20240506'], read: [] });
+    });
+
+    test('looks up no other partitions on an instance that builds none', async () => {
+      const loaded: QueryDateRange[] = [];
+      const loadPartitions = jest.spyOn(PreAggregationPartitionRangeLoader.prototype, 'loadPreAggregations').mockImplementation(function loadPreAggregations(this: { preAggregation: PreAggregationDescription }) {
+        loaded.push(this.preAggregation.matchedTimeDimensionDateRange);
+        return Promise.resolve({ targetTableName: 'loaded', refreshKeyValues: [], lastUpdatedAt: 1, buildRangeEnd: '' });
+      });
+      try {
+        await createPreAggregations({ externalRefresh: true }).loadAllPreAggregationsIfNeeded({ preAggregations: [originalSql(), rollup()], requestId: 'external' });
+        expect(loaded).toEqual([midApril, midApril]);
+      } finally {
+        loadPartitions.mockRestore();
+      }
+    });
+
+    test('leaves the dates of a query without the rollup as they are', async () => {
+      expect(await load([originalSql()], { query: `SELECT * FROM ${SOURCE}` })).toEqual({ built: ['20240415'], read: [] });
+    });
+  });
+
   describe('isPartitionExist', () => {
     test('initializes a missing data source queue before checking the job result', async () => {
       const preAggregations = new PreAggregations(
