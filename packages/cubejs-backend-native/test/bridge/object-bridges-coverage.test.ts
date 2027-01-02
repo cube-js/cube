@@ -314,6 +314,17 @@ describeBridge('bridge object: try_new negative paths', () => {
   });
 });
 
+describeBridge('bridge object: optional call-methods', () => {
+  it.each([undefined, null])('treats a %s result as absent', (missing) => {
+    const fixture = {
+      ...(FIXTURES.cubeEvaluator() as Record<string, unknown>),
+      resolveGranularity: () => missing,
+      preAggregationDescriptionByName: () => missing,
+    };
+    expectAllInvocationsOk(invokeBridge('cubeEvaluator', fixture));
+  });
+});
+
 // Meta-shape assertion. Picked timeShiftDefinition because it has the most
 // interesting mix: a trait `field` (sql) plus three serde-static fields,
 // one of which is renamed via `#[serde(rename = "type")]`.

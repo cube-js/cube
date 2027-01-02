@@ -693,6 +693,9 @@ impl NativeMethod {
                                         #js_method_name,
                                         args
                                     )?;
+                                if res.is_null()? || res.is_undefined()? {
+                                    return Ok(None);
+                                }
                                 Ok(Some(#deseralization))
                             } else {
                                 Ok(None)
