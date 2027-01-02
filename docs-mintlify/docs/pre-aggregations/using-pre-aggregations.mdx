@@ -635,7 +635,10 @@ The space comes free once Cube has rebuilt the changed pre-aggregations and
 dropped their old versions; Cube Store notices it within a few minutes. In
 Cube, you can also add Cube Store workers to a Cluster or Multi-cluster
 deployment, so that partitions are spread over more of them. When you run
-Cube Store yourself, you can raise the limit, too. [Limits][ref-limits-storage]
+Cube Store yourself, you can also raise the limit. If the message names a
+worker, you can instead let Cube Store
+[keep only recently used files on disk](/docs/pre-aggregations/cube-store-architecture#local-files-eviction),
+so that this limit no longer fails builds. [Limits][ref-limits-storage]
 lists the fixes in Cube.
 
 [ref-config-db]: /admin/connect-to-data/data-sources

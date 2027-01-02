@@ -363,7 +363,8 @@ run Cube Store yourself, you set it with
 in gibibytes; it's `0` by default, which means no limit. You can also add
 workers, which spreads partitions over more of them, but moves most
 partitions to other workers, which download them again (see
-[Router and workers](#router-and-workers)).
+[Router and workers](#router-and-workers)). To let builds store more than fits on the
+disks of the workers, [keep only recently used files on disk](#local-files-eviction).
 
 A second setting,
 [`CUBESTORE_MAX_DISK_SPACE_GB`](/reference/configuration/environment-variables#cubestore_max_disk_space_gb),
@@ -374,8 +375,8 @@ followed by the same advice. It's also `0`, no limit, by default.
 
 ### Keep only recently used files on disk {#local-files-eviction}
 
-By default, a worker keeps a local copy of every partition file it has used, so its
-disk has to be large enough for everything assigned to it. To run workers with smaller
+By default, a worker keeps a local copy of every file of the partitions it owns, so its
+disk has to be large enough for all of them. To run workers with smaller
 disks, set
 [`CUBESTORE_LOCAL_FILES_EVICTION`](/reference/configuration/environment-variables#cubestore_local_files_eviction)
 to `true` on the router and every worker. Each node then removes the local copies that
@@ -386,13 +387,19 @@ needs them again. That query takes longer.
 directory of a node, and builds no longer fail when more than that is stored for a
 worker. `CUBESTORE_MAX_DISK_SPACE_GB` still limits what is stored in total.
 
-- **What counts:** partitions, files of Iceberg tables, kept results of query stages,
-  temporary files of queries and builds, and files being downloaded or uploaded.
+- **What counts:** everything in
+  [`CUBESTORE_DATA_DIR`](/reference/configuration/environment-variables#cubestore_data_dir):
+  partitions, files of Iceberg tables,
+  [kept results of query stages](/docs/pre-aggregations/iceberg-query-performance#reuse-results-between-queries),
+  temporary files of queries and builds, and files being downloaded or uploaded. On the
+  router, the metastore and the cache and queue store count too, and are never removed.
   Temporary files that [`CUBESTORE_ICEBERG_SPILL_DIR`](/reference/configuration/environment-variables#cubestore_iceberg_spill_dir)
   places elsewhere don't count.
-- **When copies are removed:** at 95% of the limit, until 90% is left. With or without a
-  limit, also when less than 15% of the disk is free, until 17% is. Files of Iceberg
-  tables go first.
+- **When copies are removed:** files of Iceberg tables go first, because they can only use
+  what all other files leave of the limit. When the other files take more than 95% of the
+  limit, Cube Store removes copies of partitions and kept results until the other files
+  take 90%. With or without a limit, it also removes these copies when less than 15% of the
+  disk is free, until 17% is free.
 - **What stays:** files used within the longer of
   [`CUBESTORE_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubestore_query_timeout)
   and [`CUBESTORE_IMPORT_JOB_TIMEOUT`](/reference/configuration/environment-variables#cubestore_import_job_timeout),

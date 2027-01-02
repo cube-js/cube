@@ -136,7 +136,7 @@ use crate::queryplanner::optimizations::compare_intervals::CompareIntervalsRule;
 use crate::queryplanner::optimizations::is_not_distinct_from_join_keys::IsNotDistinctFromJoinKeysRule;
 use crate::queryplanner::query_executor::InlineTableProvider;
 use crate::queryplanner::{QueryPlannerImpl, StateTables};
-use crate::remotefs::local_disk::LocalDisk;
+use crate::remotefs::local_disk::{resolved, LocalDisk};
 use crate::remotefs::{ExtendedRemoteFs, RemoteFs};
 use crate::sql::alter_table::TableAlteration;
 use crate::sql::branches::ReferenceStatement;
@@ -394,7 +394,12 @@ fn hosts_queries(config: &dyn ConfigObj) -> bool {
 fn process_settings(config: &dyn ConfigObj) -> IcebergConfig {
     let mut settings = config.iceberg_config().clone();
     let max_disk_space = config.max_disk_space_per_worker();
-    if config.evicts_local_files() && max_disk_space > 0 {
+    // Elsewhere, the files don't count.
+    let is_limited = settings
+        .spill_dir
+        .as_ref()
+        .is_none_or(|dir| resolved(dir).starts_with(resolved(config.data_dir())));
+    if config.evicts_local_files() && max_disk_space > 0 && is_limited {
         settings.max_spill_size = settings.max_spill_size.min(max_disk_space as usize);
     }
     if is_subprocess() {
@@ -2889,6 +2894,28 @@ mod tests {
     use crate::iceberg::maintenance::tests::{append, new_table, with_metadata};
     use crate::sql::branches::ReferenceKind;
     use datafusion::physical_plan::empty::EmptyExec;
+
+    #[test]
+    fn files_of_queries_fit_into_the_limit_of_their_disk() {
+        let max_spill_size = |spill_dir: Option<&str>, evicts| {
+            let config = Config::test("files_of_queries_fit").update_config(|mut c| {
+                c.local_files_eviction = evicts;
+                c.max_disk_space_per_worker = 1000;
+                c.select_workers = Vec::new();
+                c.iceberg.max_spill_size = 5000;
+                c.iceberg.spill_dir = spill_dir.map(|dir| match dir {
+                    "inside" => c.data_dir.join("spill"),
+                    dir => dir.into(),
+                });
+                c
+            });
+            process_settings(config.config_obj().as_ref()).max_spill_size
+        };
+        assert_eq!(max_spill_size(None, true), 1000);
+        assert_eq!(max_spill_size(Some("inside"), true), 1000);
+        assert_eq!(max_spill_size(Some("/other/spill"), true), 5000);
+        assert_eq!(max_spill_size(None, false), 5000);
+    }
 
     #[test]
     fn queries_that_lost_their_process_stay_on_workers() {

@@ -15,8 +15,8 @@ use tokio::task::spawn_blocking;
 pub const ICEBERG_FILES_DIR: &str = "iceberg-files";
 /// Directory of kept results of Iceberg query stages, in the remote storage and in the local one.
 pub const ICEBERG_STAGES_DIR: &str = "iceberg-stages";
-/// What is in a directory that tenants share, for all of their processes. Locked while one of them
-/// looks or makes room.
+/// What is in the directories, for all processes of a node, such as those of queries and of other
+/// tenants. Locked while one of them looks or makes room.
 const SHARED_USAGE: &str = "disk-usage.json";
 
 /// Parts of the limit, in percent: where files start to go, where that stops, and where the warmup
@@ -32,7 +32,7 @@ const WARM_UP_ABOVE_FREE: u64 = 20;
 
 /// Files say when they were used with this precision, to not write for every query.
 const TOUCH_INTERVAL: Duration = Duration::from_secs(60);
-/// Tenants that share a directory look at all of it this often together.
+/// The processes of a node look at all of its files this often together.
 const SHARED_USAGE_INTERVAL: Duration = Duration::from_secs(10);
 const WARMUP_CHECK_INTERVAL: Duration = Duration::from_secs(5);
 
@@ -100,20 +100,28 @@ pub struct Removed {
     pub is_full: bool,
 }
 
-fn absolute(path: &Path) -> PathBuf {
-    std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf())
+/// The path without links, also if it or its last parts don't exist yet.
+pub fn resolved(path: &Path) -> PathBuf {
+    if let Ok(path) = path.canonicalize() {
+        return path;
+    }
+    let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    match (path.parent(), path.file_name()) {
+        (Some(parent), Some(name)) => resolved(parent).join(name),
+        _ => path,
+    }
 }
 
 impl LocalDisk {
     pub fn new(config: &dyn ConfigObj) -> Self {
         Self {
-            data_dir: absolute(config.data_dir()),
+            data_dir: resolved(config.data_dir()),
             // Without eviction, the limit is for each tenant.
             shared_dir: config
                 .shared_data_dir()
                 .filter(|_| config.evicts_local_files())
-                .map(|dir| absolute(&dir)),
-            remote_dir: config.remote_dir().map(|dir| absolute(&dir)),
+                .map(|dir| resolved(&dir)),
+            remote_dir: config.remote_dir().map(|dir| resolved(&dir)),
             max_size: Some(config.max_disk_space_per_worker()).filter(|size| *size > 0),
             unused_for: Duration::from_secs(
                 config.query_timeout().max(config.import_job_timeout()),
@@ -151,9 +159,6 @@ impl LocalDisk {
 
     /// What is in the directories, without the list of copies if another process looked just before.
     pub fn usage(&self) -> std::io::Result<Usage> {
-        if self.shared_dir.is_none() {
-            return self.measure();
-        }
         let mut file = self.open_shared_usage()?;
         file.lock()?;
         if let Some(usage) = self.read_shared_usage(&file)? {
@@ -185,7 +190,13 @@ impl LocalDisk {
         while let Some(directory) = directories.pop() {
             let entries = match std::fs::read_dir(&directory) {
                 // Other tasks delete files and directories at the same time.
-                Err(e) if e.kind() == ErrorKind::NotFound && directory != self.root() => continue,
+                // Some can belong to others, such as `lost+found`.
+                Err(e) if directory != self.root() => {
+                    if e.kind() != ErrorKind::NotFound {
+                        log::debug!("Can't measure {}: {}", directory.display(), e);
+                    }
+                    continue;
+                }
                 entries => entries?,
             };
             let is_data_dir = self.is_data_dir(&directory);
@@ -244,19 +255,11 @@ impl LocalDisk {
     /// Removes the copies that were not used for the longest time if the limit or the end of the
     /// disk is near. Only for nodes whose files are all in the remote storage.
     pub fn make_room(&self) -> std::io::Result<Removed> {
-        if self.shared_dir.is_none() {
-            let mut usage = self.measure()?;
-            return self.make_room_in(&mut usage);
-        }
         let mut file = self.open_shared_usage()?;
-        match file.try_lock() {
-            Ok(()) => {}
-            // Another tenant does it now.
-            Err(TryLockError::WouldBlock) => return Ok(Removed::default()),
-            Err(TryLockError::Error(e)) => return Err(e),
-        }
+        file.lock()?;
         if let Some(usage) = self.read_shared_usage(&file)? {
             if !self.is_above(usage.size, REMOVE_ABOVE) && self.has_free(REMOVE_BELOW_FREE)? {
+                app_metrics::LOCAL_DISK_USED.report(usage.size as i64);
                 return Ok(Removed::default());
             }
         }
@@ -287,10 +290,15 @@ impl LocalDisk {
             if unused_for < self.unused_for || has_room(usage.size)? {
                 break;
             }
-            if remove_unused(&copy)? {
-                usage.size -= copy.size;
-                removed.files += 1;
-                removed.size += copy.size;
+            match remove_unused(&copy) {
+                Ok(true) => {
+                    usage.size -= copy.size;
+                    removed.files += 1;
+                    removed.size += copy.size;
+                }
+                Ok(false) => {}
+                // The next ones can still make room.
+                Err(e) => log::debug!("Can't remove {}: {}", copy.path.display(), e),
             }
         }
         // Between the two marks there is enough.
@@ -380,7 +388,7 @@ pub fn touch(path: &Path) -> std::io::Result<bool> {
 impl LocalDisk {
     pub fn of(data_dir: &Path, max_size: Option<u64>) -> Self {
         Self {
-            data_dir: absolute(data_dir),
+            data_dir: resolved(data_dir),
             shared_dir: None,
             remote_dir: None,
             max_size,
@@ -456,6 +464,35 @@ mod tests {
         assert!(others.iter().all(|path| path.exists()));
     }
 
+    /// Permissions don't stop root, so a link to itself takes the place of a file that can't be
+    /// opened.
+    #[cfg(unix)]
+    #[test]
+    fn what_cannot_be_removed_does_not_stop_the_rest() {
+        let dir = tempfile::tempdir().unwrap();
+        let broken = write(dir.path().join("1-a.parquet"), 5000);
+        let old = write(dir.path().join("2-a.parquet"), 4000);
+        let disk = LocalDisk::of(dir.path(), Some(1));
+        let mut usage = disk.measure().unwrap();
+        std::fs::remove_file(&broken).unwrap();
+        std::os::unix::fs::symlink(&broken, &broken).unwrap();
+        let removed = disk.make_room_in(&mut usage).unwrap();
+        assert_eq!((removed.files, removed.is_full), (1, true));
+        assert!(!old.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn links_are_resolved_before_paths_are_compared() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = resolved(dir.path()).join("real");
+        std::fs::create_dir(&real).unwrap();
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        assert_eq!(resolved(&link), real);
+        assert_eq!(resolved(&link.join("a/b")), real.join("a/b"));
+    }
+
     #[test]
     fn a_file_that_was_used_after_the_listing_stays() {
         let dir = tempfile::tempdir().unwrap();
@@ -513,15 +550,11 @@ mod tests {
         let mut disk = LocalDisk::of(&tenant("a"), Some(25));
         assert_eq!(disk.measure().unwrap().size, 10);
 
-        disk.shared_dir = Some(absolute(dir.path()));
+        disk.shared_dir = Some(resolved(dir.path()));
         let usage = disk.measure().unwrap();
         assert_eq!(usage.size, 30);
         assert_eq!(usage.iceberg_directories.len(), 2);
 
-        let lock = disk.open_shared_usage().unwrap();
-        lock.lock().unwrap();
-        assert_eq!(disk.make_room().unwrap(), Removed::default());
-        drop(lock);
         assert_eq!(disk.make_room().unwrap().files, 1);
         assert!(own.exists() && !other.exists() && cache.exists());
 
