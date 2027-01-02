@@ -181,21 +181,6 @@ for 120 seconds, by default. To avoid the wait, speed up a slow query with a
 [pre-aggregation][ref-pre-aggregations], or raise the
 [concurrency][ref-concurrency] if queries wait in the queue.
 
-## Limitations
-
-- On the PostgreSQL datasource, Appsmith's **Schema** panel fails to load, so
-  it doesn't list your cubes, views and their members. Appsmith reads table keys
-  with a query that the SQL API doesn't support. Queries still run, so you can
-  list the members with a query instead:
-
-  ```sql
-  SELECT table_name, column_name, data_type
-  FROM information_schema.columns
-  WHERE table_schema = 'public'
-  ORDER BY table_name, ordinal_position
-  ```
-
-
 [ref-sql-api]: /reference/core-data-apis/sql-api
 [ref-sql-api-config]: /reference/core-data-apis/sql-api#configuration
 [ref-sql-query-format]: /reference/core-data-apis/sql-api/query-format
