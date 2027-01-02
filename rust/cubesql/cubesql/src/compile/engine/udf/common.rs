@@ -2189,6 +2189,11 @@ pub fn create_pg_get_constraintdef_udf() -> ScalarUDF {
 
 pub const MEASURE_UDAF_NAME: &str = "measure";
 
+pub const MEASURE_NOT_PUSHED_DOWN_ERROR: &str =
+    "This query is required to be pushed down due to use of MEASURE() function \
+    but planner wasn't able to. Please check that you're using MEASURE() function \
+    on a measure column, and that no filters prevent the pushdown";
+
 pub fn create_measure_udaf() -> AggregateUDF {
     let signature = Signature::any(1, Volatility::Immutable);
 
@@ -2205,10 +2210,7 @@ pub fn create_measure_udaf() -> AggregateUDF {
 
     let accumulator: AccumulatorFunctionImplementation = Arc::new(|_| {
         Err(DataFusionError::Execution(
-            "This query is required to be pushed down due to use of MEASURE() function \
-            but planner wasn't able to. Please check that you're using MEASURE() function \
-            on a measure column, and that no filters prevent the pushdown"
-                .to_string(),
+            MEASURE_NOT_PUSHED_DOWN_ERROR.to_string(),
         ))
     });
 
