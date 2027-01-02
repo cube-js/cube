@@ -11,7 +11,7 @@ use crate::{
         wrapper_replacer_context, BinaryExprOp, ColumnExprColumn, CubeEGraph, JoinLeftOn,
         JoinRightOn, ListType, LogicalPlanLanguage, WrappedSelectJoinJoinType,
         WrappedSelectPushToCube, WrapperReplacerContextAliasToCube,
-        WrapperReplacerContextGroupedSubqueries,
+        WrapperReplacerContextGroupedSubqueries, WrapperReplacerContextPushToCube,
     },
     transport::MetaContext,
     var, var_iter, var_list_iter,
@@ -45,6 +45,9 @@ impl WrapperRules {
             "CubeScanWrapperFinalized:false",
         );
         rules.extend(vec![
+            // The side stays behind the replacer, whose context names the join's data source:
+            // the pulled up join is a class of its own per data source, which
+            // `wrapper-pull-up-joined-side` fills with a join per form of the side reaching it
             rewrite(
                 "wrapper-pull-up-single-select-join",
                 wrapped_select_join(
@@ -53,9 +56,48 @@ impl WrapperRules {
                     "?out_join_type",
                 ),
                 wrapper_pullup_replacer(
-                    wrapped_select_join("?input", "?join_expr", "?out_join_type"),
+                    wrapped_select_join(
+                        wrapper_pullup_replacer("?input", "?context"),
+                        "?join_expr",
+                        "?out_join_type",
+                    ),
                     "?context",
                 ),
+            ),
+            transforming_rewrite(
+                "wrapper-pull-up-joined-side",
+                wrapped_select_join(
+                    wrapper_pullup_replacer(
+                        cube_scan_wrapper(
+                            wrapper_pullup_replacer(
+                                "?right_input",
+                                wrapper_replacer_context(
+                                    "?right_alias_to_cube",
+                                    "?right_push_to_cube",
+                                    "?right_in_projection",
+                                    "?right_cube_members",
+                                    "?right_grouped_subqueries",
+                                    "WrapperReplacerContextUngroupedScan:false",
+                                    "?input_data_source",
+                                ),
+                            ),
+                            "CubeScanWrapperFinalized:false",
+                        ),
+                        wrapper_replacer_context(
+                            "?alias_to_cube",
+                            "?push_to_cube",
+                            "?in_projection",
+                            "?cube_members",
+                            "?grouped_subqueries",
+                            "?ungrouped_scan",
+                            "?input_data_source",
+                        ),
+                    ),
+                    "?join_expr",
+                    "?out_join_type",
+                ),
+                wrapped_select_join("?right_input", "?join_expr", "?out_join_type"),
+                self.transform_pulled_up_join_expr("?join_expr", "?push_to_cube", "?right_input"),
             ),
             // TODO handle CrossJoin and Filter(CrossJoin) as well
             transforming_rewrite(
@@ -864,6 +906,37 @@ impl WrapperRules {
             ListType::WrappedSelectJoins,
             ListType::WrappedSelectJoins,
         );
+    }
+
+    /// Only the pulled up join gets the forms: the one still pushing its condition down is
+    /// left to `wrapper-pull-up-single-select-join`. A Cube subquery join can't take a side
+    /// that joins subqueries itself (`joins_subqueries`), as the push-down rules refuse too
+    fn transform_pulled_up_join_expr(
+        &self,
+        join_expr_var: &'static str,
+        push_to_cube_var: &'static str,
+        right_input_var: &'static str,
+    ) -> impl Fn(&mut CubeEGraph, &mut Subst) -> bool {
+        let join_expr_var = var!(join_expr_var);
+        let push_to_cube_var = var!(push_to_cube_var);
+        let right_input_var = var!(right_input_var);
+        move |egraph, subst| {
+            if egraph[subst[join_expr_var]].nodes.iter().any(|node| {
+                matches!(
+                    node,
+                    LogicalPlanLanguage::WrapperPushdownReplacer(_)
+                        | LogicalPlanLanguage::WrapperPullupReplacer(_)
+                )
+            }) {
+                return false;
+            }
+            let push_to_cube = var_iter!(
+                egraph[subst[push_to_cube_var]],
+                WrapperReplacerContextPushToCube
+            )
+            .any(|push_to_cube| *push_to_cube);
+            !(push_to_cube && egraph[subst[right_input_var]].data.joins_subqueries)
+        }
     }
 
     // JOIN ... ON (coalesce(left.foo, '') = coalesce(right.foo, '')) and ((left.foo is not null) = (right.foo is not null))
