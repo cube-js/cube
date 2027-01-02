@@ -48,19 +48,23 @@ export default function App() {
 ## `CubeContext`
 
 The React context that `CubeProvider` fills, with `cubeApi` and `options`. Read
-it to call a `CubeApi` method that has no hook, for example to load data when a
-user clicks a button:
+it to call [`CubeApi`][ref-core-cubeapi] methods yourself, for example to load
+data when a user clicks a button:
 
 ```jsx
 import { useContext } from "react"
 import { CubeContext } from "@cubejs-client/react"
 
-export function ExportButton({ query, onData }) {
+export function ExportButton({ query, onData, onError }) {
   const { cubeApi } = useContext(CubeContext)
 
   const handleClick = async () => {
-    const resultSet = await cubeApi.load(query)
-    onData(resultSet.tablePivot())
+    try {
+      const resultSet = await cubeApi.load(query)
+      onData(resultSet.tablePivot())
+    } catch (error) {
+      onError(error)
+    }
   }
 
   return <button onClick={handleClick}>Export</button>
@@ -120,7 +124,7 @@ in the wrong row (see [Tables and charts][ref-core-tables-limitations]).
 | Option | Type | Description |
 | --- | --- | --- |
 | `cubeApi` | [`CubeApi`][ref-core-cubeapi] | The client to use. Default: the one from `CubeProvider`. Without either, the hook throws `Cube API client is not provided`. |
-| `skip` | `boolean` | If `true`, the hook doesn't run the query. Use it to hold back a query until the user has finished building it. |
+| `skip` | `boolean` | If `true`, the hook runs the query only when you call `refetch`. Use it to hold back a query until the user has finished building it. |
 | `subscribe` | `boolean` | If `true`, the hook subscribes to the query and keeps `resultSet` up to date. Over HTTP, the client polls the API every `pollInterval` seconds of the `CubeApi` instance (default: 5). With the [WebSocket transport][ref-ws-transport], the server pushes the updates instead. The hook unsubscribes when the component unmounts. |
 | `resetResultSetOnChange` | `boolean` | If `true`, `resultSet` becomes `null` while a changed query loads. If `false`, the previous result stays while it loads. Default: `true`. |
 | `castNumerics` | `boolean` | If `true`, numeric values come back as JavaScript numbers instead of strings. A number outside `Number.MIN_SAFE_INTEGER` to [`Number.MAX_SAFE_INTEGER`][link-mdn-max-safe-integer] loses precision. Default: the `CubeProvider` option, or `false`. See [Limitations](#hooks). |
@@ -130,12 +134,30 @@ in the wrong row (see [Tables and charts][ref-core-tables-limitations]).
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `resultSet` | [`ResultSet`][ref-core-resultset] \| `null` | The result, or `null` while there is none. When the query becomes empty or `skip` becomes `true`, the previous result stays. With `subscribe`, it can also stay when the query fails. Before you show it, check `error`, `skip` and [`isQueryPresent(query)`](/reference/javascript-sdk/reference/cubejs-client-core#query-helpers). |
-| `isLoading` | `boolean` | `true` while the query runs. |
-| `error` | `Error` \| `null` | The error of the last run. |
+| `resultSet` | [`ResultSet`][ref-core-resultset] \| `null` | The result, or `null` while there is none. It can outlast its query: see below. |
+| `isLoading` | `boolean` | `true` while the query runs. With `subscribe`, only until the first result or error. |
+| `error` | `Error` \| `null` | The error of the last run. It can outlast its query: see below. |
 | `progress` | `ProgressResponse` \| `null` | An object once the API responds with [`Continue wait`][ref-continue-wait], and `null` before that and after the query finishes. Use it to tell users that a query is slow. Its `stage` and `timeElapsed` are `undefined`: see [Requests and subscriptions][ref-core-requests-limitations]. |
-| `previousQuery` | `Query` \| `null` | The query the hook last started to load. |
-| `refetch` | `() => Promise<void>` | Runs the query again, for example from a **Refresh** button. The previous result stays while it loads, unless you set `resetResultSetOnChange` to `true` yourself. Don't call it if `subscribe` is `true`: see [Limitations](#hooks). |
+| `previousQuery` | `Query` \| `null` | The query the hook last started to load on its own. `refetch` doesn't change it. |
+| `refetch` | `() => Promise<void>` | Runs the query again, even if `skip` is `true`. |
+
+`resultSet` and `error` can belong to an earlier query:
+
+- They stay when the query becomes empty. Before you show them, check
+  [`isQueryPresent(query)`](/reference/javascript-sdk/reference/cubejs-client-core#query-helpers).
+- With `skip: true`, they stay when the query changes. Give the component that
+  calls the hook a `key` that changes with the query, such as
+  `key={JSON.stringify(query)}`.
+- With `resetResultSetOnChange: false`, `resultSet` stays while a changed query
+  loads. Meanwhile, `isLoading` is `true`.
+- With `subscribe`, `resultSet` can stay when the query fails, so check `error`
+  first.
+
+Use `refetch` for a **Refresh** button. The previous result stays while the
+query loads, unless you set `resetResultSetOnChange` to `true` yourself. Disable
+the button while `isQueryPresent(query)` is `false`, because `refetch` also sends
+an empty query, which the API rejects. Leave the button out if `subscribe` is
+`true`: see [Limitations](#hooks).
 
 ## `useCubeMeta`
 
@@ -147,7 +169,11 @@ pick from.
 import { useCubeMeta } from "@cubejs-client/react"
 
 export function MeasurePicker() {
-  const { response: meta, isLoading } = useCubeMeta()
+  const { response: meta, isLoading, error } = useCubeMeta()
+
+  if (error) {
+    return <div>{error.toString()}</div>
+  }
 
   if (isLoading || !meta) {
     return null
@@ -197,6 +223,9 @@ export function GeneratedSql({ query }) {
 }
 ```
 
+Give `GeneratedSql` a `key` that changes with the query. Otherwise, it briefly
+shows the SQL of the previous query: see [Limitations](#hooks).
+
 `response` is an `SqlQuery` instance: call `sql()` on it for the SQL text. For a
 [data blending][ref-data-blending] query, `response` is an array with one
 `SqlQuery` per query. For a [compare date range][ref-compare-date-range] query,
@@ -230,29 +259,42 @@ export function QueryCheck({ query }) {
 and `transformedQueries`. `error` holds the validation error of an invalid
 query.
 
+Give `QueryCheck` a `key` that changes with the query. Otherwise, it briefly
+shows the outcome for the previous query: see [Limitations](#hooks).
+
 ## `useLazyDryRun`
 
 `useLazyDryRun(query?, options?)` works like `useDryRun`, but runs only when you call the function it returns.
-Use it to validate a query on demand, for example when a user clicks **Apply**:
+Use it to validate a query on demand, for example when a user clicks **Check**:
 
 ```jsx
+import { isQueryPresent } from "@cubejs-client/core"
 import { useLazyDryRun } from "@cubejs-client/react"
 
-export function ApplyButton({ query }) {
-  const [dryRun, { isLoading, error }] = useLazyDryRun()
+export function CheckButton({ query }) {
+  const [dryRun, { response, isLoading, error }] = useLazyDryRun()
 
   return (
     <>
-      <button disabled={isLoading} onClick={() => dryRun({ query })}>Apply</button>
+      <button
+        disabled={isLoading || !isQueryPresent(query)}
+        onClick={() => dryRun({ query })}
+      >
+        Check
+      </button>
       {error && <div>{error.toString()}</div>}
+      {response && <div>The query is valid</div>}
     </>
   )
 }
 ```
 
-Give `ApplyButton` a `key` that changes with the query, such as
-`key={JSON.stringify(query)}`. Otherwise, the error of the previous query stays
-until the next click.
+Read the outcome from `response` and `error`. The promise that `dryRun` returns
+resolves without a value, even if the query is invalid.
+
+Give `CheckButton` a `key` that changes with the query, such as
+`key={JSON.stringify(query)}`. Otherwise, the outcome for the previous query
+stays until the next click.
 
 You can pass the query to the hook instead, and call `dryRun()` without
 arguments.
@@ -260,21 +302,34 @@ arguments.
 ## Fetch hook options {#usecubefetchoptions}
 
 `useCubeMeta`, `useCubeSql`, `useDryRun` and `useLazyDryRun` take these
-options, of the `UseCubeFetchOptions` type:
+options. Their type is `UseCubeFetchOptions`, or `CubeMetaFetchOptions` for
+`useCubeMeta`.
 
 | Option | Type | Description |
 | --- | --- | --- |
 | `cubeApi` | [`CubeApi`][ref-core-cubeapi] | The client to use. Default: the one from `CubeProvider`. |
 | `skip` | `boolean` | If `true`, the hook doesn't send the request until you call `refetch`. `useLazyDryRun` ignores it. |
+| `baseRequestId` | `string` | Prefix of the [request ID][ref-request-id] that Cube logs for the hook's requests. Use a random, unique value, and keep it the same between renders, for example with `useState`. If it changes on every render, `useCubeMeta`, `useCubeSql` and `useDryRun` send requests in an endless loop. Default: a random UUID for each request. |
 
 They return:
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `response` | depends on the hook | The response of the last request, or `null` until it arrives. With `useCubeSql` and `useDryRun`, the previous `response` and `error` stay when the query becomes empty, so check [`isQueryPresent(query)`](/reference/javascript-sdk/reference/cubejs-client-core#query-helpers) before you show them. They also stay when `skip` becomes `true`. With `useLazyDryRun`, they stay until the next call, even if the query changes. |
-| `isLoading` | `boolean` | `true` while the request runs. |
-| `error` | `Error` \| `null` | The error of the last request. It can outlast the query: see `response`. |
-| `refetch` | `(options?: { query }) => Promise<void>` | Sends the request again, with another query if you pass one. `useLazyDryRun` returns this function as the first item of its array. |
+| `response` | depends on the hook | The response of the last request, or `null` until it arrives. It can outlast its query: see below. |
+| `isLoading` | `boolean` | `true` while the request runs. It's `false` on the first render, before the hook sends the request, so check `response` too. |
+| `error` | `Error` \| `null` | The error of the last request. It can outlast its query: see below. |
+| `refetch` | `(options?) => Promise<void>` | Sends the request again. To change it, pass `{ query }` with `useCubeSql` and `useDryRun`, or `{ onlyViews }` with `useCubeMeta`. It does nothing if the query is empty. `useLazyDryRun` returns this function as the first item of its array. |
+
+`response` and `error` can belong to an earlier query:
+
+- With `useCubeSql` and `useDryRun`, they stay when the query becomes empty.
+  Before you show them, check
+  [`isQueryPresent(query)`](/reference/javascript-sdk/reference/cubejs-client-core#query-helpers).
+- With `useCubeSql` and `useDryRun`, they also stay when the query changes: until
+  the hook sends the new request or, with `skip: true`, until you call `refetch`.
+  Give the component that calls the hook a `key` that changes with the query: see
+  [Limitations](#hooks).
+- With `useLazyDryRun`, they stay until the next call, even if the query changes.
 
 ## `QueryRenderer`
 
@@ -303,12 +358,12 @@ export function OrdersByStatus() {
 | Prop | Type | Description |
 | --- | --- | --- |
 | `query` | `Query` \| `Query[]` | The [query][ref-query-format] to run. |
-| `queries` | `{ [name: string]: Query }` | Named queries to run at once, instead of `query`. `resultSet` is then an object with one `ResultSet` per name. |
+| `queries` | `{ [name: string]: Query }` | Named queries to run at once, instead of `query`. `resultSet` is then an object with one `ResultSet` per name. Leave out empty queries, because the API rejects them. If one query fails, `error` is set and none of the new results arrive. |
 | `render` | `(props) => React.ReactNode` | Renders the result. See the render props below. |
 | `cubeApi` | [`CubeApi`][ref-core-cubeapi] | The client to use. Default: the one from `CubeProvider`. To change it later, see [Limitations](#renderers). |
 | `loadSql` | `boolean` \| `"only"` | If `true`, also loads the [generated SQL][ref-sql-endpoint] into `sqlQuery`. If `"only"`, loads only the SQL and doesn't run the query. Works with `query`, not `queries`. To switch it on later, see [Limitations](#renderers). |
 | `resetResultSetOnChange` | `boolean` | If `true`, `resultSet` becomes `null` when the query changes. If `false`, the previous result stays while a changed query loads, after a query fails, and when the query becomes empty. Before you show it, check `error` and [`isQueryPresent(query)`](/reference/javascript-sdk/reference/cubejs-client-core#query-helpers). Default: `true`. |
-| `updateOnlyOnStateChange` | `boolean` | If `true`, the component re-renders only when `query`, `queries`, `cubeApi`, `loadSql` or its own state, such as the loading state, change. Default: `false`. |
+| `updateOnlyOnStateChange` | `boolean` | If `true`, the component re-renders only when `query`, `queries`, `cubeApi`, `loadSql` or its own state changes, or when `CubeProvider` re-renders. Use it to avoid redrawing a heavy chart. Don't use the parent's state in `render`, because it can be out of date. Default: `false`. |
 | `cache` | [`CacheMode`][ref-core-cachemode] | How the server uses its cache for the query. See [Cache control][ref-cache-control]. To change it later, see [Limitations](#renderers). |
 
 `render` receives:
@@ -325,7 +380,8 @@ export function OrdersByStatus() {
 Runs a query together with its totals: the same query without its dimensions.
 Use it for a table with a total row. It takes the props of
 [`QueryRenderer`](#queryrenderer) except `queries` and `loadSql`, and `query`
-is a single query. `resultSet` holds two result sets, `main` and `totals`. For a
+is a single query. `resultSet` holds two result sets, `main` and `totals`. If
+either query fails, `error` is set and neither new result arrives. For a
 query with time dimensions, `offset` or `ungrouped`, see
 [Limitations](#renderers).
 
@@ -393,9 +449,9 @@ export function Explorer() {
 | `defaultQuery` | `Query` | The query to start with, if `initialVizState` has none. |
 | `defaultChartType` | [`ChartType`](#charttype) | The chart type to start with, if `initialVizState` has none. Default: `line`. |
 | `initialVizState` | [`VizState`](#vizstate) | The query, chart type and pivot configuration to start with, such as a value you saved from `onVizStateChanged`. The default heuristics discard the pivot configuration: see [Limitations](#query-builder). |
-| `onVizStateChanged` | `(vizState: VizState) => void` | Called with the new query, chart type and pivot configuration after each change. Use it to save the state outside the component. |
-| `disableHeuristics` | `boolean` | If `true`, the component applies changes as they are. By default, it adjusts the query and the chart type when the members or the chart type change. For example, adding the first measure replaces the time dimensions with the first one of its cube, or removes them if the cube has none, and sets the chart type. Removing the last measure of a query without dimensions also removes its time dimensions and filters. Switching to a table, pie or number chart removes the granularity of the query's only time dimension and resets the `order`. Default: `false`. |
-| `stateChangeHeuristics` | `(state, newState) => newState` | Replaces the default heuristics. It receives the current state and the incoming change, and returns the change to apply. If it returns nothing, the default heuristics apply. It isn't called if `disableHeuristics` is `true`. |
+| `onVizStateChanged` | `(vizState: VizState) => void` | Called with the new query, chart type and pivot configuration after each change, and each time the metadata finishes loading, even with an error. Use it to save the state outside the component. |
+| `disableHeuristics` | `boolean` | If `true`, the component applies changes as they are, without the [default heuristics](#default-heuristics). Default: `false`. |
+| `stateChangeHeuristics` | `(state, newState) => newState` | Replaces the [default heuristics](#default-heuristics). It receives the current state and the incoming change, and returns the change to apply. If it returns nothing, the default heuristics apply. It isn't called if `disableHeuristics` is `true`. |
 | `wrapWithQueryRenderer` | `boolean` | If `false`, the component doesn't run the query, so `render` gets no `resultSet`. Use it to run the query yourself. Default: `true`. |
 
 `render` receives the current query, the members to choose from, and updaters.
@@ -408,18 +464,59 @@ progress, can lose changes: see [Limitations](#query-builder).
 | `validatedQuery` | The query as of the last successful dry run, or `null` before the first one. To run the query yourself, use `query`: `validatedQuery` can differ from it, see [Limitations](#query-builder). |
 | `isQueryPresent` | `true` if the query has at least one measure, dimension or time dimension. Without one, the query doesn't run. |
 | `measures`, `dimensions`, `segments`, `timeDimensions`, `filters` | The members in the query, each with its metadata and `index`. A filter also has the `operators` its member supports. `filters` can leave out some filters, and it flattens filter groups: see [Limitations](#query-builder). |
-| `availableMeasures`, `availableDimensions`, `availableTimeDimensions`, `availableSegments` | The members you can add. |
-| `availableMembers`, `availableFilterMembers` | The same members grouped by cube or view, for grouped pickers. |
+| `availableMeasures`, `availableDimensions`, `availableTimeDimensions`, `availableSegments` | All members of that type in `meta`, including those already in the query and those that can't be joined with it. |
+| `availableMembers` | The same members, for grouped pickers: an object with `measures`, `dimensions`, `segments` and `timeDimensions`. Each is an array with one item per cube or view, which has `cubeName`, `cubeTitle` and `members`. `members` can be empty. |
+| `availableFilterMembers` | The members you can filter by: an array with one item per cube or view, in the same form. Its `members` hold measures and dimensions together. |
 | `updateMeasures`, `updateDimensions`, `updateSegments`, `updateTimeDimensions`, `updateFilters` | [Member updaters](#memberupdater). |
 | `updateQuery` | `(query) => void`. Merges the fields you pass into the query. The default heuristics can then overwrite the `order` and the time dimensions you pass: see [Limitations](#query-builder). |
-| `orderMembers`, `updateOrder` | The members you can sort by, each with its `order` (`asc`, `desc` or `none`), and an object with `set(id, order)`, `update(order)` and `reorder(fromIndex, toIndex)`. For `id`, pass the `id` of an item of `orderMembers`. A member that replaced another one can be missing: see [Limitations](#query-builder). |
+| `orderMembers` | The members you can sort by, each with its `id` and `order` (`asc`, `desc` or `none`). A member that replaced another one can be missing: see [Limitations](#query-builder). |
+| `updateOrder` | An object with `set(id, order)`, `update(order)` and `reorder(fromIndex, toIndex)`. `id` and the indexes are those of the items of `orderMembers`. `set` sets the `order` of a member, and `reorder` moves it in the list. Both can also change the sort priority of other members: see [Limitations](#query-builder). |
 | `chartType`, `updateChartType` | The chart type, and its setter. |
-| `pivotConfig`, `updatePivotConfig` | The [pivot configuration][ref-core-pivotconfig], and an object with `moveItem({ sourceIndex, destinationIndex, sourceAxis, destinationAxis })` and `update(pivotConfig)`. `update` also takes a `limit` that it sets on the query. The default heuristics can discard the changes: see [Limitations](#query-builder). |
+| `pivotConfig` | The [pivot configuration][ref-core-pivotconfig]. |
+| `updatePivotConfig` | An object with `moveItem({ sourceIndex, destinationIndex, sourceAxis, destinationAxis })` and `update(pivotConfig)`. `update` also takes a `limit` that it sets on the query. The default heuristics can discard the changes: see [Limitations](#query-builder). |
 | `missingMembers` | Names in the query that the data model doesn't have, for example after a member was renamed. |
 | `meta`, `isFetchingMeta`, `metaError`, `refresh` | The data model's [metadata][ref-core-meta], whether it loads, its loading error, and a function that loads it again. |
 | `dryRunResponse` | The response of the last successful [dry run][ref-dry-run], or `null` before the first one. Usually, the first one runs when the user first changes a member or a filter, even with `defaultQuery`. |
 | `error` | The error of the last query run. With `wrapWithQueryRenderer={false}`, the error of the last dry run, which can appear for a valid query: see [Limitations](#query-builder). A later change can clear it, even if the query is still invalid. |
-| `resultSet`, `loadingState` | The result of the query, and whether it loads, as in [`QueryRenderer`](#queryrenderer). `resultSet` stays the previous one while a changed query loads, after a query fails, and when the query is empty. Check `isQueryPresent` and `error` before you show a chart. Not set with `wrapWithQueryRenderer={false}`. |
+| `resultSet`, `loadingState` | The result of the query, and whether it loads, as in [`QueryRenderer`](#queryrenderer). Not set with `wrapWithQueryRenderer={false}`. |
+
+Before you show a chart, check `isQueryPresent` and `error`. `resultSet` stays
+the previous one while a changed query loads, after a query fails, and when the
+query is empty.
+
+### Default heuristics
+
+By default, `QueryBuilder` adjusts the query and the chart type when the user
+changes the members or the chart type:
+
+- **Adding the first measure, or replacing the only one,** replaces the time
+  dimensions with the first one of the measure's cube and sets a line chart. The
+  granularity and the `dateRange` of the query's first time dimension stay, but
+  not its `compareDateRange`. If there is no granularity to keep, it adds one. If
+  the cube has no time dimension, it removes the ones in the query and sets a
+  number chart.
+- **Adding the first dimension** removes the granularity of the time dimensions
+  and sets a table.
+- **Removing the last dimension** adds a granularity to the time dimensions that
+  have none, and sets a line chart. If the query has no time dimensions, it sets
+  a number chart.
+- **Removing the last measure of a query without dimensions** also removes its
+  time dimensions and filters, and forgets the granularity the user changed to.
+- **Switching to a table, pie or number chart** removes the granularity of the
+  query's only time dimension.
+- **Switching to a line or area chart** adds a granularity to the query's only
+  time dimension, if it has none.
+
+The granularity they add is `day`, or the last one the user changed the query's
+only time dimension to. They don't remember the granularity a time dimension
+started with, in `defaultQuery` or when the user added it. For example, `month`
+becomes `day` after the user switches to a table and back to a line chart.
+
+Each of these adjustments except the last one also resets the `order`. The
+default heuristics reset `pivotConfig` too: see [Limitations](#query-builder).
+
+To apply changes as they are, set `disableHeuristics`. To use your own rules,
+pass `stateChangeHeuristics`.
 
 ### `MemberUpdater`
 
@@ -470,6 +567,10 @@ of the dimension. A custom granularity that overrides a built-in one, such as
 - With `subscribe: true`, calling `refetch` of `useCubeQuery` stops the
   subscription: `resultSet` gets one more result, and then no updates until the
   query changes. Leave out the **Refresh** button in a component that subscribes.
+- After the query changes, `useCubeSql` and `useDryRun` can still return the
+  `response` and `error` of the previous query, with `isLoading: false`. Give the
+  component that calls the hook a `key` that changes with the query, such as
+  `key={JSON.stringify(query)}`.
 
 ### Renderers
 
@@ -520,6 +621,12 @@ of the dimension. A custom granularity that overrides a built-in one, such as
   `updateOrder.set` and `updateOrder.reorder` remove its sort order. Build the list
   from `measures`, `dimensions` and the `dimension` of each item of
   `timeDimensions` instead, and sort with `updateQuery({ order })`.
+- `updateOrder.set` and `updateOrder.reorder` of `QueryBuilder` can change the
+  sort priority of other members, because they sort by the members in the sequence of
+  `orderMembers`, not of the query's `order`. For example, a query sorted by
+  `orders.status` and then by `orders.count` can end up sorted by `orders.count`
+  first. Use `updateQuery({ order })` instead, with `order` as an array such as
+  `[["orders.status", "asc"], ["orders.count", "asc"]]`.
 - `QueryBuilder` can revert a change that the user makes while a dry run is in
   progress, such as a new member, order, `limit` or chart type. With
   `wrapWithQueryRenderer={false}`, it can also set `error` for a valid query.
@@ -544,7 +651,6 @@ of the dimension. A custom granularity that overrides a built-in one, such as
   `resultSet as unknown as { [name: string]: ResultSet } | null`, with `ResultSet`
   from `@cubejs-client/core`.
 
-
 [ref-core-cubeapi]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapi
 [ref-core-resultset]: /reference/javascript-sdk/reference/cubejs-client-core#resultset
 [ref-core-tablepivot]: /reference/javascript-sdk/reference/cubejs-client-core#tablepivot
@@ -565,5 +671,6 @@ of the dimension. A custom granularity that overrides a built-in one, such as
 [ref-custom-granularities]: /reference/data-modeling/dimensions#granularities
 [ref-cache-control]: /reference/core-data-apis/rest-api#cache-control
 [ref-continue-wait]: /reference/core-data-apis/rest-api#continue-wait
+[ref-request-id]: /reference/core-data-apis/rest-api#request-span-annotation
 [ref-auth]: /reference/core-data-apis/rest-api#authentication
 [link-mdn-max-safe-integer]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/MAX_SAFE_INTEGER
