@@ -673,7 +673,8 @@
                 "group": "REST (JSON) API",
                 "root": "reference/core-data-apis/rest-api/index",
                 "pages": [
-                  "reference/core-data-apis/rest-api/query-format"
+                  "reference/core-data-apis/rest-api/query-format",
+                  "reference/core-data-apis/rest-api/metadata-api"
                 ]
               },
               {

@@ -23,17 +23,19 @@ Swagger. See [Limitations](#limitations) for what those tools don't show.
 
 ### Authentication
 
-Every request carries an API token, except the [`/livez`][ref-ref-livez] and
-[`/readyz`][ref-ref-readyz] health checks. Cube checks the token to authorize
-the request and reads the [security context][ref-security-context] from it. Use the
-security context in [`query_rewrite`][ref-config-queryrewrite] to filter what
-each user sees.
+Every HTTP request carries an API token, except the [`/livez`][ref-ref-livez] and
+[`/readyz`][ref-ref-readyz] health checks. Over [WebSocket](#websocket-transport),
+you send the token once per connection, and the connection
+[keeps working after the token expires](#token-expiry). Cube checks the token to
+authorize the request and reads the [security context][ref-security-context] from
+it. Use the security context in [`query_rewrite`][ref-config-queryrewrite] to
+filter what each user sees.
 
 Send the token in the `Authorization` header, alone (`Authorization: <TOKEN>`) or
 after a `Bearer` prefix (`Authorization: Bearer <TOKEN>`). The token is a
 [JSON Web Token](https://jwt.io) (see [JWT authentication][ref-jwt] for how to
 generate it) or, in Cube, your [personal Core Data API token][ref-personal-token].
-The [Metadata API](#metadata-api) takes a different token.
+The [Metadata API][ref-metadata-api] takes a different token.
 
 In development mode (`CUBEJS_DEV_MODE=true`), Cube's own token check doesn't
 reject requests: a request without a token, or with a token that fails
@@ -160,6 +162,10 @@ how fresh the updates must be. Cube replies with the first result, then each
 time the result changes, and on every run while the query fails or hits
 [`Continue wait`](#continue-wait).
 
+An update can arrive a few intervals after the `refresh_key` changes. Cube checks
+all subscriptions together, so a slow query in one delays the next check of the
+others.
+
 To stop the updates, send `unsubscribe` with the `messageId` of the `subscribe`
 request:
 
@@ -184,11 +190,29 @@ const cubeApi = cube({
 })
 ```
 
+#### Token expiry
+
+Cube checks the token only when you send it. After the token expires, requests on
+the open connection still succeed and subscriptions still get updates, with the
+same security context. To stop them, return an empty list from
+[`context_to_api_scopes`][ref-conf-contexttoapiscopes] when the security context's
+`exp` is in the past. Requests and subscriptions then get `403`.
+
+To switch the connection to a new token, send another `authorization` message.
+
 ## Configuration
 
 The REST (JSON) API is on by default. Use [API scopes][self-api-scopes] to
 control who can call which endpoints, and [CORS][self-cors] to control which
 websites can call it from a browser.
+
+In Cube Core outside development mode, the endpoints that take a SQL query also
+need [`CUBEJS_PG_SQL_PORT`][ref-env-pg-sql-port] or
+[`pg_sql_port`][ref-conf-pg-sql-port]. Without either,
+[`/v1/cubesql`][ref-ref-cubesql], [`/v1/cubesql/params`][ref-ref-cubesql-params],
+[`/v1/convert-query`][ref-ref-convert-query],
+[`/v1/sql-filters`][ref-ref-sql-filters] and [`/v1/sql`][ref-ref-sql] with
+`format=sql` return `500` with `SQL interface is not initialized`.
 
 In Cube, you can copy your REST (JSON) API endpoint from the **REST API** tab
 of the [**API credentials** page][ref-api-credentials].
@@ -214,7 +238,7 @@ endpoint needs the scopes in its row:
 | Endpoint | API scopes it needs |
 | --- | --- |
 | [`/v1/load`][ref-ref-load], [`/v1/subscribe`][ref-ref-load], [`/v1/dry-run`][ref-ref-dry-run] | `data` |
-| [`/v1/meta`][ref-ref-meta], [Metadata API][ref-ref-metadata] | `meta` |
+| [`/v1/meta`][ref-ref-meta], [Metadata API][ref-metadata-api] | `meta` |
 | [`/v1/sql`][ref-ref-sql] | `sql`, and `meta` with `format=sql` |
 | [`/v1/convert-query`][ref-ref-convert-query], [`/v1/sql-filters`][ref-ref-sql-filters] ([`POST`][ref-ref-sql-filters-edit]) | `sql` and `meta` |
 | [`/v1/cubesql`][ref-ref-cubesql] | `data` and `meta`, and `sql` for a query with [pushdown][ref-query-pushdown] |
@@ -327,7 +351,12 @@ Set the `cache` parameter of [`/v1/load`][ref-ref-load] or
 | `stale-if-slow`         | If the cached value is [up to date][ref-in-memory-cache], returns it. If expired, runs the query to return a fresh value. If the query is slow (hits [`Continue wait`](#continue-wait)), returns the stale value from cache. |
 | `stale-while-revalidate`| If the cached value is [up to date][ref-in-memory-cache], returns it. If expired, returns the stale value from cache and updates the cache in the background. |
 | `must-revalidate`       | If the cached value is [up to date][ref-in-memory-cache], returns it. If expired, always waits for a fresh value, even if the query is slow (hits one or more [`Continue wait`](#continue-wait) intervals). Where queries build pre-aggregations, such as on a Single-instance deployment, also rebuilds a pre-aggregation whose refresh key has changed, and waits for the build. It doesn't rebuild a pre-aggregation that a [refresh group][ref-refresh-group-tables] serves: the query reads the tables the group recorded. |
-| `no-cache`              | Skips the in-memory cache and always runs the query. A query that a pre-aggregation serves still reads the pre-aggregation as of its last build. |
+| `no-cache`              | Skips the in-memory cache and runs the query. If an identical query is already running, shares its result. A query that a pre-aggregation serves still reads the pre-aggregation as of its last build. |
+
+With any strategy except `no-cache`, requests can get the earlier result until
+Cube checks the `refresh_key` again. The request that triggers the check can get it
+too, because the check runs in the background. See
+[`refresh_key`][ref-schema-ref-cube-refresh-key] for how often Cube checks it.
 
 ```mermaid actions={false}
 flowchart TB
@@ -361,12 +390,13 @@ flowchart TB
 
 ## `Continue wait`
 
-When a `/v1/load` query takes too long, the API responds with
-`{ "error": "Continue wait" }` and the `200` status code. So does `/v1/cubesql`
-when you set `throwContinueWait` to `true`; otherwise, it keeps the request
-open until the result is ready. The query keeps running in Cube's query queue.
-Send the same request again until you get the result, with the same `spanId` in
-[`x-request-id`](#request-span-annotation) each time.
+When a `/v1/load` query takes longer than 10 seconds, the default wait, the API
+responds with `{ "error": "Continue wait" }` and the `200` status code, unless it
+can return a cached result instead (see [Cache control](#cache-control)). The query
+keeps running in Cube's query queue. Send the same request again until you get the
+result, with the same `spanId` in [`x-request-id`](#request-span-annotation) each
+time. `/v1/cubesql` also returns `Continue wait` when you set `throwContinueWait` to
+`true`; otherwise, it keeps the request open until the result is ready.
 
 Over [WebSocket](#websocket-transport), a slow `load` gets a reply whose
 `message` has `"error": "Continue wait"`. Send the same message again, with
@@ -377,8 +407,13 @@ it and sends the result when it's ready.
 The [JavaScript SDK][ref-javascript-sdk] handles `Continue wait` for you.
 `/graphql` returns it with `500`: see [Limitations](#limitations).
 
-Retrying doesn't start a new database query while the first one runs: Cube
-returns the result of the running one. The `spanId` matters when the
+Retrying doesn't start a new database query while the first one runs, as long as
+the query stays the same: Cube returns the result of the running one. But Cube
+resolves a relative date range again on each retry. So, a range in seconds or
+minutes, such as `last 30 seconds`, can start a new database query each time and
+never return a result. Pass exact dates instead.
+
+The `spanId` matters when the
 [`refresh_key`][ref-schema-ref-cube-refresh-key] changes before you get the
 result. With the same `spanId`, Cube returns the result it already has and
 refreshes it in the background. With a new one, Cube can run the query again.
@@ -387,9 +422,19 @@ result. With the `must-revalidate` [cache strategy](#cache-control) and a new
 `spanId` each time, you can keep getting `Continue wait` for as long as the
 `refresh_key` keeps changing.
 
+### Cancel a query
+
 When clients stop retrying, Cube removes the query from the queue if it hasn't
-started. A query that is already running continues. To cancel it, call
-[`/v1/running-query/{requestId}`][ref-ref-cancel].
+started. A query that is already running continues. To cancel it, stop retrying
+and call [`/v1/running-query/{requestId}`][ref-ref-cancel] with its `spanId`.
+With some data sources, the database still finishes the query: see
+[Limitations](#limitations).
+
+Identical queries share one run, under the `spanId` of the request that came
+first. If that request isn't yours, the query continues. If it is, canceling stops
+the shared run, and another client that is still retrying starts the query again.
+
+### Get `Continue wait` less often
 
 A query hits `Continue wait` when the database takes long to run it, or when
 it waits in the queue behind other queries because the maximum
@@ -407,133 +452,30 @@ you increase it, address the root cause:
 
 ## Metadata API
 
-The Metadata API returns the data model with its data lineage: the source
-tables and columns of each cube and member, the members' SQL, and the joins.
-Data catalogs, lineage tools and other integrations use it. It's available in
-Cube, not in Cube Core.
-
-Its endpoints list the [data sources][ref-ref-data-sources] and the
-[cubes and views][ref-ref-entities], return [one][ref-ref-entity] or
-[several][ref-ref-entities-all] of them with their members and lineage, and
-[export the whole data model][ref-ref-model-export]. Authenticate with a
-metadata sync token, with the `Bearer` prefix:
-
-<Tabs>
-<Tab title="CLI">
-
-```bash
-cube environments create-token DEPLOYMENT_ID ENVIRONMENT_ID \
-  --meta-sync --security-context '{"tenant_id": "acme"}' --json
-```
-
-Take `DEPLOYMENT_ID` from
-[`cube deployments list`](/reference/cli/deployments#deployments-list) and
-`ENVIRONMENT_ID` from
-[`cube environments list`](/reference/cli/deployments#environments-list). See
-[`environments create-token`][ref-cli-create-token].
-
-</Tab>
-<Tab title="API">
-
-```bash
-curl \
-  -X POST \
-  -H "Authorization: Bearer YOUR_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"security_context": {"tenant_id": "acme"}}' \
-  "https://your-account.cubecloud.dev/api/v1/deployments/DEPLOYMENT_ID/environments/ENVIRONMENT_ID/tokens-for-meta-sync"
-```
-
-This calls the [Platform API][ref-platform-api]'s
-[Create deployment environment token for meta sync][ref-cpa-meta-sync-token]
-endpoint. Use an [API key](/admin/account-billing/api-keys) for `YOUR_API_KEY`,
-and your account host, as in the Platform API's
-[base URL](/api-reference/introduction#platform-api). Take the deployment's `id` from
-[Get deployments][ref-cpa-deployments] and the environment's `id` from
-[Get deployment environments][ref-cpa-environments].
-
-</Tab>
-</Tabs>
-
-Both return the same response. The token is in `data.token`, and `data.scopes`
-lists the scopes it carries:
-
-```json
-{
-  "data": {
-    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-    "security_context": { "tenant_id": "acme" },
-    "created_at": "2026-12-16T10:00:00.000Z",
-    "expires_at": "2026-12-16T11:00:00.000Z",
-    "scopes": ["meta"]
-  }
-}
-```
-
-Without `--json`, the CLI prints only the token. The token carries the security
-context only if [you can edit the deployment][ref-cli-create-token].
+The Metadata API returns the data model with its data lineage, for data catalogs,
+lineage tools and other integrations. It's available in Cube, not in Cube Core.
+See [Metadata API][ref-metadata-api] for how to get a token and read the model.
 
 ### Private cubes and members
 
-By default, the entity endpoints ([`GET /v1/entities`][ref-ref-entities],
-[`GET /v1/entities/{name}`][ref-ref-entity] and
-[`POST /v1/entities/all`][ref-ref-entities-all]) return only the cubes, views,
-and members that are public (see `public` for [cubes][ref-cubes-public], [views][ref-views-public],
-[measures][ref-measures-public], and [dimensions][ref-dimensions-public]).
-References to anything they don't return are omitted: every entry in
-`member_references`, `cube_references`, and `joins` names a cube, view, or
-member that the entity endpoints return, though not necessarily in the same
-response.
-
-Data catalogs and lineage tools can set `include_private` to `true` to include
-private definitions that the token's access policies permit. Private cubes,
-views, and members are then returned with their full definitions and `public`
-set to `false`. A view's `table_references`, and the `column_references` of its
-members, then include the tables and columns it reads through private cubes; by
-default, these are left out.
-
-```bash
-curl \
-  -H "Authorization: Bearer TOKEN" \
-  "https://your-deployment.aws-us-east-1.cubecloudapp.dev/cubejs-api/v1/entities/customers?include_private=true"
-```
-
-`include_private` needs a token with the `meta-private` scope as well as
-`meta`. Without it, the request fails with `403`. Only metadata sync tokens
-carry `meta-private`: it isn't an [API scope](#api-scopes), so you can't grant
-it with `CUBEJS_DEFAULT_API_SCOPES` or `context_to_api_scopes`.
-
-To get such a token, add `--scope meta-private` to the CLI command above, or
-`"scopes": ["meta-private"]` to the body of the
-[Create deployment environment token for meta sync][ref-cpa-meta-sync-token]
-request. The token always carries `meta` too.
-
-Cube grants `meta-private` to admins. On an account that [enforces roles and
-permissions][ref-cli-create-token], developers get it too, and so do users whose
-[custom role][ref-custom-roles] has the **View data model** permission on the
-deployment. For anyone else, it leaves the scope out of the token without an
-error, so check `data.scopes` in the response.
-
-Even with `include_private`, the entity endpoints never return what a
-[access policy][ref-dap] hides from the token's security context. It never
-appears in `member_references`, `cube_references`, or `joins`, and
-`table_references` and `column_references` are never traced through it.
-
-To get lineage through what access policies hide, use
-[model export][ref-ref-model-export]. It's meant for catalog integrations, so
-it includes private definitions and everything access policies hide from
-metadata requests, and it needs a token with `meta-private` too. Access
-policies still apply to queries.
+To include private cubes, views and members in the response, see
+[Private cubes and members][ref-metadata-api-private] on the Metadata API page.
 
 ## Limitations
 
 - Over WebSocket, `subscribe` ignores `cache` in `params`, so a subscription
   uses `stale-if-slow`. To use another [cache strategy](#cache-control),
   send `load` with `cache` in `params` each time you need the result.
+- If a client stops retrying after `Continue wait`, the next identical query can
+  get the result of that run, even with the `no-cache`
+  [cache strategy](#cache-control). Send the query again to run it anew.
 - Some rejected requests get `500` instead of `403`: a query to a hidden member
   ([#11769](https://github.com/cube-js/cube/issues/11769)), a request without
   the `meta` scope to `/v1/convert-query` or to `/v1/sql` with `format=sql`,
   and, in Cube Core, a request that `check_auth` rejects with an exception.
+- A `POST` request whose body isn't valid JSON, or is larger than
+  [`CUBEJS_MAX_REQUEST_SIZE`][ref-env-max-request-size], gets `500` instead of
+  `400` or `413`.
 - A `/graphql` query that fails while it runs gets `500` instead of `400`, or
   instead of `403` when the token lacks the `data` scope. The message is in the
   `errors` array of the response, not in `error`.
@@ -546,10 +488,18 @@ policies still apply to queries.
   missing or has an unsupported value.
 - `POST /v1/sql` with `format=sql` returns `500` when `disable_post_processing`
   is missing. Set it to `true` or `false`.
+- With some data sources, such as Postgres, canceling a query removes it from
+  Cube's queue, but the database keeps running it
+  ([#13927](https://github.com/cube-js/cube/issues/13927)).
 - In the OpenAPI spec, [`core-data.yaml`][gh-cube-openspec], endpoint
   descriptions are in the `x-mint.content` extension, which only this site
   renders. Other tools, such as Swagger, show the endpoints without them.
 
+[ref-metadata-api]: /reference/core-data-apis/rest-api/metadata-api
+[ref-metadata-api-private]: /reference/core-data-apis/rest-api/metadata-api#private-cubes-and-members
+[ref-conf-pg-sql-port]: /reference/configuration/config#pg_sql_port
+[ref-env-pg-sql-port]: /reference/configuration/environment-variables#cubejs_pg_sql_port
+[ref-env-max-request-size]: /reference/configuration/environment-variables#cubejs_max_request_size
 [mdn-cors]: https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS
 [ref-process-subscriptions-interval]: /reference/configuration/config#process_subscriptions_interval
 [ref-ref-sql-filters-edit]: /api-reference/data/edit-sql-filters
@@ -597,22 +547,5 @@ policies still apply to queries.
 [ref-in-memory-cache]: /docs/pre-aggregations#in-memory-cache
 [ref-refresh-group-tables]: /docs/pre-aggregations/refresh-groups#which-tables-queries-read
 [link-websocat]: https://github.com/vi/websocat
-[ref-ref-metadata]: #metadata-api
 [ref-ref-livez]: /api-reference/data/liveness-check
-[ref-platform-api]: /api-reference/introduction
 [ref-ref-readyz]: /api-reference/data/readiness-check
-[ref-ref-data-sources]: /api-reference/data/list-data-sources
-[ref-ref-entities]: /api-reference/data/list-entities
-[ref-ref-entity]: /api-reference/data/get-an-entity
-[ref-ref-entities-all]: /api-reference/data/get-entities
-[ref-ref-model-export]: /api-reference/data/export-the-data-model
-[ref-cpa-meta-sync-token]: /api-reference/environments/create-deployment-environment-token-for-meta-sync
-[ref-cpa-environments]: /api-reference/environments/get-deployment-environments
-[ref-cpa-deployments]: /api-reference/deployments/get-deployments
-[ref-cli-create-token]: /reference/cli/deployments#environments-create-token
-[ref-custom-roles]: /admin/users-and-permissions/custom-roles
-[ref-dap]: /docs/data-modeling/data-access-policies
-[ref-cubes-public]: /reference/data-modeling/cube#public
-[ref-views-public]: /reference/data-modeling/view#public
-[ref-measures-public]: /reference/data-modeling/measures#public
-[ref-dimensions-public]: /reference/data-modeling/dimensions#public

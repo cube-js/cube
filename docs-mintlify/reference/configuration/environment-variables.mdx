@@ -2718,10 +2718,11 @@ connections from exhausting the memory of a Cube instance. Requests to the
 ### `CUBEJS_PG_SQL_PORT`
 
 The port the [SQL API][ref-sql-api] serves Postgres-compatible connections on.
-Outside development mode, Cube starts the SQL API, and the
-[`/v1/cubesql`][ref-ref-cubesql] endpoint, only when this variable or the
+Outside development mode, Cube starts the SQL API only when this variable or the
 [`pg_sql_port` configuration option][ref-config-pg-sql-port] is set. The option
-takes precedence over the variable.
+takes precedence over the variable. The REST (JSON) API endpoints that take a SQL
+query, such as [`/v1/cubesql`][ref-ref-cubesql], need the SQL API too (see
+[Configuration][ref-rest-configuration]).
 
 | Possible values           | Default in development mode | Default outside development mode |
 | ------------------------- | --------------------------- | -------------------------------- |
@@ -5278,6 +5279,7 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-rest-data-sources]: /api-reference/data/list-data-sources
 [ref-rest-jobs]: /api-reference/data/pre-aggregation-jobs
 [ref-rest-scopes]: /reference/core-data-apis/rest-api#api-scopes
+[ref-rest-configuration]: /reference/core-data-apis/rest-api#configuration
 [ref-rolling-window]: /reference/data-modeling/measures#rolling_window
 [ref-rollup-only-mode]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-row-limit]: /reference/core-data-apis/queries#row-limit

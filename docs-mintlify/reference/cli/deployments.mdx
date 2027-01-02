@@ -596,14 +596,14 @@ cube environments create-token DEPLOYMENT_ID ENVIRONMENT_ID \
 | `--security-context JSON` | The security context, as a JSON object: inline, `@file`, or `-` for standard input. Required; pass `'{}'` for none. |
 | `--expires-in SECONDS` | How long the token is valid, from 1 to 3600 seconds. Default: 3600. |
 | `--scope SCOPE` | Give the token more access: `dev-token` for debugging, without `--meta-sync`, or `meta-private`, only with `--meta-sync`. |
-| `--meta-sync` | Create a token for the [Metadata API](/reference/core-data-apis/rest-api#metadata-api), for example for a data catalog. It always has the `meta` scope. |
+| `--meta-sync` | Create a token for the [Metadata API](/reference/core-data-apis/rest-api/metadata-api), for example for a data catalog. It always has the `meta` scope. |
 
 Cube leaves out a scope it doesn't grant you, without an error. To see which ones the token has,
 check `data.scopes` in the `--json` output.
 
 With the `meta-private` scope, a data catalog or a lineage tool can also read private cubes, views
 and members from the Metadata API. See
-[Private cubes and members](/reference/core-data-apis/rest-api#private-cubes-and-members) for how to
+[Private cubes and members](/reference/core-data-apis/rest-api/metadata-api#private-cubes-and-members) for how to
 request them and who gets the scope.
 
 Request the `dev-token` scope only for your own debugging, for example to find out why a
