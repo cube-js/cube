@@ -250,6 +250,11 @@ there only if you can open the
   makes the row **Broken**, but a missing field goes unnoticed. Open that report
   in the workbook, or its chart on the dashboard, and check it yourself. If
   something else in the workbook is broken, the row shows **Broken** instead.
+- A report uses a missing field only in a calculation, for sorting, or in a filter
+  with a [SQL parameter][ref-parameter-filters]. Some of these reports go unnoticed
+  instead (see [Limitations](#limitations)). The reason you see is the same as for
+  a query that can't be read. Open the workbook's reports and its dashboard to find
+  the one that fails.
 - The data model on the production branch doesn't compile or can't be loaded.
   Then every row is **Not checked**, and an alert above the table says why.
   Click **Open the data model** in the alert to fix the model.
@@ -261,6 +266,11 @@ there only if you can open the
 - The **Dashboards and workbooks** tab lists at most 500 certified workbooks
   per deployment, the most recently certified. Search and the filters work
   only on those.
+- A workbook can count as **Valid** although one of its reports is broken. For
+  example, the check can miss a report that uses a missing segment or custom
+  granularity. It has the same gaps as the Content Validator on the branch that
+  production runs, so check your change [the way that page
+  describes][ref-content-validator-limitations] before you deploy it.
 
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
@@ -279,6 +289,8 @@ there only if you can open the
 [ref-content-validator-fixing]: /docs/data-modeling/content-validator#fixing-broken-references
 [ref-content-validator-prerequisites]: /docs/data-modeling/content-validator#prerequisites
 [ref-content-validator-branch]: /docs/data-modeling/content-validator#comparing-with-production-in-dev-mode
+[ref-parameter-filters]: /docs/explore-analyze/workbooks/sql-parameters#using-a-parameter-in-a-filter
+[ref-content-validator-limitations]: /docs/data-modeling/content-validator#limitations
 [ref-member-public]: /reference/data-modeling/dimensions#public
 [ref-advanced-queries]: /docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries
 [self-reviewing]: #reviewing-certified-dashboards-and-workbooks
