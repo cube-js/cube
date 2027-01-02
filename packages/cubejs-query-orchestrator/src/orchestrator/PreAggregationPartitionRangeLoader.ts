@@ -10,6 +10,7 @@ import {
   timeSeries,
   timeSeriesBoundaries,
   localTimestampToUtc,
+  pad3,
   parseUtcIntoLocalDate,
   LoggerFn,
 } from '@cubejs-backend/shared';
@@ -236,9 +237,21 @@ export class PreAggregationPartitionRangeLoader {
     const partitionInvalidateKeyQueries = this.preAggregation.partitionInvalidateKeyQueries || this.preAggregation.invalidateKeyQueries;
     // `partitionInvalidateKeyQueries = []` in case of real time
     if ((!partitionInvalidateKeyQueries || partitionInvalidateKeyQueries.length > 0) && buildRangeEnd < range[1]) {
-      return buildRangeEnd;
+      return PreAggregationPartitionRangeLoader.endOfMillisecond(buildRangeEnd);
     }
     return range[1];
+  }
+
+  /**
+   * The build range end is cut to milliseconds, by most drivers already, so the row it comes from can
+   * be up to a millisecond later: load up to the next one. An end of `.999` stays, as it usually closes
+   * a day or an hour in `build_range_end`, and the next millisecond would load rows of the next one.
+   */
+  protected static endOfMillisecond(timestamp: string): string {
+    const milliseconds = Number(timestamp.substring(20, 23));
+    return milliseconds < 999 ?
+      `${timestamp.substring(0, 20)}${pad3(milliseconds + 1)}${timestamp.substring(23)}` :
+      timestamp;
   }
 
   protected partitionPreAggregationDescription(range: QueryDateRange, buildRange: QueryDateRange): PreAggregationDescription {
