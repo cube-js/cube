@@ -309,20 +309,6 @@ impl RocksCacheStore {
         }))
     }
 
-    pub async fn load_from_dump(
-        path: &Path,
-        dump_path: &Path,
-        metastore_fs: Arc<dyn MetaStoreFs>,
-        config: Arc<dyn ConfigObj>,
-    ) -> Result<Arc<Self>, CubeError> {
-        let details = Arc::new(RocksCacheStoreDetails::new(&config));
-
-        let store =
-            RocksStore::load_from_dump(path, dump_path, metastore_fs, config, details).await?;
-
-        Self::new_from_store(store)
-    }
-
     pub async fn load_from_remote(
         path: &str,
         metastore_fs: Arc<dyn MetaStoreFs>,

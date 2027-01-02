@@ -46,7 +46,7 @@ pub enum LazyRocksCacheStoreState {
 }
 
 pub struct LazyRocksCacheStore {
-    init_signal: Option<Receiver<bool>>,
+    init_signal: Receiver<bool>,
     state: tokio::sync::RwLock<LazyRocksCacheStoreState>,
     // Kept on the wrapper (not only inside the state enum) so that `wipe` can rebuild the store
     // from scratch regardless of the current state.
@@ -61,33 +61,6 @@ pub struct LazyRocksCacheStore {
 }
 
 impl LazyRocksCacheStore {
-    pub async fn load_from_dump(
-        path: &Path,
-        dump_path: &Path,
-        metastore_fs: Arc<dyn MetaStoreFs>,
-        config: Arc<dyn ConfigObj>,
-        listeners: Vec<tokio::sync::broadcast::Sender<MetaStoreEvent>>,
-    ) -> Result<Arc<Self>, CubeError> {
-        let store =
-            RocksCacheStore::load_from_dump(path, dump_path, metastore_fs.clone(), config.clone())
-                .await?;
-
-        for listener in &listeners {
-            store.add_listener(listener.clone()).await;
-        }
-
-        Ok(Arc::new(Self {
-            init_signal: None,
-            state: tokio::sync::RwLock::new(LazyRocksCacheStoreState::Initialized { store }),
-            path: path.to_string_lossy().to_string(),
-            metastore_fs,
-            config,
-            listeners,
-            running_loops: Mutex::new(vec![]),
-            shutdown_token: CancellationToken::new(),
-        }))
-    }
-
     pub async fn load_from_remote(
         path: &str,
         metastore_fs: Arc<dyn MetaStoreFs>,
@@ -97,7 +70,7 @@ impl LazyRocksCacheStore {
         let (init_flag, init_signal) = tokio::sync::watch::channel::<bool>(false);
 
         Ok(Arc::new(Self {
-            init_signal: Some(init_signal),
+            init_signal,
             state: tokio::sync::RwLock::new(LazyRocksCacheStoreState::Initializing { init_flag }),
             path: path.to_string(),
             metastore_fs,
@@ -167,9 +140,7 @@ impl LazyRocksCacheStore {
     /// waits until the store is initialized, spawns the processing loops (stored in
     /// `running_loops` so `wipe` can manage them), then blocks until shutdown.
     pub async fn run_processing_loops(self: Arc<Self>) -> Result<(), CubeError> {
-        if let Some(init_signal) = &self.init_signal {
-            let _ = init_signal.clone().changed().await;
-        }
+        let _ = self.init_signal.clone().changed().await;
 
         {
             let store = {
