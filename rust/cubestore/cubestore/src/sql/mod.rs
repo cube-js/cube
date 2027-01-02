@@ -7913,6 +7913,54 @@ LIMIT 10000"#,
         Ok(())
     }
 
+    // Files of `id,value` rows with consecutive ids, `value` being ten times `id`.
+    fn write_id_value_csvs(prefix: &str, files_count: usize, rows_per_file: usize) -> Vec<PathBuf> {
+        (0..files_count)
+            .map(|f| {
+                let path = env::temp_dir().join(format!("{}-{}.csv", prefix, f));
+                let mut file = File::create(path.clone()).unwrap();
+                file.write_all("id,value\n".as_bytes()).unwrap();
+                let start = f * rows_per_file;
+                for i in start..start + rows_per_file {
+                    file.write_all(format!("{},{}\n", i, i * 10).as_bytes())
+                        .unwrap();
+                }
+                path
+            })
+            .collect()
+    }
+
+    fn locations(paths: &[PathBuf]) -> String {
+        paths
+            .iter()
+            .map(|p| format!("'{}'", p.to_string_lossy()))
+            .collect::<Vec<_>>()
+            .join(",")
+    }
+
+    async fn table_partitions(
+        meta_store: &Arc<dyn MetaStore>,
+        table: &str,
+    ) -> Result<
+        Vec<
+            Vec<(
+                IdRow<crate::metastore::Partition>,
+                Vec<IdRow<crate::metastore::Chunk>>,
+            )>,
+        >,
+        CubeError,
+    > {
+        let table = meta_store
+            .get_table("test".to_string(), table.to_string())
+            .await?;
+        let indexes = meta_store.get_table_indexes(table.get_id()).await?;
+        meta_store
+            .get_active_partitions_and_chunks_by_index_id_for_select(
+                indexes.iter().map(|i| i.get_id()).collect(),
+            )
+            .await
+    }
+
     #[test]
     fn compaction_readiness_threshold() {
         tokio::runtime::Builder::new_multi_thread()
@@ -7935,22 +7983,8 @@ LIMIT 10000"#,
                         let files_count = 20;
                         let rows_per_file = total_rows / files_count;
 
-                        let paths = {
-                            let dir = env::temp_dir();
-                            let mut paths = Vec::new();
-                            for f in 0..files_count {
-                                let path = dir.clone().join(format!("compaction-ready-{}.csv", f));
-                                let mut file = File::create(path.clone()).unwrap();
-                                file.write_all("id,value\n".as_bytes()).unwrap();
-                                let start = f * rows_per_file;
-                                for i in start..start + rows_per_file {
-                                    file.write_all(format!("{},{}\n", i, i * 10).as_bytes())
-                                        .unwrap();
-                                }
-                                paths.push(path);
-                            }
-                            paths
-                        };
+                        let paths =
+                            write_id_value_csvs("compaction-ready", files_count, rows_per_file);
 
                         service
                             .exec_query("CREATE SCHEMA IF NOT EXISTS test")
@@ -7961,11 +7995,7 @@ LIMIT 10000"#,
                             .exec_query(&format!(
                                 "CREATE TABLE test.compaction_ready (`id` int, `value` int) \
                                  WITH (input_format = 'csv') LOCATION {}",
-                                paths
-                                    .iter()
-                                    .map(|p| format!("'{}'", p.to_string_lossy()))
-                                    .collect::<Vec<_>>()
-                                    .join(",")
+                                locations(&paths)
                             ))
                             .await?
                             .collect()
@@ -7981,22 +8011,8 @@ LIMIT 10000"#,
                             Row::new(vec![TableValue::Int(total_rows as i64)])
                         );
 
-                        let indexes = services
-                            .meta_store
-                            .get_table_indexes(
-                                services
-                                    .meta_store
-                                    .get_table("test".to_string(), "compaction_ready".to_string())
-                                    .await?
-                                    .get_id(),
-                            )
-                            .await?;
-                        let partitions = services
-                            .meta_store
-                            .get_active_partitions_and_chunks_by_index_id_for_select(
-                                indexes.iter().map(|i| i.get_id()).collect(),
-                            )
-                            .await?;
+                        let partitions =
+                            table_partitions(&services.meta_store, "compaction_ready").await?;
                         for index_partitions in &partitions {
                             for (_partition, chunks) in index_partitions {
                                 let active = chunks.iter().filter(|c| c.get_row().active()).count();
@@ -8007,6 +8023,171 @@ LIMIT 10000"#,
                                     active,
                                 );
                             }
+                        }
+                        Ok::<(), CubeError>(())
+                    })
+                    .await;
+            });
+    }
+
+    // A table filled by `CREATE TABLE ... AS` has no imports to wait for, so its first
+    // compaction is the deferred build: one split of the root, past the 16-partition cap.
+    #[tokio::test]
+    async fn deferred_table_build_create_table_as() {
+        Config::test("deferred_table_build_create_table_as")
+            .update_config(|mut config| {
+                config.partition_split_threshold = 10;
+                config.compaction_chunks_count_threshold = 0;
+                config.compaction_readiness_chunks_threshold = Some(0);
+                config.deferred_table_build_enabled = true;
+                config
+            })
+            .start_test(async move |services| {
+                let service = services.sql_service;
+                service
+                    .exec_query("CREATE SCHEMA IF NOT EXISTS test")
+                    .await?;
+                service
+                    .exec_query(
+                        "CREATE TABLE test.ctas AS SELECT n AS id, n * 10 AS value \
+                         FROM generate_series(0, 199) AS t(n)",
+                    )
+                    .await?;
+                let result = service
+                    .exec_query("SELECT count(*), sum(value) FROM test.ctas")
+                    .await?
+                    .collect()
+                    .await?;
+                assert_eq!(
+                    result.get_rows()[0],
+                    Row::new(vec![TableValue::Int(200), TableValue::Int(199000)])
+                );
+                for index_partitions in table_partitions(&services.meta_store, "ctas").await? {
+                    let root = index_partitions
+                        .iter()
+                        .find(|(p, _)| p.get_row().parent_partition_id().is_none())
+                        .unwrap()
+                        .0
+                        .get_id();
+                    let children = index_partitions
+                        .iter()
+                        .filter(|(p, _)| p.get_id() != root)
+                        .collect::<Vec<_>>();
+                    assert_eq!(children.len(), 20);
+                    for (partition, chunks) in children {
+                        assert!(chunks.is_empty(), "chunks left: {:?}", chunks);
+                        assert_eq!(partition.get_row().parent_partition_id(), &Some(root));
+                    }
+                }
+                Ok::<(), CubeError>(())
+            })
+            .await;
+    }
+
+    #[test]
+    fn deferred_table_build() {
+        deferred_table_build_case("deferred_table_build", 250_000_000);
+    }
+
+    // A capped first build splits the root from its first chunks and moves the rest down.
+    #[test]
+    fn deferred_table_build_row_cap() {
+        deferred_table_build_case("deferred_table_build_row_cap", 60);
+    }
+
+    fn deferred_table_build_case(name: &str, max_rows: u64) {
+        let name = name.to_string();
+        tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .thread_stack_size(4 * 1024 * 1024)
+            .build()
+            .unwrap()
+            .block_on(async {
+                Config::test(&name)
+                    .update_config(|mut config| {
+                        config.partition_split_threshold = 50;
+                        config.compaction_chunks_count_threshold = 0;
+                        config.compaction_readiness_chunks_threshold = Some(0);
+                        config.deferred_table_build_enabled = true;
+                        // Well below the 20 imported chunks, so chunks are merged in tiers first.
+                        config.deferred_table_build_max_fanin = 3;
+                        config.deferred_table_build_max_rows = max_rows;
+                        config
+                    })
+                    .start_test(async move |services| {
+                        let service = services.sql_service;
+
+                        let total_rows = 200;
+                        let files_count = 20;
+                        let rows_per_file = total_rows / files_count;
+
+                        let paths = write_id_value_csvs(&name, files_count, rows_per_file);
+
+                        service
+                            .exec_query("CREATE SCHEMA IF NOT EXISTS test")
+                            .await?
+                            .collect()
+                            .await?;
+                        service
+                            .exec_query(&format!(
+                                "CREATE TABLE test.deferred (`id` int, `value` int) \
+                                 WITH (input_format = 'csv') INDEX by_value (`value`) LOCATION {}",
+                                locations(&paths)
+                            ))
+                            .await?
+                            .collect()
+                            .await?;
+
+                        let result = service
+                            .exec_query("SELECT count(*), sum(value) FROM test.deferred")
+                            .await?
+                            .collect()
+                            .await?;
+                        assert_eq!(
+                            result.get_rows()[0],
+                            Row::new(vec![TableValue::Int(200), TableValue::Int(199000)])
+                        );
+
+                        let partitions = table_partitions(&services.meta_store, "deferred").await?;
+                        assert_eq!(partitions.len(), 2);
+                        // A capped build re-splits its leftover rows, so only an uncapped one
+                        // leaves every partition a direct child of the root.
+                        let uncapped_build = max_rows >= total_rows as u64;
+                        for index_partitions in &partitions {
+                            let root = index_partitions
+                                .iter()
+                                .find(|(p, _)| p.get_row().parent_partition_id().is_none())
+                                .unwrap()
+                                .0
+                                .get_id();
+                            let children = index_partitions
+                                .iter()
+                                .filter(|(p, _)| p.get_id() != root)
+                                .collect::<Vec<_>>();
+                            for (partition, chunks) in &children {
+                                assert!(chunks.is_empty(), "chunks left: {:?}", chunks);
+                                if uncapped_build {
+                                    assert_eq!(
+                                        partition.get_row().parent_partition_id(),
+                                        &Some(root)
+                                    );
+                                }
+                            }
+                            if uncapped_build {
+                                assert_eq!(children.len(), 4);
+                            }
+                            let parents = index_partitions
+                                .iter()
+                                .filter_map(|(p, _)| *p.get_row().parent_partition_id())
+                                .collect::<std::collections::HashSet<_>>();
+                            assert_eq!(
+                                children
+                                    .iter()
+                                    .filter(|(p, _)| !parents.contains(&p.get_id()))
+                                    .map(|(p, _)| p.get_row().main_table_row_count())
+                                    .sum::<u64>(),
+                                200
+                            );
                         }
                         Ok::<(), CubeError>(())
                     })
@@ -8062,11 +8243,7 @@ LIMIT 10000"#,
                             .exec_query(&format!(
                                 "CREATE TABLE test.no_threshold (`id` int, `value` int) \
                                  WITH (input_format = 'csv') LOCATION {}",
-                                paths
-                                    .iter()
-                                    .map(|p| format!("'{}'", p.to_string_lossy()))
-                                    .collect::<Vec<_>>()
-                                    .join(",")
+                                locations(&paths)
                             ))
                             .await?
                             .collect()
