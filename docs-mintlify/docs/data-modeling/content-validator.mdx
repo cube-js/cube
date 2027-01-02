@@ -87,11 +87,12 @@ nothing breaks. For what the page doesn't tell you about, see
 - **Workbooks that fail to load:** a warning above the result says how many,
   and their reports aren't checked. Reload the page to validate again.
 - **Reports that couldn't be checked:** mostly reports with
-  [advanced semantic queries][ref-advanced-queries], and some reports that use a
-  missing field only in a calculation, for sorting, or in a filter with a
-  [SQL parameter](/docs/explore-analyze/workbooks/sql-parameters#using-a-parameter-in-a-filter).
-  The line above the table counts them. With no findings, a warning above *No
-  broken references found* gives the count.
+  [advanced semantic queries][ref-advanced-queries]. The count also includes some
+  reports that use a missing [segment][ref-segments], or a missing field only in a
+  calculation, for sorting, in a [custom SQL filter][ref-custom-sql-filters] or in
+  a filter with a [SQL parameter][ref-parameter-filters]. The line above the table
+  shows the count. With no findings, a warning above *No broken references found*
+  shows it.
 - **Scheduled tasks that fail to load:** a warning says they weren't checked.
   Reload the page to validate again.
 
@@ -199,19 +200,24 @@ report is deleted, and validation runs again afterwards.
   missing view, it's counted as not checked.
 - The page counts the reports it couldn't check but doesn't say which ones they
   are. The count includes a report if its draft or its published chart couldn't be
-  checked. After a change that removes or renames members, find these reports
-  yourself: look for advanced semantic queries, and for the old names in
+  checked. After a change that removes or renames members or segments, find these
+  reports yourself: look for advanced semantic queries, and for the old names in
   calculations, sorting and filters. Open the reports in their workbooks, and
   their charts on the published dashboards.
 - On the branch that production runs, the page can miss a report that names a
-  missing member or [segment](/reference/data-modeling/segments) without its
-  view, such as `UPPER(region)` instead of `UPPER(orders.region)`. This can happen
-  in calculations,
-  [custom SQL filters](/docs/explore-analyze/workbooks/filtering#custom-sql-filters)
-  and SQL written by hand. The page doesn't count these reports either. Open the
+  missing member or [segment][ref-segments] without its view, such as
+  `UPPER(region)` instead of `UPPER(orders.region)`. This can happen in
+  calculations, [custom SQL filters][ref-custom-sql-filters] and
+  [Semantic SQL edited by hand][ref-edit-semantic-sql]. The page doesn't count the
+  reports it misses this way. Advanced semantic queries aren't affected. Open the
   Content Validator on your branch before you deploy. There, it compares the data
-  model with production, so it counts these reports too, if they use a member that
-  your branch removed and write its name in the same letter case as the data model.
+  model with production, so it also counts most of these reports if your branch
+  removed the member or the segment.
+- On any branch, the page can miss a removed name inside an expression if its
+  letter case differs from the data model, such as `UPPER(REGION)`. After a change that removes or renames
+  members or segments, look for the old names in any letter case in calculations,
+  custom SQL filters and Semantic SQL edited by hand. Open the reports that use
+  them, and their charts on the published dashboards.
 - The page never checks
   [custom granularities](/docs/data-modeling/dimensions#custom-granularities), and
   doesn't count a report for using a missing one. After a change that removes or
@@ -229,6 +235,10 @@ report is deleted, and validation runs again afterwards.
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-member-public]: /reference/data-modeling/dimensions#public
 [ref-access-policies]: /docs/data-modeling/data-access-policies
+[ref-segments]: /reference/data-modeling/segments
+[ref-custom-sql-filters]: /docs/explore-analyze/workbooks/filtering#custom-sql-filters
+[ref-parameter-filters]: /docs/explore-analyze/workbooks/sql-parameters#using-a-parameter-in-a-filter
+[ref-edit-semantic-sql]: /docs/explore-analyze/workbooks/semantic-sql#editing-semantic-sql-by-hand
 [ref-advanced-queries]: /docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries
 [ref-custom-roles-actions]: /admin/users-and-permissions/custom-roles#actions
 [ref-broken-certified]: /docs/organize-content/certification#broken-dashboards-and-workbooks
