@@ -1419,6 +1419,7 @@ describe('CubeApi with a token function that throws', () => {
     mockRequest();
     const token = vi.fn(async () => 'token')
       .mockResolvedValueOnce('token')
+      .mockResolvedValueOnce('token')
       .mockRejectedValueOnce(tokenError);
     const callback = vi.fn();
     const subscription = createApi(token).subscribe(query, {}, callback);
@@ -1450,6 +1451,7 @@ describe('CubeApi with a token function that throws', () => {
   test('unsubscribe in the callback of a later token error stops further calls', async () => {
     mockRequest();
     const token = vi.fn(async () => 'token')
+      .mockResolvedValueOnce('token')
       .mockResolvedValueOnce('token')
       .mockRejectedValueOnce(tokenError);
     const calls: unknown[] = [];
@@ -1585,5 +1587,66 @@ describe('CubeApi Mutex Cancellation', () => {
     await expect(
       cubeApi.load(DescriptiveQueryRequest as Query, { mutexObj, mutexKey: 'key' })
     ).rejects.toThrow(RequestError);
+  });
+});
+
+describe('CubeApi subscribe with a token function', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const query: Query = { measures: ['Orders.count'] };
+
+  const createTokenFunction = () => {
+    let calls = 0;
+    return vi.fn(async () => `T${++calls}`);
+  };
+
+  test('every request over HTTP carries a new token', async () => {
+    const tokens: (string | undefined)[] = [];
+    vi.spyOn(HttpTransport.prototype, 'request').mockImplementation(function request(this: HttpTransport) {
+      const send = (cb: any): Promise<any> => {
+        tokens.push(this.authorization);
+        return Promise.resolve(cb({
+          status: 200,
+          text: () => Promise.resolve(JSON.stringify(DescriptiveQueryResponse)),
+        }, () => send(cb)));
+      };
+      return { subscribe: send };
+    });
+
+    const subscription = new CubeApi(createTokenFunction(), {
+      apiUrl: 'http://localhost:4000/cubejs-api/v1',
+      pollInterval: 0.01,
+    }).subscribe(query, {}, vi.fn());
+
+    await vi.waitFor(() => expect(tokens.length).toBeGreaterThanOrEqual(4));
+    await subscription.unsubscribe();
+    expect(tokens.slice(0, 4)).toEqual(['T1', 'T2', 'T3', 'T4']);
+  });
+
+  test('the first result over a persistent connection does not change its token', async () => {
+    const token = createTokenFunction();
+    const transport = {
+      authorization: undefined,
+      request: () => ({
+        // Sends one result, then waits for the next one
+        subscribe: (cb: any) => Promise.resolve(cb({
+          status: 200,
+          text: () => Promise.resolve(JSON.stringify(DescriptiveQueryResponse)),
+        }, () => new Promise(() => undefined))),
+        unsubscribe: async () => undefined,
+      }),
+    };
+    const callback = vi.fn();
+    const subscription = new CubeApi(token, {
+      apiUrl: 'ws://localhost:4000',
+      transport: transport as any,
+    }).subscribe(query, {}, callback);
+
+    await vi.waitFor(() => expect(callback).toHaveBeenCalledWith(null, expect.any(ResultSet)));
+    await subscription.unsubscribe();
+    expect(token).toHaveBeenCalledTimes(1);
+    expect(transport.authorization).toBe('T1');
   });
 });

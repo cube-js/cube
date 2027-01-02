@@ -1794,6 +1794,31 @@ describe('Cube RBAC Engine', () => {
       expect(result.rawData()).toMatchSnapshot('orders_open_rest');
     });
 
+    // The first token is rejected, so the second request only works with a new one
+    test('subscribe sends its second request with a new token', async () => {
+      const token = jest.fn(async () => ADMIN_API_TOKEN).mockResolvedValueOnce('expired');
+      const expiringClient = cubejs(token, {
+        apiUrl: birdbox.configuration.apiUrl,
+        pollInterval: 1,
+      });
+
+      const results: [string | undefined, unknown][] = [];
+      await new Promise<void>((resolve) => {
+        const subscription = expiringClient.subscribe({ measures: ['orders_view.count'] }, {}, (error, resultSet) => {
+          results.push([error?.message, resultSet?.rawData()[0]['orders_view.count']]);
+          if (results.length === 2) {
+            subscription.unsubscribe();
+            resolve();
+          }
+        });
+      });
+
+      expect(results).toEqual([
+        ['Invalid token', undefined],
+        [undefined, expect.any(String)],
+      ]);
+    });
+
     // A filter adds no column to the result, so the hidden member check on the
     // result doesn't cover it: the access policy has to deny the query itself
     test('filter on a hidden cube member next to a member of its view', async () => {
