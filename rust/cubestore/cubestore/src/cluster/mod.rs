@@ -46,7 +46,7 @@ use crate::queryplanner::planning::get_worker_plan;
 use crate::queryplanner::query_executor::{QueryExecutor, SerializedRecordBatchStream};
 use crate::queryplanner::serialized_plan::SerializedPlan;
 use crate::remotefs::local_disk::{touch_in_order, LocalDisk};
-use crate::remotefs::queue::QueueRemoteFs;
+use crate::remotefs::queue::{with_query_priority, QueueRemoteFs};
 use crate::remotefs::RemoteFs;
 use crate::store::ChunkDataStore;
 use crate::telemetry::tracing::{
@@ -2149,10 +2149,10 @@ impl ClusterImpl {
             .map(|(partition, remote, file_size, chunk_id)| {
                 let meta_store = self.meta_store.clone();
                 async move {
-                    let res = self
+                    let download = self
                         .remote_fs
-                        .download_file(remote.clone(), file_size.clone())
-                        .await;
+                        .download_file(remote.clone(), file_size.clone());
+                    let res = with_query_priority(download).await;
                     deactivate_table_on_corrupt_data(
                         meta_store,
                         &res,

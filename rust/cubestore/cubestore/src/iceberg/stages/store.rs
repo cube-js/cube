@@ -4,6 +4,7 @@ use crate::iceberg::stages::{SharedRuns, StageTask};
 use crate::metastore::iceberg_stage::IcebergStage;
 use crate::metastore::{IdRow, MetaStore};
 use crate::remotefs::local_disk::ICEBERG_STAGES_DIR as DIRECTORY;
+use crate::remotefs::queue::with_query_priority;
 use crate::remotefs::RemoteFs;
 use crate::CubeError;
 use chrono::{DateTime, Utc};
@@ -300,7 +301,8 @@ impl StageStore {
         let finding_gone = self.finding_gone.clone();
         let (path, size) = (remote_path(&file.run_id), Some(file.size));
         let open = async move {
-            let local = match remote_fs.download_file(path.clone(), size).await {
+            let download = remote_fs.download_file(path.clone(), size);
+            let local = match with_query_priority(download).await {
                 Ok(local) => local,
                 // Other nodes may be able to read it, unless it is gone.
                 Err(e) => {
@@ -492,6 +494,7 @@ mod tests {
     use super::*;
     use crate::config::{Config, CubeServices};
     use crate::iceberg::stages::spool::Spool;
+    use crate::remotefs::queue::test::{add_slow_downloads, block_jobs};
     use datafusion::execution::TaskContext;
 
     #[tokio::test]
@@ -643,5 +646,45 @@ mod tests {
         assert_eq!(old(10, 100), [1, 3]);
         assert_eq!(old(100, 30), [1]);
         assert_eq!(old(0, 100), [1, 2, 3]);
+    }
+
+    #[tokio::test]
+    async fn a_kept_result_does_not_wait_for_downloads_of_jobs() {
+        let test = async |services: CubeServices| {
+            let remote_fs = services.injector.get_service_typed::<dyn RemoteFs>().await;
+            let space = SpoolSpace::new(u64::MAX);
+            let (meta_store, day) = (services.meta_store.clone(), Duration::from_secs(86400));
+            let kept = StageStore::new(meta_store, remote_fs, 1 << 20, day, day, space.clone());
+            let task = StageTask {
+                key: "k".to_string(),
+                run_id: "r".to_string(),
+                inputs: "i".to_string(),
+                kept: None,
+                is_wanted: false,
+                parts: None,
+                can_keep: true,
+                shared: None,
+            };
+            let spool = Spool::new(1, &TaskContext::default(), &space, false).unwrap();
+            let file = spool.complete(HashMap::new()).unwrap().unwrap();
+            let size = file.size;
+            kept.upload(task, file.path().unwrap(), size, vec![])
+                .await?;
+
+            block_jobs(&services, vec![remote_path("r")]).await?;
+            let stored = KeptFile {
+                key: "k".to_string(),
+                run_id: "r".to_string(),
+                size,
+            };
+            tokio::time::timeout(Duration::from_secs(60), kept.open(&stored))
+                .await
+                .expect("a kept result waits for downloads of jobs")
+                .unwrap();
+            Ok(())
+        };
+        Config::test("kept_result_before_jobs")
+            .start_with_injector_override(add_slow_downloads, test)
+            .await;
     }
 }
