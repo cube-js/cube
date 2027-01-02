@@ -64,6 +64,7 @@ import { BaseTimeDimension } from './BaseTimeDimension';
 import { Granularity } from './Granularity';
 import { ParamAllocator } from './ParamAllocator';
 import {
+  type DeclaredRollup,
   type EvaluatedPreAggregationDefinition,
   type EvaluateReferencesContext,
   type PreAggregationDefinitionExtended,
@@ -155,6 +156,8 @@ export type BaseQueryOptions = {
   subQueryDimensionPath?: string[];
   memberToAlias?: Record<string, string>;
   joinHints?: (string | string[])[];
+  /** Members of the rollup this query builds as they are declared, see `PreAggregations.declaredRollup()` */
+  declaredRollup?: DeclaredRollup;
   /** Planned for the same options without the dialect, see `plan()` */
   plan?: QueryPlan;
   /**
@@ -530,6 +533,7 @@ export class BaseQuery {
       multiStageTimeDimensions: this.options.multiStageTimeDimensions,
       subqueryJoins: this.options.subqueryJoins,
       joinHints: this.options.joinHints,
+      declaredRollup: this.options.declaredRollup,
       maskedMembers: this.options.maskedMembers,
       subQueryFilters: this.options.subQueryFilters,
     });
@@ -1292,9 +1296,13 @@ export class BaseQuery {
     try {
       // Establish the current query context, JS extensions like Funnels/RefreshKeys can resolve compiler.contextQuery()
       // during the member-SQL callbacks the native planner makes back into JS.
+      const { declaredRollup } = this.options;
       const buildResult = this.compilers.compiler.withQuery(
         this,
-        () => nativeBuildSqlAndParams(queryParams, this.compilers.compiler.modelContext)
+        () => nativeBuildSqlAndParams(
+          declaredRollup ? { ...queryParams, declaredRollup: { ...queryParams, ...declaredRollup } } : queryParams,
+          this.compilers.compiler.modelContext
+        )
       );
 
       const [query, params, preAggResult] = buildResult;
@@ -1426,6 +1434,9 @@ export class BaseQuery {
           measures: references.measures,
           dimensions: references.dimensions,
           timeDimensions: references.timeDimensions,
+          declaredRollup: this.canUseNativeSqlPlannerPreAggregation
+            ? this.preAggregations.declaredRollup(lambdaPreAgg.cube, lambdaPreAgg.preAggregation, references.timeDimensions)
+            : undefined,
           filters: [
             ...this.options.filters ?? [],
             ...(timeDimension ? [{

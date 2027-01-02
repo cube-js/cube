@@ -45,6 +45,15 @@ export type PreAggregationDefinitionExtended = PreAggregationDefinition & PreAgg
   refreshRangeEnd?: SqlDefinition;
 };
 
+/** Members of a rollup as they are declared, for the query that builds it */
+export type DeclaredRollup = {
+  measures: string[];
+  dimensions: string[];
+  timeDimensions: PreAggregationTimeDimensionReference[];
+  /** See `CubeEvaluator.evaluateRollupJoinMembers()` */
+  rollupJoinMembers: string[];
+};
+
 /**
  * Any pre-aggregation cubeEvaluator.preAggregationsForCube() returns:
  * PreAggregationDefinitionExtended types rollups only, while originalSql ones
@@ -1682,15 +1691,17 @@ export class PreAggregations {
     // and it can be different from expected by join path in pre-aggregation declaration
     const references = evaluatedReferences || this.evaluateAllReferences(cube, aggregation, null, context);
     const cubeQuery = this.query.newSubQueryForCube(cube, {});
+    const timeDimensions = this.mergePartitionTimeDimensions(references, aggregation.partitionTimeDimensions);
     return this.query.newSubQueryForCube(cube, {
       rowLimit: null,
       offset: null,
       measures: references.measures,
       dimensions: references.dimensions,
-      timeDimensions: this.mergePartitionTimeDimensions(
-        references,
-        aggregation.partitionTimeDimensions
-      ),
+      timeDimensions,
+      // Only the join tree of the query is read in `inPreAggEvaluation`
+      declaredRollup: cubeQuery.canUseNativeSqlPlannerPreAggregation && !context.inPreAggEvaluation
+        ? this.declaredRollup(cube, aggregation, timeDimensions)
+        : undefined,
       preAggregationQuery: true,
       useOriginalSqlPreAggregationsInPreAggregation:
         aggregation.useOriginalSqlPreAggregations,
@@ -1704,6 +1715,27 @@ export class PreAggregations {
           this.query.cubeEvaluator.memberShortNameFromPath(d)
         ).primaryKey),
     });
+  }
+
+  /**
+   * Members of a rollup with only the join path they are declared with. `evaluateAllReferences()`
+   * writes the path of the legacy planner's join into each of them, while Tesseract matches a rollup
+   * by its members as declared. It builds the rollup from these when they give another join.
+   */
+  public declaredRollup(
+    cube: string,
+    aggregation: PreAggregationDefinitionExtended,
+    timeDimensions: PreAggregationTimeDimensionReference[],
+  ): DeclaredRollup {
+    const { cubeEvaluator } = this.query;
+    const declared = cubeEvaluator.evaluatePreAggregationReferences(cube, aggregation);
+    return {
+      measures: declared.measures,
+      dimensions: declared.dimensions,
+      // Both lists are in the order of declaration
+      timeDimensions: timeDimensions.map((td, i) => ({ ...td, dimension: declared.timeDimensions[i].dimension })),
+      rollupJoinMembers: cubeEvaluator.evaluateRollupJoinMembers(cube, aggregation, declared.timeDimensions),
+    };
   }
 
   public autoRollupPreAggregationQuery(cube: string, aggregation: PreAggregationDefinitionExtended): BaseQuery {

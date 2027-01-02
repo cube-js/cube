@@ -64,6 +64,10 @@ pub struct YamlBaseQueryOptions {
     pub masked_members: Option<Vec<MaskedMemberItem>>,
     #[serde(default, rename = "subQueryFilters")]
     pub sub_query_filters: Option<Vec<SubQueryFilterItem>>,
+    #[serde(default)]
+    pub rollup_join_members: Option<Vec<String>>,
+    #[serde(default)]
+    pub declared_rollup: Option<Box<YamlBaseQueryOptions>>,
 }
 
 #[derive(Debug, Deserialize)]

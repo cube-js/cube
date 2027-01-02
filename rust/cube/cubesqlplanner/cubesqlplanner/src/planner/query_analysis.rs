@@ -317,10 +317,7 @@ impl QueryAnalysis {
         query: &QueryProperties,
         measures: &[Rc<MemberSymbol>],
     ) -> Result<bool, CubeError> {
-        let hints = Self::measures_join_hints(query)?;
-        let Ok(groups) =
-            MultiFactJoinGroups::try_new_if_joinable(query.query_tools().clone(), hints)?
-        else {
+        let Ok(groups) = Self::join_groups_if_joinable(query)? else {
             return Ok(false);
         };
         // A measure without groups computes its leaves as stages, which need
@@ -332,6 +329,16 @@ impl QueryAnalysis {
             }
         }
         Ok(true)
+    }
+
+    /// Join groups of the query's members, or the error of a missing join path.
+    pub fn join_groups_if_joinable(
+        query: &QueryProperties,
+    ) -> Result<Result<MultiFactJoinGroups, CubeError>, CubeError> {
+        MultiFactJoinGroups::try_new_if_joinable(
+            query.query_tools().clone(),
+            Self::measures_join_hints(query)?,
+        )
     }
 
     fn measures_join_hints(query: &QueryProperties) -> Result<MeasuresJoinHints, CubeError> {

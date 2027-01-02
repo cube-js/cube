@@ -828,6 +828,22 @@ impl MultiFactJoinGroups {
             .get(measure.clone().resolve_reference_chain().id())
     }
 
+    /// Whether every measure is read over the same joins in both, whatever order the
+    /// joins are in.
+    pub fn has_same_joins(&self, other: &Self) -> bool {
+        let joins = |groups: &Self| {
+            groups
+                .groups
+                .iter()
+                .map(|(join, measures)| {
+                    let measures = measures.iter().map(|m| m.id().clone()).collect_vec();
+                    (measures, Self::build_cube_paths(join))
+                })
+                .collect_vec()
+        };
+        joins(self) == joins(other)
+    }
+
     fn precompute_paths(
         groups: &[(Rc<JoinTree>, Vec<Rc<MemberSymbol>>)],
     ) -> (HashMap<CubeId, Vec<CubeId>>, HashMap<MemberId, Vec<CubeId>>) {

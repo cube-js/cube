@@ -257,6 +257,10 @@ pub struct BaseQueryOptionsStatic {
     /// under it. `None` doesn't cache.
     #[serde(rename = "dataSource", default)]
     pub data_source: Option<String>,
+    /// Set on `declared_rollup`: the rollup's dimensions, time dimensions and segments in
+    /// the order they are declared in, which is the order the rollup is matched by.
+    #[serde(rename = "rollupJoinMembers", default)]
+    pub rollup_join_members: Option<Vec<String>>,
 }
 
 #[nativebridge::native_bridge(BaseQueryOptionsStatic, with_static_meta)]
@@ -279,6 +283,10 @@ pub trait BaseQueryOptions {
     fn join_hints(&self) -> Result<Option<Vec<JoinHintItem>>, CubeError>;
     #[nbridge(field, optional, vec)]
     fn subquery_joins(&self) -> Result<Option<Vec<Rc<dyn SubqueryJoin>>>, CubeError>;
+    /// The same query with the members of the rollup it builds as they are declared.
+    /// Planned instead of this one when it joins cubes another way.
+    #[nbridge(field, optional)]
+    fn declared_rollup(&self) -> Result<Option<Rc<dyn BaseQueryOptions>>, CubeError>;
 }
 
 #[cfg(test)]

@@ -18,9 +18,11 @@ use crate::cube_bridge::options_member::OptionsMember;
 use crate::cube_bridge::view_filter_definition::ViewFilterDefinition;
 use crate::logical_plan::LogicalSubqueryJoinItem;
 
+use super::collectors::collect_join_hints;
 use super::filter::compiler::FilterCompiler;
 use super::filter::{map_filter_items, BaseSegment, FilterItem};
 use super::join_hints::JoinHints;
+use super::query_analysis::QueryAnalysis;
 use super::query_properties::{OrderByItem, QueryProperties};
 use super::row_limit::RowLimit;
 use super::state::State;
@@ -45,7 +47,24 @@ impl QueryPropertiesCompiler {
         self,
         options: Rc<dyn BaseQueryOptions>,
     ) -> Result<Rc<QueryProperties>, CubeError> {
-        let options = options.as_ref();
+        let request = self.compile(options.as_ref())?;
+        let Some(declared) = options.declared_rollup()? else {
+            return Ok(request);
+        };
+        // A rollup is matched by the join of its members as they are declared, so it has to
+        // be built over that join. When this query gives the same one it's kept as it is:
+        // new SQL would rebuild the rollup's tables.
+        let declared = self.compile(declared.as_ref())?;
+        let Ok(declared_joins) = QueryAnalysis::join_groups_if_joinable(&declared)? else {
+            return Ok(request);
+        };
+        match QueryAnalysis::join_groups_if_joinable(&request)? {
+            Ok(joins) if joins.has_same_joins(&declared_joins) => Ok(request),
+            _ => Ok(declared),
+        }
+    }
+
+    fn compile(&self, options: &dyn BaseQueryOptions) -> Result<Rc<QueryProperties>, CubeError> {
         let evaluator_compiler_cell = self.query_tools.compiler().clone();
         let mut evaluator_compiler = evaluator_compiler_cell.borrow_mut();
 
@@ -110,14 +129,17 @@ impl QueryPropertiesCompiler {
             .as_ref()
             .and_then(|v| v.parse::<usize>().ok());
         let ungrouped = options.static_data().ungrouped.unwrap_or(false);
-        let query_join_hints = Rc::new(JoinHints::from_bridge(
-            &options.join_hints()?.unwrap_or_default(),
-        ));
+        let mut query_join_hints =
+            JoinHints::from_bridge(&options.join_hints()?.unwrap_or_default());
+        for name in options.static_data().rollup_join_members.iter().flatten() {
+            let member = evaluator_compiler.add_dimension_evaluator(name.clone())?;
+            query_join_hints.extend(&collect_join_hints(&member)?);
+        }
 
         let subquery_joins = self.compile_subquery_joins(&mut evaluator_compiler, options)?;
 
         QueryProperties::builder()
-            .query_tools(self.query_tools)
+            .query_tools(self.query_tools.clone())
             .measures(measures)
             .dimensions(dimensions)
             .time_dimensions(time_dimensions)
@@ -130,7 +152,7 @@ impl QueryPropertiesCompiler {
             .offset(offset)
             .ungrouped(ungrouped)
             .pre_aggregation_query(pre_aggregation_query)
-            .query_join_hints(query_join_hints)
+            .query_join_hints(Rc::new(query_join_hints))
             .subquery_joins(subquery_joins)
             .build()
     }

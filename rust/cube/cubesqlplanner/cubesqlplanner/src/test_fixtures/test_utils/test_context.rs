@@ -515,6 +515,17 @@ impl TestContext {
     ) -> Rc<dyn BaseQueryOptions> {
         let yaml_options: YamlBaseQueryOptions = serde_yaml::from_str(yaml)
             .unwrap_or_else(|e| panic!("Failed to parse YAML query options: {}", e));
+        self.create_query_options(yaml_options, extra_segments)
+    }
+
+    fn create_query_options(
+        &self,
+        yaml_options: YamlBaseQueryOptions,
+        extra_segments: Vec<OptionsMember>,
+    ) -> Rc<dyn BaseQueryOptions> {
+        let declared_rollup = yaml_options
+            .declared_rollup
+            .map(|options| self.create_query_options(*options, vec![]));
 
         let measures = yaml_options
             .measures
@@ -597,6 +608,8 @@ impl TestContext {
                 .ungrouped(yaml_options.ungrouped)
                 .export_annotated_sql(yaml_options.export_annotated_sql.unwrap_or(false))
                 .pre_aggregation_query(yaml_options.pre_aggregation_query)
+                .rollup_join_members(yaml_options.rollup_join_members)
+                .declared_rollup(declared_rollup)
                 .use_original_sql_pre_aggregations_in_pre_aggregation(
                     yaml_options.use_original_sql_pre_aggregations_in_pre_aggregation,
                 )

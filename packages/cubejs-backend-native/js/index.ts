@@ -647,6 +647,10 @@ export type NativeQueryOptions = {
   /** The data source whose dialect builds the query: its compiled templates are cached under it. `null` doesn't cache. */
   dataSource?: string | null;
   joinHints?: (string | string[])[];
+  /** Set on `declaredRollup`: dimensions, time dimensions and segments in the order they are declared in */
+  rollupJoinMembers?: string[];
+  /** The same query with the members of the rollup it builds as they are declared, planned when it joins cubes another way */
+  declaredRollup?: NativeQueryOptions;
   subqueryJoins?: unknown[];
   cubeEvaluator: unknown;
   baseTools: unknown;
