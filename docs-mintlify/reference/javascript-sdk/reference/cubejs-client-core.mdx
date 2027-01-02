@@ -1058,7 +1058,7 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
 - In a data blending or a compare date range query, the client joins the rows of the
   queries by position, and drops the rows that the shortest result doesn't have. For
   example, comparing the days of January and February drops the last days of January.
-  If one of the queries returns no rows and `fillMissingDates` adds no dates, such as
+  If one of the queries returns no rows and `fillMissingDates` doesn't apply, such as
   when `x` has dimensions, no rows are left. [`tableColumns`](#tablecolumns) then has
   only the members on `x` and the measures of the first query.
   A value can also end up on the wrong date or, when `x` has dimensions, in the row of
