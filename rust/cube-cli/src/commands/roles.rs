@@ -48,8 +48,9 @@ enum Cmd {
         /// Role description
         #[arg(long)]
         description: Option<String>,
-        /// License tier the role confers (the console's Base Role). Without one its
-        /// holders have no tier and cannot use the product. Also grants SignIn, unless
+        /// License tier the role confers (the console's Base Role). Most deployment
+        /// actions work without a tier, but a user with no tier can't view dashboards
+        /// shared with them or chat with the agent in Cube. Also grants SignIn, unless
         /// you pass --no-sign-in
         #[arg(long, value_enum)]
         tier: Option<Tier>,

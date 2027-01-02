@@ -27,7 +27,14 @@ pub async fn download_and_unzip(url: &str, dataset: &str) -> Result<Box<Path>, C
         let content = Cursor::new(download(url).await?);
         let tarfile = GzDecoder::new(content);
         let mut archive = Archive::new(tarfile);
-        archive.unpack(root)?;
+        // Another process can do the same at this time, so it must not see a part of the dataset.
+        std::fs::create_dir_all(&root)?;
+        let unpacked = tempfile::tempdir_in(&root)?;
+        archive.unpack(unpacked.path())?;
+        let renamed = std::fs::rename(unpacked.path().join(dataset), &dataset_path);
+        if !dataset_path.exists() {
+            renamed?;
+        }
     }
     assert!(dataset_path.exists());
     Ok(dataset_path.into_boxed_path())

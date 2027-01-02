@@ -1,15 +1,14 @@
 import { useContext, useEffect, useState, useRef } from 'react';
-import { isQueryPresent, areQueriesEqual } from '@cubejs-client/core';
+import { isQueryPresent } from '@cubejs-client/core';
 import type {
-  DeeplyReadonly,
   ProgressResponse,
-  Query,
   QueryRecordType,
   ResultSet,
   UnsubscribeObj,
 } from '@cubejs-client/core';
 
 import CubeContext from '../CubeContext';
+import { isSameQuery, orderKeys } from '../utils';
 import useDeepCompareMemoize from './deep-compare-memoize';
 import type {
   MutexObj,
@@ -162,11 +161,7 @@ export function useCubeQuery(
       if (!skip && isQueryPresent(query)) {
         const requestId = startRequest();
 
-        // `areQueriesEqual` is declared for a single query, and reads no more
-        // than `order` off one when given an array of queries
-        const previousQuery = currentQuery as DeeplyReadonly<Query> | null;
-
-        if (!areQueriesEqual(previousQuery, query as DeeplyReadonly<Query>)) {
+        if (!isSameQuery(currentQuery, query)) {
           if (resetResultSetOnChange == null || resetResultSetOnChange) {
             setResultSet(null);
           }
@@ -232,10 +227,9 @@ export function useCubeQuery(
         subscribeRequest = null;
       }
     };
-    // `order` is read off a single query; an array of queries does not carry it
   }, useDeepCompareMemoize([
     query,
-    Object.keys((query as DeeplyReadonly<Query> | undefined)?.order || {}),
+    orderKeys(query),
     options,
     context,
   ]));
@@ -244,7 +238,7 @@ export function useCubeQuery(
   // so don't hand out the previous query's state in the meantime
   const isQueryChanged = !options.skip
     && isQueryPresent(query)
-    && !areQueriesEqual(currentQuery as DeeplyReadonly<Query> | null, query as DeeplyReadonly<Query>);
+    && !isSameQuery(currentQuery, query);
   const shouldResetResultSet = isQueryChanged
     && (options.resetResultSetOnChange == null || options.resetResultSetOnChange);
 

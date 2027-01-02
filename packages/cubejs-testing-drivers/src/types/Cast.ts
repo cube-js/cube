@@ -11,4 +11,9 @@ export type Cast = {
   GENERATE_BIG_SERIES?: string,
   TRUE_LITERAL?: string,
   FALSE_LITERAL?: string,
+  /**
+   * Creates the retail calendar from its first row and inserts the other ones. Redshift needs about
+   * 30 seconds for a query with a UNION ALL branch per row.
+   */
+  INSERT_ROWS?: boolean,
 };
