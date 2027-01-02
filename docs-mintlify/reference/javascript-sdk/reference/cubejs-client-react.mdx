@@ -271,8 +271,8 @@ They return:
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `response` | depends on the hook | The response of the last request, or `null` until it arrives. With `useCubeSql` and `useDryRun`, the previous `response` and `error` stay when the query becomes empty, so check [`isQueryPresent(query)`](/reference/javascript-sdk/reference/cubejs-client-core#query-helpers) before you show them. They also stay when `skip` becomes `true`. With `useLazyDryRun`, they stay until the next call, even if the query changes. If a request can start while another one runs, see [Limitations](#hooks). |
-| `isLoading` | `boolean` | `true` while the request runs. If a request can start while another one runs, see [Limitations](#hooks). |
+| `response` | depends on the hook | The response of the last request, or `null` until it arrives. With `useCubeSql` and `useDryRun`, the previous `response` and `error` stay when the query becomes empty, so check [`isQueryPresent(query)`](/reference/javascript-sdk/reference/cubejs-client-core#query-helpers) before you show them. They also stay when `skip` becomes `true`. With `useLazyDryRun`, they stay until the next call, even if the query changes. |
+| `isLoading` | `boolean` | `true` while the request runs. |
 | `error` | `Error` \| `null` | The error of the last request. It can outlast the query: see `response`. |
 | `refetch` | `(options?: { query }) => Promise<void>` | Sends the request again, with another query if you pass one. `useLazyDryRun` returns this function as the first item of its array. |
 
@@ -472,16 +472,6 @@ an overridden `month`.
 - With `subscribe: true`, calling `refetch` of `useCubeQuery` stops the
   subscription: `resultSet` gets one more result, and then no updates until the
   query changes. Leave out the **Refresh** button in a component that subscribes.
-- When `useCubeMeta`, `useCubeSql`, `useDryRun` or `useLazyDryRun` sends a new
-  request while another one runs, `isLoading` can become `false` too early, and
-  `response` can end up as `null`, without an `error`. This has several causes:
-  - **The query or the client changes.** Give the component that calls the hook a
-    `key` that changes at the same time, such as `key={JSON.stringify(query)}` or,
-    for the client, a counter.
-  - **You call `refetch` or the function that `useLazyDryRun` returns.** Disable
-    the button that makes the call while `isLoading` is `true`.
-  - **React `StrictMode` sends the request twice** when the component mounts. This
-    happens only in development.
 
 ### Renderers
 
