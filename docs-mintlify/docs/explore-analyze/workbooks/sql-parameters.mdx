@@ -244,9 +244,10 @@ fit the new type:
   dashboard builder.
 
 After a change to **Number**, **Date**, **Date and time** or **Boolean**, a tab
-whose value doesn't fit shows [an error](#errors) the next time it runs. In the
-dashboard builder, a chart that uses such a value shows *Something went wrong*.
-Viewers see the same error once you publish.
+whose value doesn't fit shows [an error](#errors) the next time it runs. A chart
+that uses such a value shows an error in the dashboard builder, and on the
+published dashboard once you publish. After you publish, also correct [`p_<name>`
+values][ref-parameter-in-link] in saved links that don't fit the new type.
 
 After a change to **SQL expression**, every tab [uses the
 default](#setting-a-reports-value), and a dashboard filter on the parameter
@@ -315,11 +316,29 @@ analysis][ref-python-analysis]. To try other values in a drill-down, see
 
 ### Errors
 
+When Cube can't fill a parameter, the query doesn't run. The message says why:
+
 | Message | Cause and fix |
 |---|---|
-| *Create the :name parameter to run this query* | The SQL uses a name the workbook doesn't declare. A tab shows the notice from [Creating a parameter](#creating-a-parameter) instead; this message appears where there's no such notice, such as in Python analysis. Create the parameter or correct the name in the SQL, then click **Run**. |
-| *The :name parameter cannot hold … as a …* | The tab's own value doesn't fit the parameter's type, usually because the type changed after the value was set. In the tab, [set a value that fits or choose **Reset to default**](#setting-a-reports-value). If the tab has a Python analysis, click **Run** afterwards. |
+| *Create the :name parameter to run this query* | The SQL uses a name the workbook doesn't declare. A tab shows the notice from [Creating a parameter](#creating-a-parameter) instead; this message appears where there's no such notice, such as in Python analysis or on a dashboard chart. In the workbook, create the parameter or correct the name in the tab's SQL, then click **Run**. |
+| *The :name parameter cannot hold … as a …* | The value doesn't fit the parameter's type, usually because the type changed after the value was set. In a tab, [set a value that fits or choose **Reset to default**](#setting-a-reports-value). If the tab has a Python analysis, click **Run** afterwards. On a dashboard chart, the value can come from a [dashboard filter](#filling-parameters-from-a-dashboard) instead: in the dashboard builder, pick another value in the filter or reset it to the default. |
 | *Parameters can't be filled in a query that uses dollar-quoted strings, E'…' strings or nested comments* | Cube can't tell placeholders from text in such a query. Use ordinary quoted strings and comments. |
+
+A dashboard chart shows *Something went wrong* with the message under it. In the
+dashboard builder, everyone who can edit the dashboard sees the message. On the
+published dashboard, you need the Admin or Developer role, or a [custom
+role][ref-custom-roles] with **Access query history**, to see it.
+
+If a viewer reports *Something went wrong* on a chart that uses a parameter:
+
+1. Open the dashboard in the builder and read the message on the chart. If the
+   chart is too small to show it, make the chart larger.
+2. Fix the cause, then [publish the dashboard][ref-publishing]. The published
+   dashboard keeps the error until you do. If the builder shows no error, publish
+   any unpublished changes.
+3. If the viewer still sees the error, check their link for a [`p_<name>`
+   value][ref-parameter-in-link] that doesn't fit the parameter's type. Correct
+   the value or remove it.
 
 ### Using a parameter in a filter
 
@@ -532,6 +551,8 @@ parameter](#sql-expression-parameters).
 [ref-explore-clipboard]: /docs/explore-analyze/explore#adding-to-an-existing-workbook
 [ref-drilling-down]: /docs/explore-analyze/charts/drilling-down
 [ref-carried-filters]: /docs/explore-analyze/dashboards/widgets/charts#filters-carried-into-the-workbook
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-parameter-in-link]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#sql-parameters
 [ref-publishing]: /docs/explore-analyze/dashboards#publishing-and-versions
 [ref-filter-parameter]: /docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter
 [ref-parameter-filters]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#parameter-filters
