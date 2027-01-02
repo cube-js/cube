@@ -857,11 +857,13 @@ click **Try again** at the bottom of the list.
 
 ### Save is unavailable {#save-is-unavailable}
 
-You can't save a filter while **Allowed values** or **Viewers can rank by** leaves
-out its own value or a value that a parent control's preset sets. You can see the
-value in the filter's settings, with the preset and parent control that set it, if
-any:
+You can't save a filter in any of the cases below. If the cause is an unchecked
+value or measure that's in use, the filter's settings show which one, with the
+preset and parent control that set it, if any.
 
+- **Too few or too many values for Buttons.** With **Display** set to
+  **Buttons**, check 1 to 5 values in **Allowed values**, or switch **Display**
+  back to **Dropdown**.
 - **A value not in Allowed values.** The filter's own value, or a value a
   [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s
   preset sets, is unchecked in **Allowed values**. Check the value, or change
@@ -871,6 +873,10 @@ any:
 - **A measure not in Viewers can rank by.** The filter's own value, or a
   preset, ranks the filter by a measure you unchecked. Check the measure, or
   pick another one in the filter or in the preset's **Set to** row.
+- **No measure in Viewers can rank by.** A filter on `top` or `bottom` needs at
+  least one. Check a measure.
+- **No title or parameter.** Enter a **Title**. To [fill a SQL
+  parameter](#filling-a-sql-parameter), also pick the **Parameter**.
 
 ### A parent control's preset doesn't apply to the filter
 
