@@ -15,25 +15,17 @@ ENV NODE_ENV=development
 WORKDIR /cubejs
 
 ######################################################################
-# Base image                                                         #
+# Files that the installs need                                       #
 ######################################################################
-FROM environment AS base
+FROM environment AS yarn_env
 
-RUN DEBIAN_FRONTEND=noninteractive \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends libssl3t64 curl \
-       cmake python3.13 gcc g++ make cmake openjdk-21-jdk-headless unzip \
-    && update-alternatives --install /usr/bin/python3 python3 /usr/bin/python3.13 1 \
-    && update-alternatives --install /usr/bin/python python /usr/bin/python3.13 1 \
-    && rm -rf /var/lib/apt/lists/*
-
-# Use the image's Node headers to avoid concurrent node-gyp downloads and copies.
-ENV npm_config_nodedir=/usr/local
 # Pinned so the BuildKit cache mounts below share one path.
 ENV YARN_GLOBAL_FOLDER=/usr/local/share/.cache/yarn4
 # Only some workspaces are copied in, so the install has to prune yarn.lock; Yarn 4 would refuse
 # whenever CI is set (even CI=0).
 ENV YARN_ENABLE_IMMUTABLE_INSTALLS=false
+
+FROM yarn_env AS manifests
 
 COPY package.json .
 COPY .yarnrc.yml .
@@ -105,10 +97,29 @@ COPY packages/cubejs-databricks-jdbc-driver/package.json packages/cubejs-databri
 RUN mkdir packages/cubejs-databricks-jdbc-driver/bin
 RUN echo '#!/usr/bin/env node' > packages/cubejs-databricks-jdbc-driver/bin/post-install
 
-FROM base AS deps
 # Only compiles the packages, so it skips the install scripts. The production install below runs them for the image.
+# Without the scripts, it needs nothing from apt, so it doesn't wait for the base stage.
+FROM manifests AS deps
 RUN --mount=type=cache,target=/usr/local/share/.cache/yarn4,sharing=locked \
     yarn install --mode=skip-build
+
+######################################################################
+# Base image                                                         #
+######################################################################
+FROM yarn_env AS base
+
+RUN DEBIAN_FRONTEND=noninteractive \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends libssl3t64 curl \
+       cmake python3.13 gcc g++ make cmake openjdk-21-jdk-headless unzip \
+    && update-alternatives --install /usr/bin/python3 python3 /usr/bin/python3.13 1 \
+    && update-alternatives --install /usr/bin/python python /usr/bin/python3.13 1 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Use the image's Node headers to avoid concurrent node-gyp downloads and copies.
+ENV npm_config_nodedir=/usr/local
+
+COPY --from=manifests /cubejs .
 
 ######################################################################
 # Databricks driver dependencies                                     #
