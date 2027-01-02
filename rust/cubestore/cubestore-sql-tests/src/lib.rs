@@ -66,14 +66,45 @@ impl dyn SqlClient {
     }
 }
 
+/// The part of the tests that this process runs: `2/6` is the second of six.
+const SLICE_ENV: &str = "CUBESTORE_TEST_SLICE";
+
+/// Index and number of slices from `CUBESTORE_TEST_SLICE`. All tests are one slice without it.
+pub fn test_slice() -> (usize, usize) {
+    match std::env::var(SLICE_ENV) {
+        Ok(slice) => parse_slice(&slice)
+            .unwrap_or_else(|| panic!("{} is not like 2/6: {:?}", SLICE_ENV, slice)),
+        Err(_) => (0, 1),
+    }
+}
+
+fn parse_slice(slice: &str) -> Option<(usize, usize)> {
+    let (number, count) = slice.split_once('/')?;
+    let (number, count) = (number.parse::<usize>().ok()?, count.parse().ok()?);
+    (1..=count).contains(&number).then(|| (number - 1, count))
+}
+
+/// All targets have the same tests, and the same ones are slow. So each target starts at another slice. These
+/// numbers gave the most even times with the 8 slices of CI.
+fn first_slice(prefix: &str) -> usize {
+    match prefix {
+        "cluster" => 5,
+        "multi_process" => 1,
+        _ => 0,
+    }
+}
+
 pub fn run_sql_tests(
     prefix: &str,
     extra_args: Vec<String>,
     runner: impl Fn(/*test_name*/ &str, TestFn) + RefUnwindSafe + Send + Sync + Clone + 'static,
 ) {
+    let (slice, slices) = test_slice();
     let tests: Vec<TestDescAndFn> = sql_tests(prefix)
         .into_iter()
-        .map(|(name, test_fn)| {
+        .enumerate()
+        .filter(|(i, _)| (i + first_slice(prefix)) % slices == slice)
+        .map(|(_, (name, test_fn))| {
             let runner = runner.clone();
             TestDescAndFn {
                 desc: TestDesc {
@@ -164,6 +195,15 @@ impl SqlClient for BasicSqlClient {
 #[cfg(test)]
 mod test_helpers {
     use super::*;
+
+    #[test]
+    fn test_parse_slice() {
+        assert_eq!(parse_slice("1/6"), Some((0, 6)));
+        assert_eq!(parse_slice("6/6"), Some((5, 6)));
+        for wrong in ["", "1", "0/6", "7/6", "1/0", "a/6"] {
+            assert_eq!(parse_slice(wrong), None, "{}", wrong);
+        }
+    }
 
     #[test]
     fn test_merge_args() {

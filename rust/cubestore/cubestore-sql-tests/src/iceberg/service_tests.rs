@@ -642,7 +642,7 @@ async fn distinct_values_of_many_groups_spill() {
 #[tokio::test]
 async fn joins_do_not_depend_on_the_wait_for_filters() {
     for wait in [0, 1] {
-        let port = 52481 + 2 * wait as u16;
+        let port = 23481 + 2 * wait as u16;
         let set = |c: &mut ConfigObjImpl| {
             c.iceberg.join_filter_wait = Duration::from_millis(wait);
             // Both sides of a join move.
@@ -739,8 +739,8 @@ const CITIES: &str = "SELECT city, count(*), sum(id) FROM lake.db.orders GROUP B
 
 #[tokio::test]
 async fn a_lost_worker_is_replaced() {
-    const WORKER: &str = "localhost:52412";
-    const PROXIES: [&str; 2] = ["localhost:52413", "localhost:52414"];
+    const WORKER: &str = "localhost:23412";
+    const PROXIES: [&str; 2] = ["localhost:23413", "localhost:23414"];
     let addresses = PROXIES.map(|p| p.to_string()).to_vec();
     let test = |service| async move {
         let service = client(&service);
@@ -762,7 +762,7 @@ async fn a_lost_worker_is_replaced() {
     };
     with_worker(
         "iceberg_lost_worker",
-        52411,
+        23411,
         addresses,
         |_| {},
         |_| {},
@@ -782,12 +782,12 @@ async fn lose_worker<T>(connections: JoinSet<()>, run: impl Future<Output = T>) 
 
 #[tokio::test]
 async fn queries_run_again_without_a_lost_worker() {
-    const WORKER: &str = "localhost:52442";
+    const WORKER: &str = "localhost:23442";
     const PROXIES: [&str; 4] = [
-        "localhost:52443",
-        "localhost:52444",
-        "localhost:52445",
-        "localhost:52446",
+        "localhost:23443",
+        "localhost:23444",
+        "localhost:23445",
+        "localhost:23446",
     ];
     const ROWS: i64 = 2000;
     const SLOW: &str = "SELECT a.city, count(*), sum(a.n * b.n) \
@@ -839,13 +839,13 @@ async fn queries_run_again_without_a_lost_worker() {
     };
     // With kept results, the second run of the join would end too early.
     let off = |c: &mut ConfigObjImpl| c.iceberg.stage_cache_size = 0;
-    with_worker("iceberg_rerun", 52441, addresses, off, off, test).await;
+    with_worker("iceberg_rerun", 23441, addresses, off, off, test).await;
 }
 
 #[tokio::test]
 async fn finished_tasks_do_not_run_again() {
-    const WORKER: &str = "localhost:52512";
-    const PROXIES: [&str; 3] = ["localhost:52513", "localhost:52514", "localhost:52515"];
+    const WORKER: &str = "localhost:23512";
+    const PROXIES: [&str; 3] = ["localhost:23513", "localhost:23514", "localhost:23515"];
     const ROWS: i64 = 4000;
     // The join of the two results is slow. NOW() is the same in all of its attempts.
     const SQL: &str = "SELECT count(a.t), sum(a.n * b.n) \
@@ -882,7 +882,7 @@ async fn finished_tasks_do_not_run_again() {
         assert!(kept_files() <= 12, "{}", kept_files());
         Ok(())
     };
-    with_worker("iceberg_tasks", 52511, addresses, |_| {}, |_| {}, test).await;
+    with_worker("iceberg_tasks", 23511, addresses, |_| {}, |_| {}, test).await;
 }
 
 #[tokio::test]
@@ -890,9 +890,9 @@ async fn queries_compute_results_again_if_the_disk_is_full() {
     const ROWS: i64 = 50_000;
     const SQL: &str = "WITH p AS (SELECT n, count(*) c FROM lake.db.numbers GROUP BY n) \
         SELECT count(*), sum(a.c + b.c) FROM p a JOIN p b ON a.n = b.n";
-    const WORKER: &str = "localhost:52562";
+    const WORKER: &str = "localhost:23562";
     // One worker counts as two, so that they divide the rows.
-    const PROXIES: [&str; 2] = ["localhost:52563", "localhost:52564"];
+    const PROXIES: [&str; 2] = ["localhost:23563", "localhost:23564"];
     for (name, size, is_shared) in [
         ("iceberg_large_disk", 1 << 30, true),
         ("iceberg_small_disk", 100_000, false),
@@ -915,20 +915,20 @@ async fn queries_compute_results_again_if_the_disk_is_full() {
         };
         let set = move |c: &mut ConfigObjImpl| c.iceberg.max_spill_size = size;
         let addresses = PROXIES.map(|p| p.to_string()).to_vec();
-        with_worker(name, 52561, addresses, set, set, test).await;
+        with_worker(name, 23561, addresses, set, set, test).await;
     }
 }
 
 #[tokio::test]
 async fn queries_run_without_workers_that_lose_each_other() {
-    const PROXIES: [&str; 2] = ["localhost:52463", "localhost:52464"];
+    const PROXIES: [&str; 2] = ["localhost:23463", "localhost:23464"];
     let addresses = PROXIES.map(|p| p.to_string()).to_vec();
     let test = |service| async move {
         let service = client(&service);
         let lake = Lake::connect(&service).await;
         create_wide(&lake, 2).await;
-        let (_first, first_broken) = breaking_proxy(PROXIES[0], "localhost:52462", 1 << 20).await;
-        let (_second, second_broken) = breaking_proxy(PROXIES[1], "localhost:52462", 1 << 20).await;
+        let (_first, first_broken) = breaking_proxy(PROXIES[0], "localhost:23462", 1 << 20).await;
+        let (_second, second_broken) = breaking_proxy(PROXIES[1], "localhost:23462", 1 << 20).await;
         let sql = "SELECT text, count(*) FROM lake.db.wide GROUP BY text";
         let sql = format!(
             "SELECT count(*), sum(n) FROM ({}) t",
@@ -940,19 +940,19 @@ async fn queries_run_without_workers_that_lose_each_other() {
         assert!(broken.iter().sum::<usize>() >= 2, "{:?}", broken);
         Ok(())
     };
-    with_worker("iceberg_attempts", 52461, addresses, |_| {}, |_| {}, test).await;
+    with_worker("iceberg_attempts", 23461, addresses, |_| {}, |_| {}, test).await;
 }
 
 #[tokio::test]
 async fn results_are_not_cut_short_by_a_lost_worker() {
-    const PROXIES: [&str; 2] = ["localhost:52473", "localhost:52474"];
+    const PROXIES: [&str; 2] = ["localhost:23473", "localhost:23474"];
     let addresses = PROXIES.map(|p| p.to_string()).to_vec();
     let test = |service: Arc<dyn SqlService>| async move {
         let client = client(&service);
         let lake = Lake::connect(&client).await;
         create_wide(&lake, 8).await;
-        let first = proxy(PROXIES[0], "localhost:52472").await;
-        let second = proxy(PROXIES[1], "localhost:52472").await;
+        let first = proxy(PROXIES[0], "localhost:23472").await;
+        let second = proxy(PROXIES[1], "localhost:23472").await;
         let result = service.exec_query("SELECT text FROM lake.db.wide").await?;
         let QueryResult::Stream { mut batches, .. } = result else {
             panic!("Expected a stream");
@@ -971,21 +971,21 @@ async fn results_are_not_cut_short_by_a_lost_worker() {
         assert!(error.message.contains(expected), "{}", error);
         Ok(())
     };
-    with_worker("iceberg_cut_result", 52471, addresses, |_| {}, |_| {}, test).await;
+    with_worker("iceberg_cut_result", 23471, addresses, |_| {}, |_| {}, test).await;
 }
 
 #[tokio::test]
 async fn slow_readers_leave_memory_to_others() {
     const FILES: u64 = 8;
-    const PROXIES: [&str; 2] = ["localhost:52523", "localhost:52524"];
+    const PROXIES: [&str; 2] = ["localhost:23523", "localhost:23524"];
     let addresses = PROXIES.map(|p| p.to_string()).to_vec();
     let test = |service: Arc<dyn SqlService>| async move {
         let client = client(&service);
         let lake = Lake::connect(&client).await;
         create_wide(&lake, FILES).await;
         create_orders(&lake).await;
-        let _first = proxy(PROXIES[0], "localhost:52522").await;
-        let _second = proxy(PROXIES[1], "localhost:52522").await;
+        let _first = proxy(PROXIES[0], "localhost:23522").await;
+        let _second = proxy(PROXIES[1], "localhost:23522").await;
         let cities = query(&client, CITIES).await;
         // Together, the results are larger than the memory of the router.
         let mut readers = Vec::new();
@@ -1019,13 +1019,13 @@ async fn slow_readers_leave_memory_to_others() {
     };
     let limit = |c: &mut ConfigObjImpl| c.iceberg.memory_limit = 320 << 20;
     let name = "iceberg_slow_result_readers";
-    with_worker(name, 52521, addresses, limit, |_| {}, test).await;
+    with_worker(name, 23521, addresses, limit, |_| {}, test).await;
 }
 
 #[tokio::test]
 async fn large_sorted_results_do_not_hang() {
     const FILES: u64 = 8;
-    let addresses = vec!["localhost:52532".to_string(); 2];
+    let addresses = vec!["localhost:23532".to_string(); 2];
     let test = |service: Arc<dyn SqlService>| async move {
         let client = client(&service);
         let lake = Lake::connect(&client).await;
@@ -1050,7 +1050,7 @@ async fn large_sorted_results_do_not_hang() {
     let limit = |c: &mut ConfigObjImpl| c.iceberg.memory_limit = 256 << 20;
     with_worker(
         "iceberg_sorted_result",
-        52531,
+        23531,
         addresses,
         limit,
         |_| {},
@@ -1110,13 +1110,13 @@ async fn is_shared(name: &str, port: u16, task_size: usize) -> bool {
 
 #[tokio::test]
 async fn small_scans_stay_on_the_router() {
-    assert!(!is_shared("iceberg_small_scan", 52421, 1 << 20).await);
-    assert!(is_shared("iceberg_shared_scan", 52431, 100).await);
+    assert!(!is_shared("iceberg_small_scan", 23421, 1 << 20).await);
+    assert!(is_shared("iceberg_shared_scan", 23431, 100).await);
 }
 
 #[tokio::test]
 async fn the_router_reads_cube_store_tables_from_workers() {
-    let addresses = vec!["localhost:52492".to_string(); 2];
+    let addresses = vec!["localhost:23492".to_string(); 2];
     let test = |service| async move {
         let service = client(&service);
         let lake = Lake::connect(&service).await;
@@ -1143,7 +1143,7 @@ async fn the_router_reads_cube_store_tables_from_workers() {
     };
     let config = |c: &mut ConfigObjImpl| c.iceberg.task_size = 1 << 30;
     let name = "iceberg_with_tables_of_workers";
-    with_worker(name, 52491, addresses, config, |_| {}, test).await;
+    with_worker(name, 23491, addresses, config, |_| {}, test).await;
 }
 
 #[tokio::test]
@@ -1267,7 +1267,7 @@ async fn queries_run_again_when_rows_in_memory_are_gone() {
 
 #[tokio::test]
 async fn workers_check_locations_by_their_own_settings() {
-    let addresses = vec!["localhost:52452".to_string(); 2];
+    let addresses = vec!["localhost:23452".to_string(); 2];
     let test = |service| async move {
         let service = client(&service);
         let lake = Lake::connect(&service).await;
@@ -1282,12 +1282,12 @@ async fn workers_check_locations_by_their_own_settings() {
     };
     let deny = |c: &mut ConfigObjImpl| c.location_allow_local_fs = false;
     let name = "iceberg_worker_locations";
-    with_worker(name, 52451, addresses, |_| {}, deny, test).await;
+    with_worker(name, 23451, addresses, |_| {}, deny, test).await;
 }
 
 #[tokio::test]
 async fn queries_run_without_kept_results_that_are_gone() {
-    let addresses = vec!["localhost:52502".to_string(); 2];
+    let addresses = vec!["localhost:23502".to_string(); 2];
     let test = |service| async move {
         let service = client(&service);
         let lake = Lake::connect(&service).await;
@@ -1364,5 +1364,5 @@ async fn queries_run_without_kept_results_that_are_gone() {
         Ok(())
     };
     let name = "iceberg_missing_stages";
-    with_worker(name, 52501, addresses, |_| {}, |_| {}, test).await;
+    with_worker(name, 23501, addresses, |_| {}, |_| {}, test).await;
 }
