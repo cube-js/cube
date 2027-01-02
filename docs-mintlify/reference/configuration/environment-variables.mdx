@@ -631,8 +631,9 @@ Tesseract computes some measures of a query in separate subqueries, such as seve
 [several fact tables](/docs/data-modeling/multi-fact-views), and combines their results by
 the query dimensions. If `true`, queries to Cube Store combine them with `UNION ALL` and
 `GROUP BY`, which reads each subquery once. Set to `false` to combine them with joins
-instead. [Ungrouped queries][ref-ungrouped-query] always use joins, because the `GROUP BY`
-would merge rows that have the same dimensions.
+instead. Subqueries without dimensions are always joined, such as those of several fact
+tables in a query without dimensions. [Ungrouped queries][ref-ungrouped-query] always use
+joins too, because the `GROUP BY` would merge rows that have the same dimensions.
 
 | Possible values | Default |
 | --------------- | ------- |
