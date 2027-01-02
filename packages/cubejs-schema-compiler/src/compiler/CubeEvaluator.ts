@@ -1181,6 +1181,10 @@ export class CubeEvaluator extends CubeSymbols {
           delete preAggregation.rollups;
         }
 
+        if (preAggregation.clusterBy) {
+          this.validateClusterBy(cube.name, preAggregationName, preAggregation, errorReporter);
+        }
+
         // The build range bounds the partitions only, so without them there's no range to fall back outside of
         if (preAggregation.fallbackToSourceOutsideBuildRange && !preAggregation.partitionGranularity) {
           errorReporter.error(
@@ -1227,6 +1231,59 @@ export class CubeEvaluator extends CubeSymbols {
             ),
           };
         }
+      }
+    }
+  }
+
+  /**
+   * `cluster_by` only reorders the rollup's own columns, so each member must be one of its
+   * dimensions or segments. A unique key sets the table's sort order itself, so the two can't
+   * be combined.
+   */
+  protected validateClusterBy(cubeName: string, preAggregationName: string, preAggregation: any, errorReporter: ErrorReporter) {
+    const preAggregationId = `${cubeName}.${preAggregationName}`;
+
+    if (preAggregation.uniqueKeyColumns) {
+      errorReporter.error(
+        `Pre-aggregation '${preAggregationId}' sets both cluster_by and unique_key_columns. ` +
+        'Cube Store sorts a table with a unique key by that key, so cluster_by would have no effect'
+      );
+      return;
+    }
+
+    let clusterBy: string[];
+    let members: string[];
+
+    try {
+      // A single member written without a list evaluates to a string
+      clusterBy = ([] as string[]).concat(this.evaluateReferences(cubeName, preAggregation.clusterBy, { originalSorting: true }));
+      members = [
+        ...(preAggregation.dimensionReferences ? this.evaluateReferences(cubeName, preAggregation.dimensionReferences, { originalSorting: true }) : []),
+        ...(preAggregation.segmentReferences ? this.evaluateReferences(cubeName, preAggregation.segmentReferences, { originalSorting: true }) : []),
+      ];
+    } catch (e: any) {
+      errorReporter.error(`Pre-aggregation '${preAggregationId}' has an invalid cluster_by: ${e.message || e}`);
+      return;
+    }
+
+    if (!clusterBy.length) {
+      errorReporter.error(`Pre-aggregation '${preAggregationId}' has an empty cluster_by: list at least one dimension`);
+      return;
+    }
+
+    const seen = new Set<string>();
+
+    for (const member of clusterBy) {
+      if (seen.has(member)) {
+        errorReporter.error(`Pre-aggregation '${preAggregationId}' lists '${member}' more than once in cluster_by`);
+      }
+      seen.add(member);
+
+      if (!members.includes(member)) {
+        errorReporter.error(
+          `Pre-aggregation '${preAggregationId}' lists '${member}' in cluster_by, but it isn't one of the ` +
+          'pre-aggregation\'s dimensions or segments'
+        );
       }
     }
   }
