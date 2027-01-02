@@ -179,6 +179,72 @@ describe('Reconnect', () => {
     expect(methods).toEqual(['subscribe', 'subscribe', 'load']);
   });
 
+  it('does not send a request queued when a message was too big', async () => {
+    const queries: unknown[] = [];
+    const sockets: WebSocket[] = [];
+    const port = await listen(0, (socket, message) => {
+      sockets.push(socket);
+      if ('method' in message) {
+        queries.push(message.params.query);
+      }
+      respond(socket, message);
+    });
+
+    const { transport, results } = start(port, 'subscribe');
+    await expect.poll(() => results).toHaveLength(1);
+
+    const loadResults: unknown[] = [];
+    transport.request('subscribe', { query: 'queued' }).subscribe(async () => {
+      const load = transport.request('load', { query: 'next' });
+      load.subscribe(async (response) => {
+        loadResults.push(await response.json());
+        await load.unsubscribe!();
+      });
+    });
+    sockets[0].close(1009, 'Max payload size exceeded');
+
+    await expect.poll(() => loadResults).toEqual(['result']);
+    await sleep(300);
+    expect(queries).toEqual([query, 'next']);
+  });
+
+  it('close() right after unsubscribe() closes a socket that is still connecting', async () => {
+    let upgrades = 0;
+    server = new WebSocket.Server({
+      port: 0,
+      verifyClient: (_info: unknown, callback: (accepted: boolean) => void) => {
+        upgrades++;
+        setTimeout(() => callback(true), upgrades === 1 ? 0 : 200);
+      },
+    });
+    server.on('connection', (socket) => {
+      socket.on('message', (data) => {
+        const message = JSON.parse(data.toString());
+        if ('method' in message) {
+          // The transport then reconnects
+          socket.terminate();
+        } else {
+          respond(socket, message);
+        }
+      });
+    });
+    await new Promise(resolve => server!.once('listening', resolve));
+
+    const transport = new CountingTransport({
+      apiUrl: `ws://localhost:${(server.address() as AddressInfo).port}/`,
+      authorization: 'token',
+    });
+    const request = transport.request('subscribe', { query });
+    request.subscribe(async () => undefined);
+    await expect.poll(() => upgrades).toBe(2);
+
+    await request.unsubscribe!();
+    await transport.close();
+    await sleep(500);
+    expect(transport.sockets).toBe(2);
+    expect(server.clients.size).toBe(0);
+  });
+
   it('reconnects right away with a new token after an outage', async () => {
     withoutJitter();
     const port = await listen(0, respond);

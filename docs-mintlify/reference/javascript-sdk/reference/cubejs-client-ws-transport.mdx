@@ -74,17 +74,8 @@ still active or pending, the transport [reconnects][ref-core-reconnect]. A reque
 
 ```javascript
 await subscription.unsubscribe()
-// Let the transport connect and send the unsubscribe message (see Limitations)
-await new Promise((resolve) => setTimeout(resolve, 150))
 await transport.close()
 ```
-
-## Limitations
-
-- `close` throws an error and leaves the connection open if the transport is still
-  connecting and has messages to send, such as an `unsubscribe`. Give it time to
-  connect before you call `close`, as in the example above.
-
 
 [ref-core-subscribe]: /reference/javascript-sdk/reference/cubejs-client-core#subscribe
 [ref-core-cube-api]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapi

@@ -103,8 +103,10 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
 
   public async close(): Promise<void> {
     if (this.ws) {
-      // Flush send queue before sending close frame
-      this.ws.sendQueue();
+      // Flush send queue before sending close frame; a connecting socket can't send yet
+      if (this.ws.readyState === WebSocket.OPEN) {
+        this.ws.sendQueue();
+      }
 
       this.ws.close();
     }
@@ -221,6 +223,7 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
             });
 
             this.messageIdToSubscription = {};
+            this.messageQueue = [];
             this.resetReconnectIfIdle();
 
             return;
