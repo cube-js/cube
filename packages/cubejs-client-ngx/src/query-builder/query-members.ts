@@ -137,36 +137,88 @@ export class TimeDimensionMember {
 export class Order {
   public orderMembers = new BehaviorSubject<TOrderMember[]>([]);
 
+  // The members of the query that can have a sort, in the order of the query
+  protected _memberIds: string[] = [];
+
   public constructor(private query: Query) {
     this.query.subject.subscribe(this.handleQueryChange.bind(this));
     this.orderMembers.subscribe(this.handleOrderMembersChange.bind(this));
   }
 
   private handleOrderMembersChange(orderMembers: TOrderMember[]) {
-    const order = orderMembers
-      .filter((orderMember) => orderMember.order !== 'none')
-      .reduce(
-        (memo, orderMember) => ({ ...memo, [orderMember.id]: orderMember.order }),
-        {}
-      ) as TQueryOrderObject;
+    const sorts = Object.entries(
+      Object.fromEntries(
+        orderMembers
+          .filter(({ order }) => order !== 'none')
+          .map(({ id, order }) => [id, order])
+      )
+    );
+    const names = new Map(this.asArray().map(([name]) => [this.memberIdOf(name), name]));
+    const currentSorts = Object.entries(this.sortsByMemberId());
+    const isMember = ([id]: [string, TOrder]) => this._memberIds.includes(id);
 
-    if (!equal(order, this.asObject())) {
-      this.query.setPartialQuery({ order });
+    // Compares entries, since the order of the keys is the sort priority
+    if (equal(sorts, currentSorts.filter(isMember))) {
+      return;
     }
+
+    // A sort that isn't in `orderMembers` keeps its place, and every sort keeps its name
+    const order = currentSorts
+      .flatMap((sort) => (isMember(sort) ? sorts.splice(0, 1) : [sort]))
+      .concat(sorts)
+      .map<[string, TOrder]>(([id, direction]) => [names.get(id) || id, direction]);
+
+    this.query.setPartialQuery({
+      order: Array.isArray(this.query.asCubeQuery().order) ? order : Object.fromEntries(order),
+    });
   }
 
   private handleQueryChange() {
+    const members = [
+      ...this.query.measures.asArray(),
+      ...this.query.dimensions.asArray(),
+      ...this.query.timeDimensions.asArray(),
+    ].map<TOrderMember>(({ name, title }) => ({
+      id: name,
+      order: this.of(name),
+      title,
+    }));
+    const memberIds = members.map(({ id }) => id);
+
+    if (equal(memberIds, this._memberIds)) {
+      this.sortByIds(members, this.orderMembers.getValue().map(({ id }) => id));
+    }
+    this._memberIds = memberIds;
+
+    // The sorted members take their priority from the query, the others stay in place
+    const sorted = members.filter(({ order }) => order !== 'none');
+    this.sortByIds(sorted, Object.keys(this.sortsByMemberId()));
+
     this.orderMembers.next(
-      [
-        ...this.query.measures.asArray(),
-        ...this.query.dimensions.asArray(),
-        ...this.query.timeDimensions.asArray(),
-      ].map<TOrderMember>(({ name, title }) => ({
-        id: name,
-        order: this.of(name),
-        title,
-      }))
+      members.map((member) => (member.order === 'none' ? member : sorted.shift()))
     );
+  }
+
+  /** An order can name a time dimension with its granularity: `orders.created_at.month`. */
+  protected memberIdOf(name: string): string {
+    const timeDimension = (this.query.asCubeQuery().timeDimensions || []).find(
+      ({ dimension, granularity }) => name === `${dimension}.${granularity}`
+    );
+
+    return timeDimension ? timeDimension.dimension : name;
+  }
+
+  protected sortsByMemberId(): TQueryOrderObject {
+    return Object.fromEntries(
+      this.asArray().map(([name, direction]) => [this.memberIdOf(name), direction])
+    );
+  }
+
+  /** Sorts `members` in place by the position of their ids, the missing ones last. */
+  protected sortByIds(members: TOrderMember[], ids: string[]) {
+    const rank = ({ id }: TOrderMember) => (ids.includes(id) ? ids.indexOf(id) : ids.length);
+
+    members.sort((a, b) => rank(a) - rank(b));
   }
 
   public setMemberOrder(id: string, order: TOrder) {
@@ -194,7 +246,7 @@ export class Order {
   }
 
   public of(member: string) {
-    return (this.query.asCubeQuery().order || {})[member] || 'none';
+    return this.asObject()[member] || this.sortsByMemberId()[member] || 'none';
   }
 
   public set(order: TQueryOrderObject | TQueryOrderArray) {
@@ -279,17 +331,32 @@ export class FilterMember {
     });
   }
 
+  /**
+   * The filters with the metadata and the operators of their members, at the
+   * same indexes as in the query. An `and` or `or` group has no member: it is
+   * `{ and: [...] }` or `{ or: [...] }` with the filters inside resolved.
+   */
   public asArray(): any[] {
-    return this.filters.map((filter) => ({
-      ...this.query.meta.resolveMember(filter.member || filter.dimension, [
-        'dimensions',
-        'measures',
-      ]),
-      operators: this.query.meta.filterOperatorsForMember(
-        filter.member || filter.dimension,
-        ['dimensions', 'measures']
-      ),
-      ...filter,
-    }));
+    return this.resolve(this.query.asCubeQuery().filters || []);
+  }
+
+  protected resolve(filters: Filter[]): object[] {
+    return filters.map((filter) => {
+      if ('and' in filter) {
+        return { and: this.resolve(filter.and) };
+      }
+
+      if ('or' in filter) {
+        return { or: this.resolve(filter.or) };
+      }
+
+      const member = filter.member || filter.dimension;
+
+      return {
+        ...this.query.meta.resolveMember(member, ['dimensions', 'measures']),
+        operators: this.query.meta.filterOperatorsForMember(member, ['dimensions', 'measures']),
+        ...filter,
+      };
+    });
   }
 }

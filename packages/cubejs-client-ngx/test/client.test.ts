@@ -36,8 +36,11 @@ const noop = () => undefined;
 class StubTransport {
   public readonly calls: string[] = [];
 
-  public request(method: string, _params: any) {
+  public readonly params: any[] = [];
+
+  public request(method: string, params: any) {
     this.calls.push(method);
+    this.params.push(params);
 
     return {
       subscribe: (cb: any) => Promise.resolve(
@@ -113,6 +116,14 @@ describe('CubeClient requests', () => {
       expect(meta).toBeInstanceOf(Meta);
       expect(meta.cubes.map((cube) => cube.name)).toEqual(['Orders']);
       expect(transport.calls).toEqual(['meta']);
+    });
+
+    test('meta takes onlyViews', async () => {
+      const client = setup(makeConfig(transport));
+
+      await firstValueFrom(client.meta({ onlyViews: true }));
+
+      expect(transport.params).toEqual([expect.objectContaining({ onlyViews: true })]);
     });
 
     test('watch emits a ResultSet per query emission', async () => {
