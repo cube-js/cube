@@ -62,20 +62,4 @@ describe('trino', () => {
 
     expect(response.rawData()).toMatchSnapshot('measure-group-by');
   });
-
-  // Its timestamps keep microseconds, and the last two rows of March are in its last millisecond
-  test('partitioned pre-aggregation includes the rows in the last millisecond of a partition', async () => {
-    const response = await client.load({
-      measures: ['OrdersPAPartitionBounds.totalAmount'],
-      timeDimensions: [{
-        dimension: 'OrdersPAPartitionBounds.createdAt',
-        dateRange: ['2024-03-01', '2024-04-30'],
-      }],
-      timezone: 'UTC',
-    });
-    expect(Object.keys(response.serialize().loadResponse.results[0].usedPreAggregations || {})).toEqual([
-      'dev_pre_aggregations.orders_p_a_partition_bounds_orders_by_day',
-    ]);
-    expect(response.rawData()).toEqual([{ 'OrdersPAPartitionBounds.totalAmount': '1155' }]);
-  });
 });

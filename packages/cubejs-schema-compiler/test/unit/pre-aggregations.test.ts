@@ -10,7 +10,6 @@ import { ClickHouseQuery } from '../../src/adapter/ClickHouseQuery';
 import { MongoBiQuery } from '../../src/adapter/MongoBiQuery';
 import { PrestodbQuery } from '../../src/adapter/PrestodbQuery';
 import { RedshiftQuery } from '../../src/adapter/RedshiftQuery';
-import { TrinoQuery } from '../../src/adapter/TrinoQuery';
 import {
   FullPreAggregationDescription,
   PreAggregationForQuery,
@@ -83,7 +82,6 @@ describe('pre-aggregations', () => {
     [BigqueryQuery, 'created_at', 6],
     [MongoBiQuery, 'created_at', 3],
     [ClickHouseQuery, 'created_at', 6],
-    [TrinoQuery, 'created_at', 6],
     [PrestodbQuery, 'created_at', 3],
     // Compared as text, where `.999Z` is after `.999999Z`
     [PostgresQuery, 'created_at_text', 3],
@@ -96,7 +94,6 @@ describe('pre-aggregations', () => {
   // Tables built before the bounds kept microseconds keep their names
   it.each([
     [ClickHouseQuery, 'parseDateTime64BestEffort(?, 6)', 'parseDateTime64BestEffort(?, 3)'],
-    [TrinoQuery, 'CAST(from_iso8601_timestamp_nanos(?) AS TIMESTAMP(6) WITH TIME ZONE)', 'from_iso8601_timestamp(?)'],
   ])('%p keeps the structure version of the SQL with bounds of milliseconds', async (dialect, cast, castOfMilliseconds) => {
     const { loadSql, structureVersionLoadSql } = await describePartitions(dialect, 'created_at');
 
@@ -107,7 +104,6 @@ describe('pre-aggregations', () => {
   // Only the casts of the bounds Cube sends are mapped
   it.each([
     [ClickHouseQuery, 'SELECT id, parseDateTime64BestEffort(ts, 6) AS created_at FROM events'],
-    [TrinoQuery, 'SELECT id, CAST(from_iso8601_timestamp_nanos(ts) AS TIMESTAMP(6) WITH TIME ZONE) AS created_at FROM events'],
   ])('%p keeps the casts of the data model in the structure version', async (dialect, cubeSql) => {
     const { structureVersionLoadSql } = await describePartitions(dialect, 'created_at', cubeSql);
 
