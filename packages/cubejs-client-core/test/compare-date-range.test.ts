@@ -1,4 +1,5 @@
 import ResultSet from '../src/ResultSet.js';
+import { PivotConfig } from '../src/types.js';
 
 const loadResponses = [
   {
@@ -747,6 +748,28 @@ describe('compare date range', () => {
           '2020-08-03T00:00:00.000 - 2020-08-09T23:59:59.999,US,Orders.count': 0,
         },
       ]);
+    });
+  });
+
+  describe('joinDateRange', () => {
+    const xValues = (joinDateRange: PivotConfig['joinDateRange']) => (
+      resultSet1.pivot({ x: ['Orders.ts'], y: ['compareDateRange', 'measures'], joinDateRange })[0].xValues
+    );
+    const joined = ['2020-08-10T00:00:00.000, 2020-08-03T00:00:00.000'];
+
+    test('true joins the dates of the periods into one label', () => {
+      expect(xValues(true)).toStrictEqual(joined);
+    });
+
+    test('false keeps the dates of one period', () => {
+      expect(xValues(false)).toStrictEqual(['2020-08-10T00:00:00.000']);
+    });
+
+    test('a function works as true and is not called', () => {
+      const join = vi.fn(() => []);
+
+      expect(xValues(join)).toStrictEqual(joined);
+      expect(join).not.toHaveBeenCalled();
     });
   });
 

@@ -333,7 +333,12 @@ export type Pivot = any;
  * | female       | Orders.count | 27        | 12      | 7   |
  */
 export type PivotConfig = {
-  joinDateRange?: ((pivots: Pivot[], joinDateRange: any) => PivotRow[]) | false;
+  /**
+   * If `true`, each row of a compare date range or data blending query has the **x** values of all the results in one label,
+   * such as `2024-01-01T00:00:00.000, 2024-02-01T00:00:00.000`, instead of the **x** values of one result. `false` by default.
+   * A function is accepted for backward compatibility: it's never called, and works as `true`.
+   */
+  joinDateRange?: boolean | ((pivots: Pivot[], joinDateRange: any) => PivotRow[]);
   /**
    * Dimensions to put on **x** or **rows** axis.
    */

@@ -662,7 +662,7 @@ export default class ResultSet<T extends Record<string, any> = any> {
       : [];
 
     return pivots.length
-      ? this.mergePivots(pivots, normalizedPivotConfig.joinDateRange || false)
+      ? this.mergePivots(pivots, Boolean(normalizedPivotConfig.joinDateRange))
       : pivotImpl();
   }
 
@@ -827,7 +827,7 @@ export default class ResultSet<T extends Record<string, any> = any> {
     return this.axisValues(y, resultIndex)(row);
   }
 
-  private mergePivots(pivots: Pivot[][], joinDateRange: ((pivots: Pivot, joinDateRange: any) => PivotRow[]) | false): PivotRowWithMeasures[] {
+  private mergePivots(pivots: Pivot[][], joinDateRange: boolean): PivotRowWithMeasures[] {
     const minLengthPivot: Pivot[] = pivots.reduce<Pivot[] | null>(
       (memo, current) => (memo != null && current.length >= memo.length ? memo : current), null
     ) || [];
