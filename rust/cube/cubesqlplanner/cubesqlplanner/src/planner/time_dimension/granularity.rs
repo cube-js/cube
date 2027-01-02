@@ -8,7 +8,8 @@ use cubenativeutils::CubeError;
 use std::rc::Rc;
 use std::str::FromStr;
 
-/// Under half of the shortest day, so that a whole day is never tolerated.
+/// Compared on the wall clock, where a missing day is always 24 hours, so it is
+/// never tolerated.
 const COARSE_BUCKET_TOLERANCE_HOURS: i64 = 12;
 
 #[derive(Clone)]

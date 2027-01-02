@@ -356,11 +356,14 @@ without one applies to every time dimension of the rollup.
   rollup returns only the total for February. With the option set to `false`, Cube
   doesn't check the dates of a `to_date` window either, so a `week` rollup can
   serve a month-to-date measure and miss the first days of the month. Use a `day`
-  rollup in both cases.
+  rollup in both cases. If you also keep the coarser rollup, define the `day` one
+  first, because Cube uses the [first rollup that
+  matches][ref-eligible-pre-aggregations].
 - For a rollup that stores a time-shift measure itself, Cube checks the query's
   [date range][ref-matching-date-range], not the shifted one. So a `month` rollup
   serves a range from January 1 to today, but its value for the current month
-  covers the whole month a year ago. Use a `day` rollup instead.
+  covers the whole month a year ago. Use a `day` rollup instead, and define it
+  before the coarser one if you [keep both][ref-eligible-pre-aggregations].
 - Cube doesn't check that a time shift is a whole number of the rollup's periods.
   A rollup that [doesn't fit the shift](#time-shift-measures) still serves the
   query and returns wrong values without an error. Use a rollup at a finer
