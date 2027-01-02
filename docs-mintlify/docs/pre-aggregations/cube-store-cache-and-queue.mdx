@@ -282,15 +282,15 @@ query:
   its next heartbeat. Pre-aggregation builds, streamed queries and the queries
   that [lambda pre-aggregations](/docs/pre-aggregations/lambda-pre-aggregations)
   send to the data source may keep running. So may MySQL queries sent through a
-  [proxy or a load-balanced endpoint](/admin/connect-to-data/data-sources#limitations).
+  [proxy or a load-balanced endpoint](/admin/connect-to-data/data-sources/mysql#limitations).
 - **Other drivers, such as Postgres:** the query usually keeps running.
 
 Postgres, Snowflake and some other data sources stop a query that keeps running
 at
 [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout),
 10 minutes by default, even if the instance has died. Cube doesn't pass this
-timeout to some others, such as Athena, BigQuery and ClickHouse, so once the
-instance has died, a query there can run longer. [Some
+timeout to some others, such as Athena, BigQuery, ClickHouse and MySQL, so once
+the instance has died, a query there can run longer. [Some
 drivers](/admin/connect-to-data/data-sources#limitations) don't stop a query at
 the timeout even if the instance is alive.
 
