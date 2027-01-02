@@ -13822,6 +13822,13 @@ components:
           oneOf:
             - $ref: '#/components/schemas/ChangeRequestPendingMergeResponse'
             - type: 'null'
+        productionBuildId:
+          description: >-
+            The build production is set to run. Another one means its data model may have changed.
+            Null before the first build; only getting the request returns it.
+          oneOf:
+            - type: integer
+            - type: 'null'
         pullRequestRequired:
           description: >-
             Whether GitHub accepts changes to the deploy branch only through a pull request, so

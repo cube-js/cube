@@ -563,7 +563,7 @@ const OFFSET_PARAMS = ['offset', 'limit'];
   const starter = sch.CreateDeploymentInput?.properties?.starterProject;
   if (typeof starter?.description === 'string') {
     starter.description = starter.description.replace(
-      /; `demo`: sample e-commerce\s+data on DuckDB with a ready data model, workbooks and dashboards,\s+where the tenant\s+offers it;/,
+      /; `demo`: sample\s+e-commerce\s+data\s+with\s+a\s+ready\s+data\s+model,\s+workbooks\s+and\s+dashboards,\s+where\s+the\s+tenant\s+offers\s+it;/,
       ';',
     );
   }
