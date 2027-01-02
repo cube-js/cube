@@ -1100,10 +1100,11 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
   blending or a compare date range query resolves with an array of them. Cast
   the result.
 - The TypeScript types of the values in [`tablePivot`](#tablepivot) and
-  [`pivot`](#pivot) rows don't include `null`. A value is `null` when a dimension on
-  `x` is `null`. In a data blending or a compare date range query, a measure can also be
-  `null` on a date that may be cut off: see [Tables and charts](#tables-and-charts).
-  Check for `null` before you use a value.
+  [`pivot`](#pivot) rows, of `xValues` in [`chartPivot`](#chartpivot) rows and of
+  `yValues` in [`seriesNames`](#seriesnames) don't include `null`. A dimension value is
+  `null` there when the data has no value for the dimension. In a data blending or a
+  compare date range query, a measure can also be `null` on a date that may be cut off:
+  see [Tables and charts](#tables-and-charts). Check for `null` before you use a value.
 
 [link-mdn-max-safe-integer]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/MAX_SAFE_INTEGER
 [link-tzdb]: https://en.wikipedia.org/wiki/Tz_database

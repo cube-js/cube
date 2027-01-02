@@ -209,4 +209,41 @@ describe('fillMissingDates on several results cut off by the limit', () => {
       [[date(2, 2), null, 20], [date(3, 2), null, 30]]
     );
   });
+
+  describe('a page after the last row: tableColumns are the same as on a page with rows', () => {
+    const columns = (...args: Parameters<typeof load>) => load(...args).tableColumns();
+    const query = { limit: 2, offset: 2 };
+
+    test('compare date range', () => {
+      // The API labels the rows with the whole date range
+      const dateRange = (r: ReturnType<typeof result>) => r.query.timeDimensions![0].dateRange as string[];
+      const empty = [result([], query), result([], query, { month: 2 })];
+
+      expect(columns('compareDateRangeQuery', empty).slice(1)).toEqual(
+        empty.map(r => expect.objectContaining({
+          key: dateRange(r).join(' - '),
+          children: [expect.objectContaining({ key: 'Orders.count' })],
+        }))
+      );
+    });
+
+    test('data blending', () => {
+      const users = (rows: Row[]) => {
+        const { query: usersQuery, annotation, data, ...rest } = result(rows, query);
+        return {
+          ...rest,
+          query: { ...usersQuery, measures: ['Users.count'] },
+          data: data.map(({ 'Orders.count': count, ...row }) => ({ ...row, 'Users.count': count })),
+          annotation: {
+            ...annotation,
+            measures: { 'Users.count': { title: 'Users Count', shortTitle: 'Count', type: 'number' } },
+          },
+        } as ReturnType<typeof result>;
+      };
+      const empty = columns('blendingQuery', [result([], query), users([])]);
+
+      expect(empty.map(({ key }) => key)).toEqual(['time.day', 'Orders.count', 'Users.count']);
+      expect(empty).toEqual(columns('blendingQuery', [result([[3, 1]], query), users([[3, 2]])]));
+    });
+  });
 });
