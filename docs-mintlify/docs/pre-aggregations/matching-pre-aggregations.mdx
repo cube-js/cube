@@ -197,7 +197,7 @@ that start within the range. So a `day` rollup answers 10:00 on January 1 to
 A rollup with longer periods, such as `week`, `month`, `quarter` or `year`,
 doesn't serve a range that covers only part of a period. A `month` rollup serves
 `2024-01-01` to `2024-01-31`, but not `2024-01-01` to `2024-01-16`. Such a query
-uses a rollup with a finer granularity or runs on the data source. There are three
+uses a rollup with a finer granularity or runs on the data source. There are
 exceptions:
 
 - A start or an end that falls short of a period boundary by less than 12 hours
@@ -207,12 +207,12 @@ exceptions:
 - The end can be anywhere in a period if it's today or later, so a `month` rollup
   serves a range from January 1 to today. If your table has rows with future
   dates, see [Limitations](#limitations).
-- Rolling-window measures follow their own rules (see [Rolling-window
-  measures][ref-matching-rolling-window]).
-
-A rollup at a granularity defined with `sql` serves any range by default, because
-Cube can't tell where its periods start. If the range covers only part of a
-period, the result can include rows outside it or miss rows inside it.
+- Measures with a rolling window or a time shift have rules of their own (see
+  [Rolling-window measures][ref-matching-rolling-window] and [Time-shift
+  measures][ref-matching-time-shift]).
+- A rollup at a granularity defined with `sql` serves any range, because Cube
+  can't tell where its periods start. If the range covers only part of a period,
+  the result can include rows outside the range or miss rows inside the range.
 
 When results must match the range exactly, set
 [`allow_non_strict_date_range_match`][ref-non-strict-date-range-match] to

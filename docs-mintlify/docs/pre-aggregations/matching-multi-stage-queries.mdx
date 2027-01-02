@@ -158,11 +158,11 @@ but not `1 month`. A `week` rollup fits a shift of `52 weeks`, but not `1 year`.
 If the rollup's granularity doesn't fit the shift, use a finer one, e.g., `day`
 (see [Limitations](#limitations)).
 
-A `month` rollup [serves a range from January 1 to today][ref-matching-date-range].
-If it stores the measure that a time-shift measure references, it doesn't serve
-that range for a shift of `1 year`, because the shifted range ends partway through
-a past month. To serve such a query, store the referenced measure in a `day`
-rollup.
+A `month` rollup [serves a range from January 1 to today][ref-matching-date-range],
+but not for a measure with a time shift of `1 year`, because the shifted range ends
+partway through a past month. To serve such a query, store the measure that the
+time-shift measure references in a `day` rollup. A rollup that stores the
+time-shift measure itself works differently (see [Limitations](#limitations)).
 
 A rollup can't shift a time dimension of a [calendar cube][ref-calendar-cubes],
 even if the time shift is defined with `interval`, because Cube applies it
