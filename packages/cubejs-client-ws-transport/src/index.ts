@@ -42,6 +42,12 @@ type Message = {
   params: Record<string, unknown>,
 };
 
+type UnsubscribeMessage = {
+  unsubscribe: number,
+};
+
+type QueuedMessage = Message | UnsubscribeMessage;
+
 type Subscription = {
   message: Message,
   callback: (result: WebSocketTransportResult) => void,
@@ -60,7 +66,7 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
 
   protected messageIdToSubscription: Record<number, Subscription> = {};
 
-  protected messageQueue: Message[] = [];
+  protected messageQueue: QueuedMessage[] = [];
 
   public constructor({ authorization, apiUrl, heartBeatInterval, hearBeatInterval }: WebSocketTransportOptions) {
     this.token = authorization;
@@ -84,8 +90,10 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
 
   public async close(): Promise<void> {
     if (this.ws) {
-      // Flush send queue before sending close frame
-      this.ws.sendQueue();
+      // Flush send queue before sending close frame; a connecting socket can't send yet
+      if (this.ws.readyState === WebSocket.OPEN) {
+        this.ws.sendQueue();
+      }
 
       this.ws.close();
     }
@@ -201,14 +209,25 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
     return this.ws.initPromise;
   }
 
-  protected sendMessage(message: any) {
-    if (message.unsubscribe && this.messageQueue.find(m => m.messageId === message.unsubscribe)) {
-      this.messageQueue = this.messageQueue.filter(m => m.messageId !== message.unsubscribe);
+  protected sendMessage(message: QueuedMessage) {
+    const isUnsubscribedRequest = (m: QueuedMessage) => 'unsubscribe' in message && 'messageId' in m && m.messageId === message.unsubscribe;
+    if (this.messageQueue.some(isUnsubscribedRequest)) {
+      this.messageQueue = this.messageQueue.filter(m => !isUnsubscribedRequest(m));
     } else {
       this.messageQueue.push(message);
     }
 
     setTimeout(async () => {
+      // Only a queued request may open a connection. An unsubscribe can't: the server dropped
+      // the closed connection's subscriptions, for example after close()
+      if (!this.ws) {
+        this.messageQueue = this.messageQueue.filter(m => !('unsubscribe' in m));
+      }
+
+      if (!this.messageQueue.length) {
+        return;
+      }
+
       await this.initSocket();
       this.ws.sendQueue();
     }, 100);
