@@ -165,6 +165,36 @@ describe('CubeApi Load', () => {
     expect(requestSpy.mock.calls[0]?.[1]?.cache).toBe('must-revalidate');
   });
 
+  test.each([
+    ['{ cache: "no-cache" }', { cache: 'no-cache' as const }, 'no-cache'],
+    ['no cache option', {}, undefined],
+  ])('subscribe + %s', async (_name, options, expected) => {
+    const requestSpy = vi.spyOn(HttpTransport.prototype, 'request').mockImplementation(() => ({
+      subscribe: (cb) => Promise.resolve(cb({
+        status: 200,
+        text: () => Promise.resolve(JSON.stringify(DescriptiveQueryResponse)),
+        json: () => Promise.resolve(DescriptiveQueryResponse)
+      } as any,
+      async () => undefined as any))
+    }));
+
+    const cubeApi = new CubeApi('token', {
+      apiUrl: 'http://localhost:4000/cubejs-api/v1',
+    });
+
+    const result = await new Promise((resolve, reject) => {
+      cubeApi.subscribe(DescriptiveQueryRequest as Query, options, (error, resultSet) => (
+        error ? reject(error) : resolve(resultSet)
+      ));
+    });
+
+    expect(result).toBeInstanceOf(ResultSet);
+    expect(requestSpy).toHaveBeenCalledTimes(1);
+    expect(requestSpy.mock.calls[0]?.[0]).toBe('subscribe');
+    expect(requestSpy.mock.calls[0]?.[1]?.cache).toBe(expected);
+    expect('cache' in requestSpy.mock.calls[0][1]).toBe(expected !== undefined);
+  });
+
   test('2 queries + compact response format', async () => {
     // Create a spy on the request method
     vi.spyOn(HttpTransport.prototype, 'request').mockImplementation(() => ({
