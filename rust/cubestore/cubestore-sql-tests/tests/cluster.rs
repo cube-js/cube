@@ -132,6 +132,7 @@ fn worker_address(metastore_port: u16, id: usize) -> String {
 fn configure_node(c: &mut ConfigObjImpl, metastore_port: u16) {
     // The default of tests is 15 s, which large queries can exceed when other slices keep the machine busy.
     c.query_timeout = 60;
+    c.not_used_timeout = 2 * c.query_timeout;
     c.select_workers = (0..WORKERS as usize)
         .map(|id| worker_address(metastore_port, id))
         .collect();
