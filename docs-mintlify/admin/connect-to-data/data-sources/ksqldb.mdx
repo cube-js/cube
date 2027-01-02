@@ -142,10 +142,6 @@ well as ksqlDB. A passing test doesn't show that Cube Store can log in to the
 brokers: the test sends the Kafka user name and password with or without TLS,
 and Cube Store sends them only over TLS (see [Limitations](#limitations)).
 
-In Kafka streams mode, a [read-only rollup](#streaming-pre-aggregations) needs
-the ksqlDB stream or table to have the same name as its Kafka topic, including
-case (see [Troubleshooting](#topic-name-matching)).
-
 ## Streaming pre-aggregations
 
 Cube serves ksqlDB data only from [streaming
@@ -712,12 +708,10 @@ contains a `CAST`, and the default unique key includes the time dimension.
 ### Filtering on the stream
 
 To ingest only part of a stream, filter it in ksqlDB: create a stream from it
-with a `WHERE` clause, give the new stream a topic of the same name, and point
-the cube's `sql` at it.
+with a `WHERE` clause, and point the cube's `sql` at it.
 
 ```sql
-CREATE STREAM COMPLETED_ORDER_EVENTS
-  WITH (KAFKA_TOPIC='COMPLETED_ORDER_EVENTS') AS
+CREATE STREAM COMPLETED_ORDER_EVENTS AS
   SELECT * FROM ORDER_EVENTS_STREAM
   WHERE STATUS = 'completed';
 ```
@@ -756,21 +750,6 @@ contain a `CAST` or arithmetic.
 The query matched no streaming pre-aggregation, so Cube sent it to ksqlDB.
 Add a pre-aggregation that matches the query (see [Streaming
 pre-aggregations](#streaming-pre-aggregations)).
-
-### `Topic table ... is not found` {#topic-name-matching}
-
-In Kafka streams mode, a read-only rollup reads a ksqlDB stream or table whose
-name differs from its Kafka topic. On Confluent Cloud, a topic often has a
-prefix, such as `pksqlc-abc123ORDER_EVENTS_STREAM` behind the
-`ORDER_EVENTS_STREAM` stream. Cube Store looks up the topic by the name in the
-`FROM` clause, and the match is case-sensitive.
-
-Create the stream or table with a topic of the same name:
-
-```sql
-CREATE STREAM ORDER_EVENTS_STREAM (...)
-  WITH (KAFKA_TOPIC='ORDER_EVENTS_STREAM', VALUE_FORMAT='JSON', ...);
-```
 
 ### `Only Projection > [Filter] > TableScan plans are allowed for streaming`
 
@@ -819,9 +798,6 @@ pre-aggregation while you debug, so that Cube builds one partition.
 
 ## Limitations
 
-- In Kafka streams mode, a read-only rollup needs the ksqlDB stream or table to
-  have the same name as its Kafka topic, including case. Create it with
-  `KAFKA_TOPIC` set to its name (see [Troubleshooting](#topic-name-matching)).
 - For a read-only rollup in Kafka streams mode, a time dimension whose `sql` is
   a `CAST`, such as a `BIGINT` timestamp cast to `TIMESTAMP(6)`, can't be in
   `unique_key_columns`, so two events that differ only in time count as one.
