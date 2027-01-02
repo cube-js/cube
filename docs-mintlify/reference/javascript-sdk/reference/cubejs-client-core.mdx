@@ -971,9 +971,6 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
 - With [`WebSocketTransport`][ref-ws-transport], `networkErrorRetries` has no effect.
   While Cube is unreachable, the transport keeps reconnecting, and calls stay pending
   until it succeeds.
-- With [`WebSocketTransport`][ref-ws-transport], [`load`](#load) of a slow query can take
-  up to one `heartBeatInterval` longer, 60 seconds by default. Load slow queries with a
-  second client over HTTP.
 - `stage()` and `timeElapsed()` of [`ProgressResult`](#progressresult) return
   `undefined`, because Cube doesn't send the progress of the query. To show the elapsed
   time, measure it from when you call [`load`](#load).
