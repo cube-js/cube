@@ -9,6 +9,12 @@ rss: true
 
 Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client-libraries) lists the Platform API changes it ships.
 
+<Update label="2027-01-02" description="v0.47.0" tags={["Added"]}>
+  ### Added
+
+  - `productionBuildId` on `ChangeRequestDetailResponse`, returned by [`GET /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}`](/api-reference/change-requests/get-a-change-request): the build production is set to run, or `null` before the first build. When it changes, production's data model may have changed since you last read the change request. Other endpoints that return a `ChangeRequestDetailResponse` leave it out.
+</Update>
+
 <Update label="2026-12-31" description="v0.46.0" tags={["Added","Changed","Fixed"]}>
   ### Added
 

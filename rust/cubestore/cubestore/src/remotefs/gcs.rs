@@ -10,17 +10,19 @@ use crate::CubeError;
 use async_trait::async_trait;
 use cloud_storage::Object;
 use datafusion::cube_ext;
-use futures::StreamExt;
+use futures::{Stream, StreamExt};
 use log::{debug, info};
 use regex::{NoExpand, Regex};
 use std::fmt;
+use std::future::poll_fn;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Once, OnceLock};
+use std::task::Poll;
 use std::time::SystemTime;
 use tempfile::{NamedTempFile, PathPersistError};
 use tokio::fs;
 use tokio::fs::File;
-use tokio::io::{AsyncWriteExt, BufWriter};
+use tokio::io::{AsyncWrite, AsyncWriteExt};
 use tokio::sync::Mutex;
 use tokio_util::codec::{BytesCodec, FramedRead};
 
@@ -151,6 +153,42 @@ fn is_absent_object(e: &cloud_storage::Error) -> bool {
     }
 }
 
+const DOWNLOAD_BUFFER_SIZE: usize = 1024 * 1024;
+
+/// Writes a stream of single bytes, all the client crate offers, and returns how many there were.
+/// The bytes at hand are taken without an `await` for each: that alone kept downloads under 100 MB/s.
+async fn write_bytes<E>(
+    stream: &mut (impl Stream<Item = Result<u8, E>> + Unpin),
+    writer: &mut (impl AsyncWrite + Unpin),
+) -> Result<u64, CubeError>
+where
+    CubeError: From<E>,
+{
+    let mut buffer = Vec::with_capacity(DOWNLOAD_BUFFER_SIZE);
+    let mut written = 0;
+    let mut finished = false;
+    while !finished {
+        finished = poll_fn(|cx| {
+            while buffer.len() < DOWNLOAD_BUFFER_SIZE {
+                match stream.poll_next_unpin(cx) {
+                    Poll::Ready(Some(Ok(byte))) => buffer.push(byte),
+                    Poll::Ready(Some(Err(e))) => return Poll::Ready(Err(e)),
+                    Poll::Ready(None) => return Poll::Ready(Ok(true)),
+                    Poll::Pending if buffer.is_empty() => return Poll::Pending,
+                    Poll::Pending => break,
+                }
+            }
+            Poll::Ready(Ok(false))
+        })
+        .await?;
+        writer.write_all(&buffer).await?;
+        written += buffer.len() as u64;
+        buffer.clear();
+    }
+    writer.flush().await?;
+    Ok(written)
+}
+
 #[async_trait]
 impl RemoteFs for GCSRemoteFs {
     async fn temp_upload_path(&self, remote_path: String) -> Result<String, CubeError> {
@@ -239,20 +277,14 @@ impl RemoteFs for GCSRemoteFs {
                 cube_ext::spawn_blocking(move || NamedTempFile::new_in(downloads_dirs))
                     .await??
                     .into_parts();
-            let mut writer = BufWriter::new(tokio::fs::File::from_std(temp_file));
+            let mut writer = File::from_std(temp_file);
             let mut stream = Object::download_streamed(
                 self.bucket.as_str(),
                 self.gcs_path(&remote_path).as_str(),
             )
             .await?;
 
-            let mut c = 0;
-            while let Some(byte) = stream.next().await {
-                // TODO it might be very slow
-                writer.write_all(&[byte?]).await?;
-                c += 1;
-            }
-            writer.flush().await?;
+            let c = write_bytes(&mut stream, &mut writer).await?;
 
             local_file = cube_ext::spawn_blocking(move || -> Result<PathBuf, PathPersistError> {
                 temp_path.persist(&local_file)?;
@@ -432,6 +464,7 @@ impl GCSRemoteFs {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use itertools::Itertools;
 
     /// The payload a bucket really answers with, so a change in how the crate maps reasons shows
     /// up here instead of as a returning flood of errors from the scheduler.
@@ -468,6 +501,56 @@ mod tests {
         };
         let encoded = &properties["gcs.credentials-json"];
         assert_eq!(decode_credentials(encoded).unwrap(), key);
+    }
+
+    fn bytes_of(
+        parts: Vec<Result<Vec<u8>, CubeError>>,
+    ) -> impl Stream<Item = Result<u8, CubeError>> + Unpin {
+        // Each part arrives after the task was woken up, as it does from the network.
+        Box::pin(
+            futures::stream::iter(parts)
+                .then(|part| async {
+                    tokio::task::yield_now().await;
+                    part
+                })
+                .map(|part| match part {
+                    Ok(bytes) => futures::stream::iter(bytes.into_iter().map(Ok).collect_vec()),
+                    Err(e) => futures::stream::iter(vec![Err(e)]),
+                })
+                .flatten(),
+        )
+    }
+
+    #[tokio::test]
+    async fn write_bytes_keeps_all_of_them_in_order() {
+        let content = (0..DOWNLOAD_BUFFER_SIZE * 2 + 12345)
+            .map(|i| (i % 251) as u8)
+            .collect_vec();
+        for part_size in [1000, DOWNLOAD_BUFFER_SIZE, content.len()] {
+            let parts = content.chunks(part_size).map(|c| Ok(c.to_vec())).collect();
+            let mut written = Vec::new();
+            let size = write_bytes(&mut bytes_of(parts), &mut written)
+                .await
+                .unwrap();
+            assert_eq!(size, content.len() as u64);
+            assert!(written == content, "parts of {} bytes", part_size);
+        }
+    }
+
+    #[tokio::test]
+    async fn write_bytes_of_an_empty_object() {
+        let mut written = Vec::new();
+        let size = write_bytes(&mut bytes_of(vec![]), &mut written)
+            .await
+            .unwrap();
+        assert_eq!((size, written.len()), (0, 0));
+    }
+
+    #[tokio::test]
+    async fn write_bytes_fails_with_the_stream() {
+        let parts = vec![Ok(vec![1; 10]), Err(CubeError::internal("reset".into()))];
+        let result = write_bytes(&mut bytes_of(parts), &mut Vec::new()).await;
+        assert!(result.unwrap_err().message.contains("reset"));
     }
 
     #[test]

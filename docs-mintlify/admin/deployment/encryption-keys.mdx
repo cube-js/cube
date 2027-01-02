@@ -1,9 +1,10 @@
 ---
 title: Encryption keys
-description: Encrypt a deployment's pre-aggregation data in Cube Store with keys you provide, then rotate or delete them.
+description: Encrypt a deployment's pre-aggregations and tables loaded from CSV files in Cube Store with keys you provide, then rotate or delete them.
 ---
 
-Cube Store keeps pre-aggregation data in Parquet files in object storage, which
+Cube Store keeps pre-aggregations, and tables that your project
+[loads from CSV files][ref-csv-files], in Parquet files in object storage, which
 the storage provider encrypts. With encryption keys, Cube Store also encrypts
 these files with 256-bit AES keys that you provide, known as customer-managed
 keys (CMK). You can use them to keep control of the keys to your
@@ -31,13 +32,15 @@ after you add it.
 - The **Edit deployment**
   [permission](/admin/users-and-permissions/custom-roles#deployment-permissions).
 - The **Query data sources with SQL** permission, to
-  [check which key a partition uses](#check-which-key-a-partition-uses).
+  [check which key a partition or table uses](#check-which-key-a-partition-uses), to
+  drop the old tables after you [load CSV files again](#load-csv-files-again), and to
+  [create your own tables again](#create-your-own-tables-again).
 - The Large or a larger
   [Cube Store Worker size](/admin/account-billing/pricing#cube-store-worker-tiers).
   To switch from Standard, change **Cube Store Worker Size** in the
   deployment's **Settings → Configuration**. Keep the Large or a larger size
-  for as long as you use keys: on Standard, Cube Store builds new partitions
-  unencrypted and can't read the encrypted ones.
+  for as long as you use keys: on Standard, Cube Store writes new partitions
+  and tables unencrypted and can't read the encrypted ones.
 
   <Frame>
     <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/12ab45c3-bdfd-4010-8be5-0d26e2362173/-/format/auto/-/quality/smart/cube-store-worker-size-light.png" alt="Cube Store Worker Size drop-down in Settings → Configuration, open on the Standard and Large sizes" />
@@ -46,14 +49,20 @@ after you add it.
 
 ## How Cube Store uses the keys
 
-- **Once a deployment has a key, Cube Store reads only encrypted
-  pre-aggregation partitions.**
-- **New partitions use the most recently added key.** Cube Store encrypts a
+- **Once a deployment has a key, Cube Store reads only encrypted pre-aggregation
+  partitions and tables.** This includes tables loaded from CSV files, and tables
+  that you created yourself.
+- **New partitions and tables use the most recently added key.** Cube Store encrypts a
   partition with that key each time it's built, whether the pre-aggregation's
   [refresh strategy][ref-pre-aggs-refresh-strategy] starts the build or you
   [start it manually][ref-pre-aggs-build-manually].
 - **A partition keeps its key until it's rebuilt.** Cube Store decrypts it
   with any key you haven't deleted.
+- **A table loaded from a CSV file keeps its key until you
+  [load the file again](#load-csv-files-again).** Rebuilding partitions doesn't
+  change it.
+- **A table that you created yourself keeps its key until you
+  [create it again](#create-your-own-tables-again) under a new name.**
 - **A deployment that has a key can't use [Iceberg or Hive tables][ref-iceberg] in Cube Store.** If you
   already use them, queries of these tables and of cubes on them fail once the first key takes effect.
   Pre-aggregations built from them can't be rebuilt, so queries that need those fail too. The tables
@@ -65,12 +74,13 @@ Changes to the keys take a few minutes to take effect.
 
 <Warning>
 
-After you add the first key, queries that need existing partitions fail until
-you rebuild those partitions. Add it when you have time to
-[rebuild all of them](#rebuild-partitions). Iceberg and Hive tables in Cube Store also
-[don't work](#how-cube-store-uses-the-keys) while the deployment has a key. If your project
-[loads CSV files][ref-csv-files] into Cube Store, you have to
-[load them again][ref-cube-store-limitations] too.
+After you add the first key, queries that need existing partitions or tables fail.
+Add it when you have time to [load all CSV files again](#load-csv-files-again) and
+[rebuild all partitions](#rebuild-partitions). If you created tables yourself, first
+check that you can [create them again](#create-your-own-tables-again): you need the
+columns of each table, and its rows outside of Cube Store. Iceberg and Hive tables in
+Cube Store also [don't work](#how-cube-store-uses-the-keys) while the deployment has a
+key.
 
 </Warning>
 
@@ -93,13 +103,71 @@ Keep a copy of the key in your key management system, then add the key:
      <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/0fb88b74-0241-4ff2-81dc-b3bfaf56ae11/-/format/auto/-/quality/smart/create-encryption-key-dark.png" alt="Create encryption key dialog with the Name and Value fields" />
    </Frame>
 
-4. Wait a few minutes for the key to take effect. If your project
-   [loads CSV files][ref-csv-files] into Cube Store,
-   [load them again][ref-cube-store-limitations].
-5. [Rebuild all partitions](#rebuild-partitions).
+4. Wait a few minutes for the key to take effect.
+5. If your project loads CSV files into Cube Store,
+   [load them again](#load-csv-files-again). If you created tables yourself,
+   [create them again](#create-your-own-tables-again) too.
+6. [Rebuild all partitions](#rebuild-partitions).
 
 Each key you add or delete is recorded in [Audit Log][ref-audit-log], without
 its value.
+
+## Load CSV files again
+
+If your project [loads CSV files][ref-csv-files] into Cube Store, load them again
+after you add the first key, when you rotate a key, and after you delete a key that
+their tables use. If the deployment has a key, you may also have to load them again
+after you switch the Cube Store Worker size to or from Standard (see
+[Troubleshooting](#troubleshooting)).
+
+Wait a few minutes for the change of keys or worker size to take effect. Then give
+each table a new name in `initSql` and in the cube, such as `files.orders_2`, and
+deploy your project. Cube then loads the file into a new table.
+
+Then [rebuild the partitions](#rebuild-partitions), including those of the
+pre-aggregations that read these tables. Don't rebuild them first: a build fails if it
+needs a table that Cube Store can't read. Because the table names changed, queries
+that use these pre-aggregations can fail until they're built again.
+
+Once no cube uses the old tables, in production or on a branch,
+[drop them][ref-csv-files]. Tables that were loaded without a key stay in storage
+without your encryption until you drop them.
+
+## Create your own tables again
+
+If you created tables in Cube Store yourself, other than Iceberg and Hive tables, create
+them again in the same cases in which you [load CSV files again](#load-csv-files-again).
+Wait a few minutes for the change of keys or worker size to take effect. Then, before
+you rebuild the partitions:
+
+1. Turn on **Enable DDL operations in SQL** in the deployment's
+   **Settings → Configuration**.
+
+   <Frame>
+     <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/bafbcdeb-1c73-4387-ac9d-286dade175cc/-/format/auto/-/quality/smart/enable-ddl-operations-light.png" alt="Configuration flags in the deployment settings, with the Enable DDL operations in SQL toggle turned off" />
+     <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/686094cd-2908-40be-aacb-95d42fbf1b5a/-/format/auto/-/quality/smart/enable-ddl-operations-dark.png" alt="Configuration flags in the deployment settings, with the Enable DDL operations in SQL toggle turned off" />
+   </Frame>
+
+2. Open a [Source SQL tab][ref-source-sql], and click **Cube Store** in the list of
+   data sources.
+3. Run the table's `CREATE TABLE` statement with a new name. Then insert again all rows
+   that the statement doesn't load from a `LOCATION`. `INSERT` takes only `VALUES`, so
+   it can't copy rows from the old table.
+4. Use the new name wherever you query the table. Once nothing uses the old table, drop
+   it with `DROP TABLE`.
+5. Turn **Enable DDL operations in SQL** off, unless you need it for something else.
+   While it's on, everyone who can query data sources with SQL can
+   [change and drop tables][ref-source-sql].
+
+While the deployment has a key, `CREATE TABLE ... AS` fails. To create a
+[copy of another table][ref-copy-table] again, list its columns in `CREATE TABLE`
+instead, and insert its rows.
+
+If a table that you created without a key has rows that you have no other source for,
+switch the [Cube Store Worker size](#prerequisites) to Standard, and wait a few minutes.
+You can then read the rows and save them outside of Cube Store, but queries that need
+encrypted data fail. To continue with encryption, switch back, and follow the steps for
+that in [Troubleshooting](#troubleshooting).
 
 ## Rebuild partitions
 
@@ -118,17 +186,26 @@ pre-aggregations for several security contexts or time zones, click
 **Build all** for each combination of them.
 
 While the deployment has a key, you can't rebuild pre-aggregations that are built from
-[Iceberg or Hive tables in Cube Store](#how-cube-store-uses-the-keys).
+[Iceberg or Hive tables in Cube Store](#how-cube-store-uses-the-keys). You also can't
+build pre-aggregations with `external: false`, the default for `original_sql`, from
+tables loaded from CSV files. Remove `external: false` from rollups there, and
+[don't use `original_sql`][ref-external-builds].
 
 ## Rotate a key
 
-To rotate a key, [add a new key](#add-a-key) and rebuild all partitions, so
-Cube Store encrypts them with the new key. If your project [loads CSV files][ref-csv-files] into
-Cube Store, [load them again][ref-cube-store-limitations] too. Then
-[check that no partition uses the old key](#check-which-key-a-partition-uses),
-and [delete it](#drop-a-key).
+Until you delete the old key, Cube Store can still read the data encrypted with
+it. To rotate a key:
 
-### Check which key a partition uses
+1. [Add a new key](#add-a-key), and follow all the steps there. They include loading
+   your CSV files and creating your own tables again, if you have any, and then
+   rebuilding all partitions, so Cube Store encrypts all of them with the new key.
+2. Once nothing uses them, drop the old tables that were
+   [loaded from CSV files](#load-csv-files-again) or that you
+   [created yourself](#create-your-own-tables-again).
+3. [Check that no partition or table uses the old key](#check-which-key-a-partition-uses).
+4. [Delete the old key](#drop-a-key).
+
+### Check which key a partition or table uses {#check-which-key-a-partition-uses}
 
 In Explore, pick **Source SQL query** in the query type picker at the top of
 the data pane, click **Cube Store** in the list of data sources, then query
@@ -139,13 +216,13 @@ the data pane, click **Cube Store** in the list of data sources, then query
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/7a21caff-7db1-44e5-b084-2b5a6a14f002/-/format/auto/-/quality/smart/cube-store-source-query-dark.png" alt="Source SQL query in Explore with Cube Store picked as the data source and a query to system.tables in the editor" />
 </Frame>
 
-For a partition encrypted with a key, the `extension` column contains that
+For a partition or table encrypted with a key, the `extension` column contains that
 key's **ID** and **Name**, such as
 `{"parquet_key":{"hash":"…","key_id":"8","mode":"encrypted","name":"key_2026_q4"}}`.
-For a partition built without a key, `extension` is `null` or has
+For a partition or table written without a key, `extension` is `null` or has
 `"mode":"unencrypted"`.
 
-To list the partitions that use the key with **ID** `8`:
+To list the partitions and tables that use the key with **ID** `8`:
 
 ```sql
 SELECT table_schema, table_name
@@ -153,37 +230,53 @@ FROM system.tables
 WHERE extension LIKE '%"key_id":"8"%';
 ```
 
-No rows means that no partition uses the key, and you can delete it. After you
-rebuild a partition, the query still lists the version it replaced. Cube keeps
-that version for one day by default (see
+No rows means that nothing uses the key, and you can delete it. If you deleted the
+key before and [added it again](#you-deleted-a-key-by-mistake), check its earlier
+**ID** too.
+
+After you rebuild a partition, the query still lists the version it replaced. Cube
+keeps that version for one day by default (see
 [`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`][ref-env-touch-timeout]), then drops it the next
-time a pre-aggregation build finishes. If the query still lists tables after
+time a pre-aggregation build finishes. If the query still lists partitions after
 that, [rebuild](#rebuild-partitions) their pre-aggregations for every security
-context and time zone. If the query lists a table that your project loaded from a
-[CSV file][ref-csv-files], [load the file again][ref-cube-store-limitations] and drop the old table.
+context and time zone.
+
+A table loaded from a CSV file stays in the list until you
+[load the file again](#load-csv-files-again) and drop the old table. If the query
+lists a table that you created yourself,
+[create it again](#create-your-own-tables-again), and drop the old one.
 
 ## Delete a key {#drop-a-key}
 
 Before you delete a key you rotated out,
-[check that no partition uses it](#check-which-key-a-partition-uses). Then
+[check that no partition or table uses it](#check-which-key-a-partition-uses). Then
 click the delete button in the key's row.
 
 <Warning>
 
 Cube deletes the key at once, without asking you to confirm, and keeps no copy.
-Queries that need partitions encrypted with it fail. To fix them,
-[rebuild those partitions](#rebuild-partitions). If your project [loads CSV files][ref-csv-files] into Cube Store,
-[load them again][ref-cube-store-limitations] too.
+Queries that need data encrypted with it fail. To fix them, see
+[Troubleshooting](#troubleshooting).
+
+If you created tables yourself, check before you delete the key that you can
+[create them again](#create-your-own-tables-again) from rows outside of Cube Store, or
+that you have a copy of the key. Otherwise, you lose the rows of those tables that are
+encrypted with it.
 
 </Warning>
 
 To stop using encryption, delete all keys and wait a few minutes. If your
-project [loads CSV files][ref-csv-files] into Cube Store,
-[load them again][ref-cube-store-limitations]. Then
-[rebuild all partitions](#rebuild-partitions). Cube Store builds them without a
-key. Until then, queries that need the encrypted partitions fail.
+project loads CSV files into Cube Store,
+[load them again](#load-csv-files-again). If you created tables yourself while the
+deployment had a key, [create them again](#create-your-own-tables-again) too. Then
+[rebuild all partitions](#rebuild-partitions). Until then, queries that need the
+encrypted data fail.
 
 ## Troubleshooting
+
+Where a fix below says to load CSV files again, also
+[create again](#create-your-own-tables-again) the tables that you created yourself, if
+the query reads any.
 
 ### Queries fail with "Invalid Parquet file in encrypted mode"
 
@@ -191,10 +284,14 @@ key. Until then, queries that need the encrypted partitions fail.
 Invalid Parquet file in encrypted mode.  File (or at least the Parquet footer) is not encrypted
 ```
 
-The query needs a partition that was built before the deployment had a key, or
-while its Cube Store Worker size was Standard.
-[Rebuild the pre-aggregation's partitions](#rebuild-partitions). If the query reads a table that your project loaded from a [CSV file][ref-csv-files],
-[load the file again][ref-cube-store-limitations] instead.
+The query needs a partition or a table that Cube Store wrote while it had no key:
+before you added the first key, after you deleted all keys, or while the Cube Store
+Worker size was Standard. To fix the query:
+
+1. If the cubes in the query read CSV files that were loaded while there was no key,
+   [load the files again](#load-csv-files-again).
+2. If the query uses a pre-aggregation,
+   [rebuild its partitions](#rebuild-partitions).
 
 ### Create fails with "The value must be 32 bytes in size and encoded in Base64"
 
@@ -208,21 +305,24 @@ again with `openssl rand -base64 32` and paste the output as is.
 Parquet file has an encrypted footer but decryption properties were not provided
 ```
 
-The query needs a partition that was encrypted with a key, but Cube Store no
-longer gets any keys. What to do depends on the cause:
+The query needs a partition or a table that was encrypted with a key, but Cube Store
+no longer gets any keys. What to do depends on the cause:
 
-- **You deleted all keys.**
-  [Rebuild the pre-aggregation's partitions](#rebuild-partitions). If the query
-  reads a table that your project loaded from a [CSV file][ref-csv-files],
-  [load the file again][ref-cube-store-limitations] instead.
-- **You switched the Cube Store Worker size to Standard.** To keep the data
-  encrypted, switch back to Large or a larger size. Then
-  [rebuild](#rebuild-partitions) the partitions that were built on Standard, as
-  they [have no key](#check-which-key-a-partition-uses), and
-  [load again][ref-cube-store-limitations] the [CSV files][ref-csv-files] that
-  your project loaded on Standard. To stay on Standard, rebuild the encrypted
-  partitions and load again the CSV files that were loaded before the switch,
-  which leaves the data unencrypted.
+- **You deleted all keys.** Choose one:
+  - **Keep the data encrypted.** If you kept copies of the keys,
+    [add them again](#you-deleted-a-key-by-mistake). Otherwise,
+    [add a new key](#add-a-key), and follow all the steps there.
+  - **Stop using encryption.** If the cubes in the query read CSV files that you
+    haven't loaded since you deleted the keys,
+    [load the files again](#load-csv-files-again). Then, if the query uses a
+    pre-aggregation, [rebuild its partitions](#rebuild-partitions).
+- **You switched the Cube Store Worker size to Standard.** Choose one:
+  - **Keep the data encrypted.** Switch back to Large or a larger size, and wait a
+    few minutes. Then [load again](#load-csv-files-again) the CSV files that were
+    loaded on Standard, and [rebuild](#rebuild-partitions) the partitions that were
+    built on Standard, as they [have no key](#check-which-key-a-partition-uses).
+  - **Stay on Standard, with unencrypted data.** Load again the CSV files that were
+    loaded before the switch, and rebuild the partitions that were built before it.
 
 ### Queries fail with "Parquet file is encrypted with an unknown or out-of-rotation key"
 
@@ -230,16 +330,42 @@ longer gets any keys. What to do depends on the cause:
 Parquet file is encrypted with an unknown or out-of-rotation key
 ```
 
-You deleted a key while a partition still used it, and the deployment has other
-keys. [Rebuild the pre-aggregation's partitions](#rebuild-partitions). If the query reads a table that your project loaded from a [CSV file][ref-csv-files],
-[load the file again][ref-cube-store-limitations] instead.
+You deleted a key while a partition or a table still used it, and the deployment has
+other keys. If you kept a copy of the key, you can
+[add it again](#you-deleted-a-key-by-mistake). Otherwise:
+
+1. If the cubes in the query read CSV files whose tables
+   [use a key](#check-which-key-a-partition-uses) that is no longer in
+   **Settings → Encryption keys**, [load the files again](#load-csv-files-again).
+2. If the query uses a pre-aggregation,
+   [rebuild its partitions](#rebuild-partitions).
+
+### You deleted a key by mistake
+
+If you deleted a key by mistake and kept a copy, add it again with the same value.
+Cube Store can then read the data encrypted with it. The key gets a new **ID**, but
+the data encrypted before you deleted the key stays listed under the earlier **ID**.
+Before you delete the key again,
+[check both IDs](#check-which-key-a-partition-uses). The settings no longer show the
+earlier one, but the `extension` column does.
+
+The key you added again is also the most recently added one, so new partitions and
+tables use it. If you were rotating it out, [start the rotation over](#rotate-a-key)
+with another new key.
+
+If the deployment had no key in the meantime, Cube Store may have written some tables
+and partitions without one. Load the CSV files of these tables again, and
+[create again](#create-your-own-tables-again) any of your own tables that have no key.
+Then rebuild these partitions.
 
 [link-base64]: https://datatracker.ietf.org/doc/html/rfc4648#section-4
 [ref-pre-aggs-refresh-strategy]: /docs/pre-aggregations/using-pre-aggregations#refresh-strategy
 [ref-pre-aggs-build-manually]: /admin/monitoring/pre-aggregations#rebuild-partitions
 [ref-iceberg]: /docs/pre-aggregations/iceberg-tables
 [ref-csv-files]: /admin/connect-to-data/data-sources/cube-store#load-csv-files
-[ref-cube-store-limitations]: /admin/connect-to-data/data-sources/cube-store#limitations
+[ref-copy-table]: /admin/connect-to-data/data-sources/cube-store#copy-a-table
+[ref-external-builds]: /admin/connect-to-data/data-sources/cube-store#builds-that-load-rows-into-cube
+[ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
 [ref-explore-source-sql]: /docs/explore-analyze/explore#querying-source-data
 [ref-audit-log]: /admin/monitoring/audit-log
 [ref-env-touch-timeout]: /reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout

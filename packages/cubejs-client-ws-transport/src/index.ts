@@ -321,7 +321,7 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
 
   public request(
     method: string,
-    { baseRequestId, ...params }: Record<string, unknown>
+    { baseRequestId, signal, ...params }: Record<string, unknown> & { signal?: AbortSignal }
   ): ITransportResponse<WebSocketTransportResult> {
     const message: Message = {
       messageId: this.messageCounter++,
@@ -349,10 +349,44 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
         runNextMessage();
       }
     };
-    this.messageIdToSubscription[message.messageId] = subscription;
 
     const transport = this;
     let isNewRequest = true;
+    let abortedResult: WebSocketTransportResult | null = null;
+    let removeAbortListener: (() => void) | null = null;
+
+    const release = () => {
+      removeAbortListener?.();
+
+      if (!transport.messageIdToSubscription[message.messageId]) {
+        return;
+      }
+
+      // TODO: Switch to `{ method: 'unsubscribe', messageId }` once servers without this method are out of support,
+      // they reply to it with a 500
+      transport.sendMessage({ unsubscribe: message.messageId });
+      delete transport.messageIdToSubscription[message.messageId];
+      transport.resetReconnectIfIdle();
+    };
+
+    // The server never learns about the signal: an abort drops the request and answers it here,
+    // with the messages `HttpTransport` uses
+    const abort = () => {
+      abortedResult = new WebSocketTransportResult({
+        status: undefined,
+        message: { error: signal?.reason?.name === 'TimeoutError' ? 'timeout' : 'aborted' }
+      });
+      subscription.callback(abortedResult);
+      release();
+    };
+
+    if (signal?.aborted) {
+      abort();
+    } else {
+      this.messageIdToSubscription[message.messageId] = subscription;
+      signal?.addEventListener('abort', abort);
+      removeAbortListener = () => signal?.removeEventListener('abort', abort);
+    }
 
     return {
       async subscribe(callback) {
@@ -367,6 +401,11 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
         });
 
         return callback(result, () => {
+          // The caller has got the abort, and a subscription would ask for the next result forever
+          if (result === abortedResult) {
+            return Promise.resolve(null as any);
+          }
+
           // The server runs a subscription again by itself, and any other method once per message,
           // so a retry after `Continue wait` has to send the message again, unless the heartbeat
           // already did. After a result, the next heartbeat does
@@ -378,11 +417,7 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
         });
       },
       async unsubscribe() {
-        // TODO: Switch to `{ method: 'unsubscribe', messageId }` once servers without this method are out of support,
-        // they reply to it with a 500
-        transport.sendMessage({ unsubscribe: message.messageId });
-        delete transport.messageIdToSubscription[message.messageId];
-        transport.resetReconnectIfIdle();
+        release();
       }
     };
   }

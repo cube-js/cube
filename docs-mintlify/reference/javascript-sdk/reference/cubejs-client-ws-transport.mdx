@@ -66,9 +66,10 @@ The transport closes its connection. If a subscription is active or a request is
 ### `close`
 
 Closes the connection, for example when the user signs out. First, unsubscribe from
-every subscription, and let pending requests, such as a `load`, finish. If you passed a
-[callback][ref-core-cube-api] when you made a request, you can drop it instead of
-waiting: call `unsubscribe()` on the object that the request returned. If anything is
+every subscription, and let pending requests, such as a `load`, finish. To drop a pending
+request instead of waiting for it, abort the `signal` you passed to it. If you passed a
+[callback][ref-core-cube-api], you can also call `unsubscribe()` on the object that the
+request returned. If anything is
 still active or pending, the transport [reconnects][ref-core-reconnect]. A request after
 `close` also opens a new connection.
 

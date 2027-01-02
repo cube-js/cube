@@ -352,4 +352,15 @@ describe('postgres over WebSocket', () => {
     // The heartbeat is 60 seconds, the query takes about 4
     expect(Date.now() - started).toBeLessThan(30 * 1000);
   });
+
+  test('load() with a signal returns its result, and an abort rejects it', async () => {
+    const result = await client.load({ measures: ['SlowOrders.count'] }, { signal: new AbortController().signal });
+    expect(result.rawData()).toEqual([{ 'SlowOrders.count': '1' }]);
+
+    const controller = new AbortController();
+    await expect(client.load({ dimensions: ['SlowOrders.id'] }, {
+      signal: controller.signal,
+      progressCallback: () => controller.abort(),
+    })).rejects.toThrow('aborted');
+  });
 });
