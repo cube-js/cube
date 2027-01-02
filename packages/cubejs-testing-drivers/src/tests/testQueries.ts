@@ -8,8 +8,8 @@ import { sign } from 'jsonwebtoken';
 import { Environment } from '../types/Environment';
 import {
   getFixtures,
-  getCreateQueries,
-  getRefreshQueries,
+  createFixtureTables,
+  allDone,
   getDriver,
   runEnvironment,
   buildPreaggs,
@@ -26,17 +26,6 @@ type TestQueriesOptions = {
   externalSchemaTests?: boolean,
 };
 
-/**
- * Fails like Promise.all, but only when nothing is running anymore: a table whose creation ends after
- * the cleanup would stay in the warehouse.
- */
-async function allDone(promises: Promise<unknown>[]): Promise<void> {
-  const failed = (await Promise.allSettled(promises)).find((result) => result.status === 'rejected');
-  if (failed) {
-    throw failed.reason;
-  }
-}
-
 export function testQueries(type: string, { includeIncrementalSchemaSuite, extendedEnv, includeHLLSuite, includeInDatabasePreAggregationSuite, includeInDatabaseHLLRollingSuite, externalSchemaTests }: TestQueriesOptions = {}): void {
   describe(`Queries with the @cubejs-backend/${type}-driver${extendedEnv ? ` ${extendedEnv}` : ''}`, () => {
     if (type.includes('redshift')) {
@@ -50,7 +39,6 @@ export function testQueries(type: string, { includeIncrementalSchemaSuite, exten
     const fixtures = getFixtures(type, extendedEnv);
     let client: CubeApi;
     let driver: BaseDriver;
-    let queries: string[];
     let env: Environment;
 
     const schemaListing = createSchemaListing(() => driver);
@@ -148,17 +136,11 @@ export function testQueries(type: string, { includeIncrementalSchemaSuite, exten
       // Pinot has no SQL DDL — runEnvironment already ingested the fixture tables
       // via the controller. Every other driver seeds via CREATE TABLE here.
       if (type !== 'pinot') {
-        queries = getCreateQueries(type, suffix);
-        console.log(`Creating ${queries.length} fixture tables`);
+        console.log(`Creating ${tables.length} fixture tables`);
 
         try {
-          await allDone(queries.map((q) => driver.createTableRaw(q)));
-          // CrateDB is eventually consistent: make the freshly loaded rows visible
-          // before any queries run against the fixture tables.
-          if (type === 'crate') {
-            await Promise.all(getRefreshQueries(type, suffix).map((q) => driver.query(q)));
-          }
-          console.log(`Creating ${queries.length} fixture tables completed`);
+          await createFixtureTables(type, suffix, (q) => driver.createTableRaw(q));
+          console.log(`Creating ${tables.length} fixture tables completed`);
         } catch (e: any) {
           console.log('Error creating fixtures', e.stack);
           throw e;

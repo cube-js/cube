@@ -9,6 +9,10 @@ function create(table: string, query: string, cast: Cast, suf?: string): string 
   `;
 }
 
+function unionBranches(query: string): string[] {
+  return query.split('UNION ALL').map((branch) => branch.trim());
+}
+
 export const Customers = {
   select: (_cast: Cast) => `
     select 'AH-10465' as customer_id, 'Customer 1' as customer_name union all
@@ -1122,5 +1126,15 @@ export const RetailCalendar = {
       SELECT ${DATE_PREFIX}'2021-01-30'${DATE_SUFFIX}, '2020', '2020-Q4', '2020-M12', '2020-W52', ${DATE_PREFIX}'2020-02-02'${DATE_SUFFIX}, ${DATE_PREFIX}'2020-11-01'${DATE_SUFFIX}, ${DATE_PREFIX}'2021-01-03'${DATE_SUFFIX}, ${DATE_PREFIX}'2021-01-24'${DATE_SUFFIX}, ${DATE_PREFIX}'2020-12-26'${DATE_SUFFIX}, ${DATE_PREFIX}'2020-10-31'${DATE_SUFFIX}, ${DATE_PREFIX}'2020-02-01'${DATE_SUFFIX}
     `;
   },
-  create: (cast: Cast, name: string, suf?: string) => create(name, RetailCalendar.select(cast), cast, suf),
+  create: (cast: Cast, name: string, suf?: string) => create(
+    name,
+    cast.INSERT_ROWS ? unionBranches(RetailCalendar.select(cast))[0] : RetailCalendar.select(cast),
+    cast,
+    suf
+  ),
+  // The first row has set the types. They fit the other rows: every column has dates or strings of one length.
+  insert: (cast: Cast, name: string, suf?: string) => {
+    const rows = unionBranches(RetailCalendar.select(cast)).slice(1).map((row) => `(${row.replace(/^SELECT /, '')})`);
+    return `INSERT INTO ${suf ? `${name}_${suf}` : name} VALUES\n${rows.join(',\n')}`;
+  },
 };

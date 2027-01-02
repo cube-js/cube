@@ -4,8 +4,7 @@ import { PatchedDriver } from '../types/PatchedDriver';
 import { CubejsServerCoreExposed } from '../types/CubejsServerCoreExposed';
 import {
   getFixtures,
-  getCreateQueries,
-  getRefreshQueries,
+  createFixtureTables,
   getCore,
   getDriver,
   patchDriver,
@@ -25,7 +24,6 @@ export function testSequence(type: string): void {
     let core: CubejsServerCoreExposed;
     let source: PatchedDriver;
     let storage: PatchedDriver;
-    let query: string[];
     let env: Environment;
 
     function execute(name: string, test: () => Promise<void>) {
@@ -53,15 +51,7 @@ export function testSequence(type: string): void {
       storage = drivers.storage;
       // Pinot has no SQL DDL — it is seeded by runEnvironment (controller ingestion).
       if (type !== 'pinot') {
-        query = getCreateQueries(type, suffix);
-        await Promise.all(query.map(async (q) => {
-          await source.query(q);
-        }));
-        // CrateDB is eventually consistent: make the freshly loaded rows visible
-        // before pre-aggregations are built from them.
-        if (type === 'crate') {
-          await Promise.all(getRefreshQueries(type, suffix).map((q) => source.query(q)));
-        }
+        await createFixtureTables(type, suffix, (q) => source.query(q));
       }
       patchDriver(source);
       patchDriver(storage);
