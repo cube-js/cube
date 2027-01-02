@@ -24,7 +24,6 @@ models your agents run on and to pay your provider directly instead of using
 | **OpenAI** | Yes | Yes |
 | **AWS Bedrock** | Yes | Yes |
 | **GCP Vertex AI** | Yes | No |
-| **Databricks** | Yes | No |
 | **Snowflake Cortex** | Yes | No |
 | **Custom OpenAI-compatible** | Yes | No |
 | **Custom Anthropic-compatible** | Yes | No |
@@ -95,7 +94,8 @@ In a multi-agent setup, you can check the assignment on the
 **Admin → Agents**. Its read-only **LLM**, **Small LLM** and
 **Embedding model** fields show the models it uses. A reference that matches
 no model shows as **(configured via YAML — not found)**, and the agent runs as
-if you had left the key out.
+if you had left the key out. The **LLM** and **Small LLM** fields also warn you
+when the model you assigned is tagged [**Retired**](#model-not-found).
 
 ## Managing models
 
@@ -104,7 +104,8 @@ tab of its type. Search for its name or ID, or set **Source** to
 **Your models** to hide the models Cube hosts. From the row of one of your
 models, you can:
 
-- **Edit** the model, for example to rotate a key. Leave a credential field
+- **Edit** the model, for example to rotate a key or to replace a model tagged
+  **Retired**, which its provider has shut down. Leave a credential field
   blank to keep the stored value. Renaming the model breaks a YAML reference
   by `name`, so update the reference in `agents/config.yml`. A reference by
   `id` survives a rename.
@@ -168,9 +169,12 @@ LLM's region, not through the LLM's inference profile. Enable Claude Haiku 5.5
 in that region. A Bedrock model of type **Small LLM** uses its own region and
 inference profile.
 
-If the provider refuses a BYOM small LLM, for example because the model isn't
-enabled for your account, the agent falls back to `auto`, and then to its
-LLM.
+If the provider reports that a BYOM small LLM isn't available, for example
+because it's retired or isn't enabled for your account, the agent uses the
+small LLM that `auto` picks, with [one exception](#limitations). On an agent
+with a built-in LLM, Cube hosts that small LLM, so short tasks then consume
+[Cube AI tokens](#billing). On an agent with a BYOM LLM, the LLM itself is the
+last resort.
 
 The agent's **Small LLM** field warns you when an agent on a BYOM LLM runs
 short tasks on a small LLM that Cube hosts, and so consumes
@@ -205,8 +209,8 @@ addresses, allowlist the addresses your agents call from:
 If calls are still refused, ask the
 [Cube support team](/admin/account-billing/support) which addresses to allowlist.
 
-A Databricks workspace must be at a public IP address. So must a custom
-endpoint, unless it uses a [private base URL](#private-base-url).
+A custom endpoint must be at a public IP address, unless it uses a
+[private base URL](#private-base-url).
 
 ### Private base URL
 
@@ -360,12 +364,6 @@ Gemini 4 Neon, Gemini 4 Hydrogen, Gemini 4 Argon and Gemini 3.8 Flash. With
 [**Enable thinking**](#extended-thinking) off, Gemini still thinks, at its low
 level, and no reasoning shows.
 
-### Databricks
-
-Requires a **Workspace** and a **Databricks Token**. Enter the workspace as a
-host name, such as `dbc-1234.cloud.databricks.com`. Cube calls it over
-`https`, and the host name must resolve to a public IP address.
-
 ### Snowflake Cortex
 
 Requires an **Account Identifier**, a **Username** and a
@@ -465,12 +463,12 @@ the other Claude models: in **Budgeted** mode, it sets the thinking budget.
 
 ## Troubleshooting
 
-### A custom endpoint or Databricks workspace doesn't save
+### A custom endpoint doesn't save
 
-Cube refuses a base URL or workspace that resolves to a private address, or
-that it can't resolve. Use a public host name. A custom endpoint on a private
-network can use a [private base URL](#private-base-url) instead. A Databricks
-workspace must be public. A base URL must start with `http://` or `https://`.
+Cube refuses a base URL that resolves to a private address, or that it can't
+resolve. Use a public host name, or a [private base URL](#private-base-url) for
+an endpoint on a private network. A base URL must start with `http://` or
+`https://`.
 
 ### A Custom OpenAI-compatible model fails with a 400 error
 
@@ -481,15 +479,39 @@ it to **Default**, which sends no `reasoning_effort`.
 
 ### Model not found
 
-Check that the model is enabled for your provider account and served in the
-model's region. On GCP Vertex AI, set the **Region** of a Gemini model to
-`global`.
+A chat fails with "This agent's model is not available from its provider", or
+with the provider's own error about the model. In **Admin → Models**, check the
+agent's model for these causes:
+
+- **The provider has retired the model.** Cube tags the retired models it knows
+  about as **Retired**. For any other model, check your provider's list of
+  retired models. Edit the model and select a current one, or
+  [assign another model](#assigning-a-model-to-an-agent) to the agent. If you
+  keep the model's name, the agents that reference it need no change.
+- **The model isn't served in its region.** Change the **Region**. On GCP
+  Vertex AI, set it to `global` for a Gemini model.
+- **The inference profile is missing or outdated.** AWS Bedrock serves some
+  models only through an inference profile. If yours is one of them, set
+  **Inference Profile ID** to a profile of that model. When the field is set,
+  Bedrock calls the profile instead of the selected model, so update it
+  whenever you change the model. Cube never tags a model with an inference
+  profile as **Retired**.
+- **A custom endpoint is wrong.** Check the **Base URL** and the **Model** name.
+- **Your provider account can't use the model.** The error can then be about
+  access, such as `AccessDeniedException` on AWS Bedrock. Enable the model for
+  your account, and give the model's credentials permission to call it.
 
 ### Rate limit errors
 
 Your model provider enforces rate limits and quotas, not Cube. Ask your
 provider to raise them, or move short tasks to a [small LLM](#small-llm) on
 another account.
+
+## Limitations
+
+- A Snowflake Cortex [small LLM](#small-llm) has no fallback: if Snowflake
+  refuses the model, short tasks fail. Set the agent's `small_llm` to another
+  model instead.
 
 [ref-ai-tokens]: /admin/account-billing/ai-tokens
 [ref-ai-tracking]: /admin/account-billing/ai-tokens#tracking-usage
