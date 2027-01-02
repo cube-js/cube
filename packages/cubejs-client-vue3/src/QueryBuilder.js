@@ -350,8 +350,13 @@ export default {
         }
       }
 
+      if (!areQueriesEqual(this.prevValidatedQuery, validatedQuery)) {
+        this.isQueryTakenAsIs = false;
+      }
+
       if (
         !this.skipHeuristics &&
+        !this.isQueryTakenAsIs &&
         !this.disableHeuristics &&
         isQueryPresent(validatedQuery) &&
         this.meta
@@ -391,6 +396,9 @@ export default {
 
       // query heuristics should only apply on query change (not applied to the initial query)
       if (this.prevValidatedQuery !== null && isQueryPresent(validatedQuery)) {
+        if (this.skipHeuristics) {
+          this.isQueryTakenAsIs = true;
+        }
         this.skipHeuristics = false;
       }
 
@@ -399,6 +407,13 @@ export default {
       }
       return validatedQuery;
     },
+  },
+
+  created() {
+    // `validatedQuery` writes to state it also reads, and Vue 3.4+ evaluates such a computed again.
+    // This flag keeps heuristics off a query that was just taken as is. It is not in `data()`
+    // because a reactive flag would itself cause one more evaluation.
+    this.isQueryTakenAsIs = false;
   },
 
   async mounted() {

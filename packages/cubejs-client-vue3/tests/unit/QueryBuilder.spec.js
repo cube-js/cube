@@ -1184,6 +1184,39 @@ describe('QueryBuilder.vue', () => {
         expect(wrapper.vm.timezone).toBe(null);
       });
     });
+    describe('heuristics', () => {
+      it('do not run for the initial query, but run for the first change after it', async () => {
+        const cube = createCubeApi();
+        jest
+          .spyOn(cube, 'request')
+          .mockImplementation(fetchMock(load))
+          .mockImplementationOnce(fetchMock(meta));
+        const stateChangeHeuristics = jest.fn((state) => state);
+
+        const wrapper = shallowMount(QueryBuilder, {
+          props: {
+            cubeApi: cube,
+            query: {
+              measures: ['Orders.count'],
+              timeDimensions: [{
+                dimension: 'Orders.createdAt',
+              }],
+            },
+            stateChangeHeuristics,
+          },
+        });
+        await flushPromises();
+
+        expect(wrapper.vm.validatedQuery.timeDimensions[0].granularity).toBeUndefined();
+        expect(stateChangeHeuristics).not.toHaveBeenCalled();
+
+        wrapper.vm.addMember('dimensions', 'Orders.status');
+        await flushPromises();
+
+        expect(stateChangeHeuristics).toHaveBeenCalled();
+        expect(stateChangeHeuristics.mock.calls[0][0].query.dimensions).toEqual(['Orders.status']);
+      });
+    });
     describe('orderMembers', () => {
       it('does not contain time dimension if granularity is set to none', async () => {
         const cube = createCubeApi();
