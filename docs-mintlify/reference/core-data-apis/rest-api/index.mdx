@@ -324,13 +324,8 @@ Set the `cache` parameter of [`/v1/load`][ref-ref-load],
 [`/v1/subscribe`][ref-ref-load] or [`/v1/cubesql`][ref-ref-cubesql] to choose how
 a query uses the [in-memory cache][ref-in-memory-cache]. Except for
 `/v1/cubesql`, you can set `cache` [in the query][ref-rest-query-format] instead,
-for example to give each query in an array its own strategy. A
-[WebSocket subscription](#websocket-transport) uses the strategy on every run.
-With `no-cache`, it runs its query every
-[`process_subscriptions_interval`][ref-process-subscriptions-interval], even when
-the `refresh_key` hasn't changed. With `stale-while-revalidate`, a subscription
-can also query the data source on every run: see [Limitations][ref-config-limitations]
-of the configuration options. The strategy is `stale-if-slow` by default:
+for example to give each query in an array its own strategy. The
+strategy is `stale-if-slow` by default:
 
 | Strategy | Description |
 | --- | --- |
@@ -368,6 +363,13 @@ flowchart TB
   Q5 -.->|<b class=yes>Yes</b>| R4
   Q5 -.->|<b class=no>No</b>| R5
 ```
+
+A [WebSocket subscription](#websocket-transport) uses the strategy on every run.
+With `no-cache`, it runs its query every
+[`process_subscriptions_interval`][ref-process-subscriptions-interval], even when
+the `refresh_key` hasn't changed. With `stale-while-revalidate`, a subscription
+can also query the data source on every run: see [Limitations][ref-config-limitations]
+of the configuration options.
 
 ## `Continue wait`
 
