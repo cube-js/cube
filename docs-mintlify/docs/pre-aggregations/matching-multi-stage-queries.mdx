@@ -41,8 +41,9 @@ Set each rollup's `time_dimension` to the one its subquery groups by:
 
 For a [rolling-window measure][ref-rolling-window], a rollup stores one value
 per period of its `granularity`, and Cube computes the window from these
-periods. So the rollup's granularity must divide each of these evenly (some
-rollups don't serve a window even then, see [Limitations](#limitations)):
+periods. So in a query that sets a granularity, the rollup's granularity must
+divide each of these evenly (some rollups don't serve a window even then, see
+[Limitations](#limitations)):
 
 - the query's granularity;
 - the unit of the window's `trailing` and `leading` intervals, not their

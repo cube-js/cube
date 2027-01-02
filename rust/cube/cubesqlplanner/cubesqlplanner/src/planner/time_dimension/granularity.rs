@@ -306,13 +306,22 @@ impl Granularity {
                 next.add_interval(&offset)?,
             ));
         }
-        let start = if self.is_predefined_granularity {
-            date.start_of(&self.granularity)?
-        } else {
-            self.align_date_to_origin(date.clone())?
-        };
+        if self.is_predefined_granularity {
+            let start = date.start_of(&self.granularity)?;
+            let next = start.add_interval(interval)?;
+            return Ok((start, next));
+        }
+        // Hours step in absolute time, while SQL bins the wall clock: step in a
+        // zone without DST changes.
+        let wall_clock =
+            |date: &QueryDateTime| QueryDateTime::from_local_date_time(Tz::UTC, date.naive_local());
+        let start = wall_clock(date)?.align_to_origin(&wall_clock(&self.origin)?, interval)?;
         let next = start.add_interval(interval)?;
-        Ok((start, next))
+        let tz = date.date_time().timezone();
+        Ok((
+            QueryDateTime::from_local_date_time(tz, start.naive_local())?,
+            QueryDateTime::from_local_date_time(tz, next.naive_local())?,
+        ))
     }
 
     /// Whether the buckets starting within `[from, to]` stand for that range. Its
@@ -512,6 +521,23 @@ mod tests {
             assert!(!covers(&grain, "UTC", "2025-01-01", "2025-01-01", now));
             assert!(!covers(&grain, "UTC", "2025-01-02", "2025-01-02", now));
             assert!(covers(&grain, "UTC", "2025-01-01", "2025-01-03", now));
+        }
+        for (origin, from, to, off_from) in [
+            ("2025-07-01", "2025-12-02", "2025-12-03", "2025-12-01"),
+            ("2025-01-01", "2025-07-02", "2025-07-03", "2025-07-03"),
+        ] {
+            let tz = "America/New_York";
+            let grain = Granularity::try_new_custom(
+                tz.parse().unwrap(),
+                "two_days".to_string(),
+                Some(origin.to_string()),
+                "48 hours".to_string(),
+                None,
+                None,
+            )
+            .unwrap();
+            assert!(covers(&grain, tz, from, to, now), "{origin}");
+            assert!(!covers(&grain, tz, off_from, to, now), "{origin}");
         }
         let day = custom("24 hours", Some("2025-01-01"), None);
         assert!(covers(
