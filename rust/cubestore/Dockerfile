@@ -52,11 +52,14 @@ FROM deps AS builder
 # Cube Store get version from his own package
 COPY cubestore/package.json package.json
 COPY cubestore/cubestore cubestore
+# Arguments of Cargo that only change how the crates of this repository are compiled. CI sets it for images that it
+# doesn't publish.
+ARG CRATES_CONFIG=
 # TODO: drop the JEMALLOC_SYS_WITH_LG_PAGE export once we are on jemalloc
 # 5.3.1+, where this is the default.
 RUN [ "$WITH_AVX2" -eq "1" ] && export RUSTFLAGS="-C target-feature=+avx2"; \
     [ "$TARGETARCH" = "arm64" ] && export JEMALLOC_SYS_WITH_LG_PAGE="16"; \
-    cargo build --release -p cubestore
+    cargo build --release -p cubestore $CRATES_CONFIG
 
 FROM debian:trixie-slim
 

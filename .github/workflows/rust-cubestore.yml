@@ -12,6 +12,7 @@ on:
       - '.github/actions/find-artifact/**'
       - '.github/actions/cubestore-deps.sh'
       - '.github/actions/cubestore-opt-level.sh'
+      - '.github/actions/rustc-no-lto.sh'
       - '.github/actions/rustc-parallel-frontend.sh'
       - '.github/actions/cubestore-image-deps/**'
       - '.github/actions/deps-archive.sh'
