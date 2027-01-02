@@ -1,0 +1,13 @@
+---
+source: cubesql/src/compile/test/test_udfs.rs
+expression: "execute_query(\"SELECT\n                x,\n                DEGREES(x) AS degrees,\n                RADIANS(x) AS radians,\n                SIGN(x) AS sign,\n                ATAN2(x, 2) AS atan2,\n                COT(x) AS cot,\n                WIDTH_BUCKET(x, 0, 10, 5) AS bucket,\n                WIDTH_BUCKET(x, 10, 0, 5) AS bucket_reversed,\n                POSITION(s IN 'äbc') AS position\n            FROM (\n                SELECT -1.0 AS x, 'b' AS s\n                UNION ALL SELECT 0.0, ''\n                UNION ALL SELECT 2.0, 'c'\n                UNION ALL SELECT 10.0, 'z'\n                UNION ALL SELECT NULL, NULL\n            ) AS t\n            ORDER BY x NULLS LAST\n            \".to_string(),\nDatabaseProtocol::PostgreSQL).await?"
+---
++------+--------------------+-----------------------+------+---------------------+----------------------+--------+-----------------+----------+
+| x    | degrees            | radians               | sign | atan2               | cot                  | bucket | bucket_reversed | position |
++------+--------------------+-----------------------+------+---------------------+----------------------+--------+-----------------+----------+
+| -1   | -57.29577951308232 | -0.017453292519943295 | -1   | -0.4636476090008061 | -0.6420926159343306  | 0      | 6               | 2        |
+| 0    | 0                  | 0                     | 0    | 0                   | inf                  | 1      | 6               | 1        |
+| 2    | 114.59155902616465 | 0.03490658503988659   | 1    | 0.7853981633974483  | -0.45765755436028577 | 2      | 5               | 3        |
+| 10   | 572.9577951308232  | 0.17453292519943295   | 1    | 1.373400766945016   | 1.5423510453569202   | 6      | 1               | 0        |
+| NULL | NULL               | NULL                  | NULL | NULL                | NULL                 | NULL   | NULL            | NULL     |
++------+--------------------+-----------------------+------+---------------------+----------------------+--------+-----------------+----------+

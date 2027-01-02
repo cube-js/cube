@@ -1,7 +1,7 @@
 use std::{
     any::type_name,
     collections::BTreeSet,
-    convert::TryInto,
+    convert::{TryFrom, TryInto},
     mem::swap,
     sync::{Arc, LazyLock},
     thread,
@@ -3606,13 +3606,27 @@ pub fn create_json_build_object_udf() -> ScalarUDF {
     )
 }
 
+// POSITION(substring IN string): 1-based character index of the first occurrence, 0 if absent
 pub fn create_position_udf() -> ScalarUDF {
     let fun = make_scalar_function(move |args: &[ArrayRef]| {
         assert!(args.len() == 2);
 
-        return Err(DataFusionError::NotImplemented(format!(
-            "POSITION is not implemented, it's a stub"
-        )));
+        let substring_arr = downcast_string_arg!(args[0], "substring", i32);
+        let string_arr = downcast_string_arg!(args[1], "string", i32);
+
+        let result = substring_arr
+            .iter()
+            .zip(string_arr.iter())
+            .map(|(substring, string)| match (substring, string) {
+                (Some(substring), Some(string)) => Some(match string.find(substring) {
+                    Some(idx) => string[..idx].chars().count() as i32 + 1,
+                    None => 0,
+                }),
+                _ => None,
+            })
+            .collect::<Int32Array>();
+
+        Ok(Arc::new(result) as ArrayRef)
     });
 
     let return_type: ReturnTypeFunction = Arc::new(move |_| Ok(Arc::new(DataType::Int32)));
@@ -3620,6 +3634,216 @@ pub fn create_position_udf() -> ScalarUDF {
     ScalarUDF::new(
         "position",
         &Signature::exact(vec![DataType::Utf8, DataType::Utf8], Volatility::Immutable),
+        &return_type,
+        &fun,
+    )
+}
+
+fn create_float64_unary_udf(name: &'static str, f: fn(f64) -> Result<f64>) -> ScalarUDF {
+    let fun = make_scalar_function(move |args: &[ArrayRef]| {
+        assert!(args.len() == 1);
+
+        let arr = downcast_primitive_arg!(args[0], name, Float64Type);
+        let result = arr
+            .iter()
+            .map(|x| x.map(f).transpose())
+            .collect::<Result<Float64Array>>()?;
+
+        Ok(Arc::new(result) as ArrayRef)
+    });
+
+    create_udf(
+        name,
+        vec![DataType::Float64],
+        Arc::new(DataType::Float64),
+        Volatility::Immutable,
+        fun,
+    )
+}
+
+const RADIANS_PER_DEGREE: f64 = std::f64::consts::PI / 180.0;
+
+/// Postgres raises an error where a float8 operation leaves the finite or nonzero range
+fn check_float64_range(input: f64, result: f64) -> Result<f64> {
+    if result.is_infinite() && input.is_finite() {
+        return Err(DataFusionError::Execution(
+            "value out of range: overflow".to_string(),
+        ));
+    }
+    if result == 0.0 && input != 0.0 {
+        return Err(DataFusionError::Execution(
+            "value out of range: underflow".to_string(),
+        ));
+    }
+    Ok(result)
+}
+
+// Same formulas as Postgres, so results match it to the last digit
+pub fn create_degrees_udf() -> ScalarUDF {
+    create_float64_unary_udf("degrees", |x| {
+        check_float64_range(x, x / RADIANS_PER_DEGREE)
+    })
+}
+
+pub fn create_radians_udf() -> ScalarUDF {
+    create_float64_unary_udf("radians", |x| {
+        check_float64_range(x, x * RADIANS_PER_DEGREE)
+    })
+}
+
+// Unlike f64::signum, Postgres returns 0 for zero (either sign) and for NaN
+pub fn create_sign_udf() -> ScalarUDF {
+    create_float64_unary_udf("sign", |x| {
+        Ok(if x > 0.0 {
+            1.0
+        } else if x < 0.0 {
+            -1.0
+        } else {
+            0.0
+        })
+    })
+}
+
+pub fn create_cot_udf() -> ScalarUDF {
+    create_float64_unary_udf("cot", |x| {
+        if x.is_infinite() {
+            return Err(DataFusionError::Execution(
+                "input is out of range".to_string(),
+            ));
+        }
+        Ok(1.0 / x.tan())
+    })
+}
+
+pub fn create_atan2_udf() -> ScalarUDF {
+    let fun = make_scalar_function(move |args: &[ArrayRef]| {
+        assert!(args.len() == 2);
+
+        let y_arr = downcast_primitive_arg!(args[0], "y", Float64Type);
+        let x_arr = downcast_primitive_arg!(args[1], "x", Float64Type);
+
+        let result = y_arr
+            .iter()
+            .zip(x_arr.iter())
+            .map(|(y, x)| match (y, x) {
+                (Some(y), Some(x)) => Some(y.atan2(x)),
+                _ => None,
+            })
+            .collect::<Float64Array>();
+
+        Ok(Arc::new(result) as ArrayRef)
+    });
+
+    create_udf(
+        "atan2",
+        vec![DataType::Float64, DataType::Float64],
+        Arc::new(DataType::Float64),
+        Volatility::Immutable,
+        fun,
+    )
+}
+
+/// Bucket of `operand` among `count` equal-width buckets spanning `low` to `high`, as in Postgres:
+/// 0 below the range, `count + 1` above it. `low > high` makes the buckets run in reverse.
+fn width_bucket(operand: f64, low: f64, high: f64, count: i64) -> Result<i32> {
+    if count <= 0 {
+        return Err(DataFusionError::Execution(
+            "count must be greater than zero".to_string(),
+        ));
+    }
+    let count = i32::try_from(count)
+        .map_err(|_| DataFusionError::Execution("integer out of range".to_string()))?;
+    if operand.is_nan() || low.is_nan() || high.is_nan() {
+        return Err(DataFusionError::Execution(
+            "operand, lower bound, and upper bound cannot be NaN".to_string(),
+        ));
+    }
+    if low.is_infinite() || high.is_infinite() {
+        return Err(DataFusionError::Execution(
+            "lower and upper bounds must be finite".to_string(),
+        ));
+    }
+    if low == high {
+        return Err(DataFusionError::Execution(
+            "lower bound cannot equal upper bound".to_string(),
+        ));
+    }
+
+    let (before_range, after_range) = if low < high {
+        (operand < low, operand >= high)
+    } else {
+        (operand > low, operand <= high)
+    };
+    if before_range {
+        return Ok(0);
+    }
+    if after_range {
+        return count
+            .checked_add(1)
+            .ok_or_else(|| DataFusionError::Execution("integer out of range".to_string()));
+    }
+
+    // Halving keeps `high - low` finite for bounds near the limits of f64
+    let fraction = if (high - low).is_finite() {
+        (operand - low) / (high - low)
+    } else {
+        (operand / 2.0 - low / 2.0) / (high / 2.0 - low / 2.0)
+    };
+    // The product can round up to `count`, which belongs to the next bucket
+    let bucket = ((count as f64) * fraction) as i32;
+    Ok(bucket.min(count - 1) + 1)
+}
+
+pub fn create_width_bucket_udf() -> ScalarUDF {
+    let fun = make_scalar_function(move |args: &[ArrayRef]| {
+        assert!(args.len() == 4);
+
+        let operand_arr = downcast_primitive_arg!(args[0], "operand", Float64Type);
+        let low_arr = downcast_primitive_arg!(args[1], "low", Float64Type);
+        let high_arr = downcast_primitive_arg!(args[2], "high", Float64Type);
+        let count_arr = cast(&args[3], &DataType::Int64)?;
+        let count_arr = downcast_primitive_arg!(count_arr, "count", Int64Type);
+
+        let result = izip!(
+            operand_arr.iter(),
+            low_arr.iter(),
+            high_arr.iter(),
+            count_arr.iter()
+        )
+        .map(|args| match args {
+            (Some(operand), Some(low), Some(high), Some(count)) => {
+                width_bucket(operand, low, high, count).map(Some)
+            }
+            _ => Ok(None),
+        })
+        .collect::<Result<Int32Array>>()?;
+
+        Ok(Arc::new(result) as ArrayRef)
+    });
+
+    let return_type: ReturnTypeFunction = Arc::new(move |_| Ok(Arc::new(DataType::Int32)));
+
+    // Postgres types the count as int4, but literal counts are Int64 here and never coerce to Int32
+    // TODO: "width_bucket" also has a two-arg variant with anyarray args
+    ScalarUDF::new(
+        "width_bucket",
+        &Signature::one_of(
+            vec![
+                TypeSignature::Exact(vec![
+                    DataType::Float64,
+                    DataType::Float64,
+                    DataType::Float64,
+                    DataType::Int32,
+                ]),
+                TypeSignature::Exact(vec![
+                    DataType::Float64,
+                    DataType::Float64,
+                    DataType::Float64,
+                    DataType::Int64,
+                ]),
+            ],
+            Volatility::Immutable,
+        ),
         &return_type,
         &fun,
     )
@@ -4457,7 +4681,6 @@ pub fn register_fun_stubs(mut ctx: SessionContext) -> SessionContext {
     register_fun_stub!(udf, "acosh", tsig = [Float64], rettyp = Float64);
     register_fun_stub!(udf, "asind", tsig = [Float64], rettyp = Float64);
     register_fun_stub!(udf, "asinh", tsig = [Float64], rettyp = Float64);
-    register_fun_stub!(udf, "atan2", tsig = [Float64, Float64], rettyp = Float64);
     register_fun_stub!(udf, "atan2d", tsig = [Float64, Float64], rettyp = Float64);
     register_fun_stub!(udf, "atand", tsig = [Float64], rettyp = Float64);
     register_fun_stub!(udf, "atanh", tsig = [Float64], rettyp = Float64);
@@ -4496,7 +4719,6 @@ pub fn register_fun_stubs(mut ctx: SessionContext) -> SessionContext {
     register_fun_stub!(udf, "convert_to", tsig = [Utf8, Utf8], rettyp = Binary);
     register_fun_stub!(udf, "cosd", tsig = [Float64], rettyp = Float64);
     register_fun_stub!(udf, "cosh", tsig = [Float64], rettyp = Float64);
-    register_fun_stub!(udf, "cot", tsig = [Float64], rettyp = Float64);
     register_fun_stub!(udf, "cotd", tsig = [Float64], rettyp = Float64);
     register_fun_stub!(udf, "current_query", argc = 0, rettyp = Utf8, vol = Stable);
     register_fun_stub!(udf, "current_role", argc = 0, rettyp = Utf8, vol = Stable);
@@ -4514,7 +4736,6 @@ pub fn register_fun_stubs(mut ctx: SessionContext) -> SessionContext {
         rettyp = Timestamp
     );
     register_fun_stub!(udf, "decode", tsig = [Utf8, Utf8], rettyp = Binary);
-    register_fun_stub!(udf, "degrees", tsig = [Float64], rettyp = Float64);
     register_fun_stub!(udf, "dexp", tsig = [Float64], rettyp = Float64);
     register_fun_stub!(udf, "div", tsig = [Float64, Float64], rettyp = Float64);
     register_fun_stub!(
@@ -5375,7 +5596,6 @@ pub fn register_fun_stubs(mut ctx: SessionContext) -> SessionContext {
     register_fun_stub!(udf, "power", tsig = [Float64, Float64], rettyp = Float64);
     register_fun_stub!(udf, "quote_literal", argc = 1, rettyp = Utf8);
     register_fun_stub!(udf, "quote_nullable", argc = 1, rettyp = Utf8);
-    register_fun_stub!(udf, "radians", tsig = [Float64], rettyp = Float64);
     register_fun_stub!(
         udf,
         "regexp_count",
@@ -5427,7 +5647,6 @@ pub fn register_fun_stubs(mut ctx: SessionContext) -> SessionContext {
         rettyp = Utf8,
         vol = Stable
     );
-    register_fun_stub!(udf, "sign", tsig = [Float64], rettyp = Float64);
     register_fun_stub!(udf, "sind", tsig = [Float64], rettyp = Float64);
     register_fun_stub!(udf, "sinh", tsig = [Float64], rettyp = Float64);
     register_fun_stub!(
@@ -5477,19 +5696,6 @@ pub fn register_fun_stubs(mut ctx: SessionContext) -> SessionContext {
         vol = Stable
     );
     register_fun_stub!(udf, "unistr", tsig = [Utf8], rettyp = Utf8);
-    // In Postgres the bucket count is int4, but integer literals are parsed as Int64 here,
-    // and Int64 is never coerced down to Int32. Accept both so that a plain literal count
-    // like "width_bucket(x, 0, 100, 10)" plans.
-    register_fun_stub!(
-        udf,
-        "width_bucket",
-        tsigs = [
-            [Float64, Float64, Float64, Int32],
-            [Float64, Float64, Float64, Int64],
-        ],
-        rettyp = Int32
-    );
-    // TODO: "width_bucket" also has a two-arg variant with anyarray args
 
     register_fun_stub!(udaf, "any_value", argc = 1);
     register_fun_stub!(udaf, "bit_and", tsigs = [[Int16], [Int32], [Int64],]);
