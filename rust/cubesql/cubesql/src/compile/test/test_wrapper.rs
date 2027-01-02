@@ -2931,7 +2931,185 @@ async fn test_wrapper_between() {
         .find_cube_scan_wrapped_sql()
         .wrapped_sql
         .sql
-        .contains("BETWEEN $1 AND $2"));
+        .contains(
+            "((${KibanaSampleDataEcommerce.order_date} >= $1) \
+            AND (${KibanaSampleDataEcommerce.order_date} < $2))"
+        ));
+}
+
+/// A `BETWEEN` on a time dimension covers all of a last day given without a time, as the date
+/// range of a regular query does, also when another condition keeps it in the SQL
+#[tokio::test]
+async fn test_wrapper_between_covers_last_day() {
+    if !Rewriter::sql_push_down_enabled() {
+        return;
+    }
+    init_testing_logger();
+
+    let date = "${KibanaSampleDataEcommerce.order_date}";
+    let covers = |low: &str, next_day: &str| {
+        (
+            format!("(({date} >= $1) AND ({date} < $2))"),
+            vec![low.to_string(), next_day.to_string()],
+        )
+    };
+    let as_written = |low: &str, high: &str| {
+        (
+            format!("{date} BETWEEN $1 AND $2"),
+            vec![low.to_string(), high.to_string()],
+        )
+    };
+    for (condition, (sql, values)) in [
+        (
+            "order_date BETWEEN '2025-09-05' AND '2025-09-05'",
+            covers("2025-09-05", "2025-09-06"),
+        ),
+        (
+            "order_date BETWEEN '2024-02-01' AND '2024-02-28'",
+            covers("2024-02-01", "2024-02-29"),
+        ),
+        (
+            "order_date BETWEEN '2025-09-05 10:00:00' AND '2025-12-31'",
+            covers("2025-09-05 10:00:00", "2026-01-01"),
+        ),
+        (
+            "order_date NOT BETWEEN '2025-09-05' AND '2025-09-05'",
+            (
+                format!("(({date} < $1) OR ({date} >= $2))"),
+                vec!["2025-09-05".to_string(), "2025-09-06".to_string()],
+            ),
+        ),
+        (
+            "NOT (order_date BETWEEN '2025-09-05' AND '2025-09-05')",
+            covers("2025-09-05", "2025-09-06"),
+        ),
+        // The end has a time, is no real date, or has no next day a data source can read
+        (
+            "order_date BETWEEN '2025-09-05' AND '2025-09-05 10:00:00'",
+            as_written("2025-09-05", "2025-09-05 10:00:00"),
+        ),
+        (
+            "order_date BETWEEN '2025-02-01' AND '2025-02-30'",
+            as_written("2025-02-01", "2025-02-30"),
+        ),
+        (
+            "order_date BETWEEN '2025-09-05' AND '9999-12-31'",
+            as_written("2025-09-05", "9999-12-31"),
+        ),
+        // Not a time dimension
+        (
+            "notes BETWEEN '2025-09-05' AND '2025-09-05'",
+            (
+                "${KibanaSampleDataEcommerce.notes} BETWEEN $1 AND $2".to_string(),
+                vec!["2025-09-05".to_string(), "2025-09-05".to_string()],
+            ),
+        ),
+    ] {
+        // Under an `OR` with a condition Cube has no filter for, nothing is a member filter
+        let query_plan = convert_select_to_query_plan(
+            format!(
+                "SELECT customer_gender FROM KibanaSampleDataEcommerce \
+                WHERE {condition} OR LOWER(customer_gender) = 'x' GROUP BY 1"
+            ),
+            DatabaseProtocol::PostgreSQL,
+        )
+        .await;
+
+        let wrapped_sql = query_plan
+            .as_logical_plan()
+            .find_cube_scan_wrapped_sql()
+            .wrapped_sql;
+        assert!(
+            wrapped_sql.sql.contains(&sql),
+            "expected {sql} for {condition}, got: {}",
+            wrapped_sql.sql
+        );
+        assert_eq!(
+            wrapped_sql.values[..2],
+            values.into_iter().map(Some).collect::<Vec<_>>(),
+            "{condition}"
+        );
+    }
+}
+
+/// A `BETWEEN` read as a value isn't a date range, so it compares as the data source does
+#[tokio::test]
+async fn test_wrapper_between_as_value_keeps_midnight() {
+    if !Rewriter::sql_push_down_enabled() {
+        return;
+    }
+    init_testing_logger();
+
+    let query_plan = convert_select_to_query_plan(
+        "SELECT CASE WHEN order_date BETWEEN '2025-09-05' AND '2025-09-05' THEN 'in' ELSE 'out' END, \
+        COUNT(*) FROM KibanaSampleDataEcommerce \
+        WHERE LOWER(customer_gender) = 'x' GROUP BY 1"
+            .to_string(),
+        DatabaseProtocol::PostgreSQL,
+    )
+    .await;
+
+    let sql = query_plan
+        .as_logical_plan()
+        .find_cube_scan_wrapped_sql()
+        .wrapped_sql
+        .sql;
+    assert!(
+        sql.contains("${KibanaSampleDataEcommerce.order_date} BETWEEN"),
+        "{}",
+        sql
+    );
+}
+
+/// The range of the outer query stays in the SQL next to a join with a ranked subquery, whose
+/// own range is a date range of a regular query. Both have to keep the same days
+#[tokio::test]
+async fn test_wrapper_between_covers_last_day_beside_ranked_join() {
+    if !Rewriter::sql_push_down_enabled() {
+        return;
+    }
+    init_testing_logger();
+
+    let range = "KibanaSampleDataEcommerce.order_date BETWEEN '2025-09-05' AND '2025-09-05'";
+    let query_plan = convert_select_to_query_plan(
+        format!(
+            r#"
+            SELECT
+                CASE WHEN r.customer_gender IS NULL THEN 'Other'
+                    ELSE KibanaSampleDataEcommerce.customer_gender END AS g,
+                MEASURE(KibanaSampleDataEcommerce.sumPrice)
+            FROM KibanaSampleDataEcommerce
+            LEFT JOIN (
+                SELECT customer_gender FROM (
+                    SELECT
+                        KibanaSampleDataEcommerce.customer_gender AS customer_gender,
+                        ROW_NUMBER() OVER (
+                            ORDER BY MEASURE(KibanaSampleDataEcommerce.sumPrice) DESC
+                        ) AS __rank
+                    FROM KibanaSampleDataEcommerce
+                    WHERE {range}
+                    GROUP BY KibanaSampleDataEcommerce.customer_gender
+                ) AS ranked
+                WHERE __rank <= 3
+            ) AS r ON KibanaSampleDataEcommerce.customer_gender = r.customer_gender
+            WHERE {range}
+            GROUP BY 1
+            "#
+        ),
+        DatabaseProtocol::PostgreSQL,
+    )
+    .await;
+
+    let sql = query_plan
+        .as_logical_plan()
+        .find_cube_scan_wrapped_sql()
+        .wrapped_sql
+        .sql;
+    let date = r"\$\{KibanaSampleDataEcommerce\.order_date\}";
+    let outer_range =
+        Regex::new(&format!(r"\(\({date} >= \$\d+\) AND \({date} < \$\d+\)\)")).unwrap();
+    assert!(outer_range.is_match(&sql), "{}", sql);
+    assert!(!sql.contains("BETWEEN"), "{}", sql);
 }
 
 #[tokio::test]

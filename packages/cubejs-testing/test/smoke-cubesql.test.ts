@@ -988,6 +988,23 @@ filter_subq AS (
       expect(res.rows).toMatchSnapshot('timestamps');
     });
 
+    test('date range covers its last day next to any other filter', async () => {
+      const ids = async (where: string) => {
+        const res = await connection.query(
+          `SELECT id FROM OrdersByTime WHERE ${where} GROUP BY 1 ORDER BY 1`
+        );
+        return res.rows.map(({ id }) => Number(id));
+      };
+      const range = 'createdAt BETWEEN \'2024-01-05\' AND \'2024-01-05\'';
+      // Cube has no member filter for this condition, so all of them stay in the SQL
+      const other = 'LOWER(status) <> \'x\'';
+
+      expect(await ids(range)).toEqual([2, 3]);
+      expect(await ids(`${range} AND ${other}`)).toEqual([2, 3]);
+      expect(await ids(`(${range} OR LOWER(status) = 'x')`)).toEqual([2, 3]);
+      expect(await ids(`NOT (${range}) AND ${other}`)).toEqual([1, 4]);
+    });
+
     test('query views with deep joins', async () => {
       const query = `
       SELECT
