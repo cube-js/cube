@@ -973,8 +973,9 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
   `400`, and [`cubeSqlStream`](#cubesqlstream) throws an error. Use a second client
   with the default transport for them.
 - With [`WebSocketTransport`][ref-ws-transport], `networkErrorRetries` has no effect.
-  While Cube is unreachable, the transport keeps reconnecting, with a delay that grows
-  to 10 seconds, and calls stay pending until it succeeds.
+  If a working connection closes during a call or a subscription, the transport
+  reconnects right away. While Cube is unreachable, it keeps trying, with a delay
+  between attempts that grows to 10 seconds, and calls stay pending until it succeeds.
 - `stage()` and `timeElapsed()` of [`ProgressResult`](#progressresult) return
   `undefined`, because Cube doesn't send the progress of the query. To show the elapsed
   time, measure it from when you call [`load`](#load).

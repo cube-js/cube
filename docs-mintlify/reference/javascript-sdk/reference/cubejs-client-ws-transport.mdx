@@ -65,10 +65,9 @@ The transport closes its connection. If a subscription is active or a request is
 
 ### `close`
 
-Closes the connection, for example when the user signs out. First unsubscribe from
-every subscription, and wait for every other request, such as a `load`, to finish:
-while a subscription is active or a request is pending, the transport
-[reconnects][ref-core-reconnect]. A request after `close` also opens a new connection.
+Closes the connection, for example when the user signs out. Unsubscribe from
+every subscription first: while a subscription is active or a request, such as a
+`load`, is pending, the transport [reconnects][ref-core-reconnect]. A request after `close` also opens a new connection.
 
 ```javascript
 await subscription.unsubscribe()
