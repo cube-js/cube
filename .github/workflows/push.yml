@@ -766,7 +766,7 @@ jobs:
           name: coverage-integration-${{ matrix.db }}-${{ matrix.use_tesseract_sql_planner }}
           path: ./combined-integration-${{ matrix.db }}-${{ matrix.use_tesseract_sql_planner }}.lcov
       # On master, only one job at a time can use the Firebolt engine. In jobs of their own, these runs would
-      # wait for each other's checkout, install and compilation too. They run even if the tests above fail.
+      # wait for each other's setup too. They run even if the tests above fail.
       - name: Install Node.js 26.x for Firebolt
         if: &more-firebolt ${{ !cancelled() && matrix.db == 'firebolt' && steps.tests.outcome != 'skipped' }}
         uses: actions/setup-node@v7
