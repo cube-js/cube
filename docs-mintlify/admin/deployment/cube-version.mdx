@@ -73,9 +73,9 @@ the [production environment][ref-environments-prod] or the next change to its
 settings, such as an environment variable. Auto-upgrade never moves to a new
 minor or major version.
 
-The **Version** drop-down lists the newest version in each channel and, marked
-**previous**, the versions a deployment in your account ran in the last 6
-months.
+The **Version** drop-down lists the newest version in the selected channel and,
+marked **previous**, the versions a deployment in your account ran in the last
+6 months.
 
 ## Change the version {#changing-the-version}
 
@@ -166,15 +166,16 @@ can tell why from which controls are disabled:
   channel can't be switched.
 - All three controls are disabled, with an upgrade button next to **Update
   channel**: Cube doesn't manage the version, but your plan doesn't include the
-  **Update channels** feature. The button names the plan that does. The
-  deployment keeps the version it runs. It upgrades to each new patch version
-  while [Auto-upgrade](#auto-upgrade) is on, and to a supported version when it
-  falls below the [minimum supported version](#minimum-supported-version).
+  **Update channels** feature. Hover over the button to see which plan does.
+  The deployment keeps the version it runs. It upgrades to each new patch
+  version while [Auto-upgrade](#auto-upgrade) is on, and to a supported version
+  when it falls below the [minimum supported
+  version](#minimum-supported-version).
 
-<Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3f911be1-d0f0-478f-aab6-b243c095eafc/-/format/auto/-/quality/smart/deployment-managed-version-light.png" alt="Settings → General with the Update channel switch, the Version drop-down and the Auto-upgrade toggle disabled, and the upgrade button next to Update channel naming the plan" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/83f47427-d2b3-4f34-9f29-442f06d5edd6/-/format/auto/-/quality/smart/deployment-managed-version-dark.png" alt="Settings → General with the Update channel switch, the Version drop-down and the Auto-upgrade toggle disabled, and the upgrade button next to Update channel naming the plan" />
-</Frame>
+  <Frame>
+    <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3f911be1-d0f0-478f-aab6-b243c095eafc/-/format/auto/-/quality/smart/deployment-managed-version-light.png" alt="Settings → General with the Update channel switch, the Version drop-down and the Auto-upgrade toggle disabled, and the tooltip of the upgrade button next to Update channel naming the plan" />
+    <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/83f47427-d2b3-4f34-9f29-442f06d5edd6/-/format/auto/-/quality/smart/deployment-managed-version-dark.png" alt="Settings → General with the Update channel switch, the Version drop-down and the Auto-upgrade toggle disabled, and the tooltip of the upgrade button next to Update channel naming the plan" />
+  </Frame>
 
 ## Minimum supported version
 
@@ -187,20 +188,26 @@ off:
    support** notice with the upgrade date. A notice for a security fix says
    so. It arrives in the [inbox][ref-inbox], and by email unless they turned
    off **End of support** in [Preferences][ref-preferences-notifications].
+
+   <Frame>
+     <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1c5e457b-1010-4f42-85dd-8d738f228bc6/-/format/auto/-/quality/smart/deployment-end-of-support-light.png" alt="End of support notice in the inbox with the deployment, its Cube version, the upgrade date and the Go to settings button" />
+     <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/be701978-a680-4381-b05f-ab14a70b0768/-/format/auto/-/quality/smart/deployment-end-of-support-dark.png" alt="End of support notice in the inbox with the deployment, its Cube version, the upgrade date and the Go to settings button" />
+   </Frame>
+
 2. It sends a second notice 15 days before that date and a third one day
    before.
-3. On that date, it upgrades the deployment, as if you had [changed the
-   version](#changing-the-version) yourself.
+3. On that date, it upgrades the deployment to the newest version in its update
+   channel, as if you had [changed the version](#changing-the-version)
+   yourself, and turns **Auto-upgrade** on.
 
-<Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1c5e457b-1010-4f42-85dd-8d738f228bc6/-/format/auto/-/quality/smart/deployment-end-of-support-light.png" alt="End of support notice in the inbox with the deployment, its Cube version, the upgrade date and the Go to settings button" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/be701978-a680-4381-b05f-ab14a70b0768/-/format/auto/-/quality/smart/deployment-end-of-support-dark.png" alt="End of support notice in the inbox with the deployment, its Cube version, the upgrade date and the Go to settings button" />
-</Frame>
+To avoid the forced upgrade, switch to a supported version yourself before the
+date. The newest version in the channel is always supported. If you later switch
+back to a version below the minimum, the notices start again.
 
-To avoid the forced upgrade, change the version yourself before the date. If
-you later switch back to a version below the minimum, the notices start again.
-Deployments whose [version Cube manages](#versions-that-cube-manages) don't get
-these notices.
+If **Version** is disabled because your plan doesn't include **Update
+channels**, upgrade your plan to change the version, or let Cube upgrade the
+deployment on that date. Deployments whose [version Cube
+manages](#versions-that-cube-manages) don't get these notices.
 
 
 [ref-general]: /admin/deployment/settings#general

@@ -163,7 +163,7 @@ channels. A version that `versions` doesn't list is refused. `cube deployments s
 DEPLOYMENT_ID` shows the channel and version in effect.
 
 Cube redeploys the current build on the new version (see
-[Changing the version](/admin/deployment/cube-version#changing-the-version)). A switch across Cube v1.7.0, in
+[Change the version](/admin/deployment/cube-version#changing-the-version)). A switch across Cube v1.7.0, in
 either direction, may also start a new build, because a build from one side of v1.7.0 doesn't run
 on the other. After such a switch, wait for the build and its rollout before you query the deployment,
 as in the last step of [Deploy a project](#deploy-a-project).
@@ -302,7 +302,8 @@ cube deployments versions DEPLOYMENT_ID
 
 ### `deployments delete` {#deployments-delete}
 
-Deletes a deployment, with its settings, environment variables, builds and data model.
+Deletes a deployment, with its data model, workbooks, dashboards, automations, settings,
+environment variables and builds.
 
 ```bash
 cube deployments delete DEPLOYMENT_ID
