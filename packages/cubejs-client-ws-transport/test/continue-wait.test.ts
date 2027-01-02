@@ -81,6 +81,18 @@ describe('Continue wait', () => {
     expect(requests).toHaveLength(1);
   });
 
+  it('load() with `subscribe: true` repeats after a result only on the heartbeat', async () => {
+    onRequest = reply => reply(loadResponse);
+
+    const subscription: any = createApi(1).load(query, { subscribe: true }, () => undefined);
+    await sleep(800);
+    expect(requests).toHaveLength(1);
+
+    await sleep(800);
+    await subscription.unsubscribe();
+    expect(requests).toHaveLength(2);
+  });
+
   it('subscribe() leaves running the query again to the server', async () => {
     onRequest = (reply) => {
       reply(continueWait);
