@@ -20,6 +20,7 @@ import { DriverFactory } from './DriverFactory';
 import { PreAggTableToTempTableNames, QueryCache, QueryWithParams } from './QueryCache';
 import { ContinueWaitError } from './ContinueWaitError';
 import { withLargeStreamWarning } from './StreamObjectsCounter';
+import { tableNamesRegExp } from './utils';
 import {
   getStructureVersion,
   InvalidationKeys,
@@ -770,8 +771,8 @@ export class PreAggregationLoader {
       loadSql,
       this.preAggregationsTablesToTempTables,
     ).replace(
-      this.preAggregation.tableName,
-      targetTableName
+      tableNamesRegExp([this.preAggregation.tableName]),
+      () => targetTableName
     );
     const queryOptions = this.queryOptions(invalidationKeys, query, params, targetTableName, newVersionEntry);
     this.logExecutingSql(queryOptions);
@@ -930,8 +931,8 @@ export class PreAggregationLoader {
         loadSql,
         this.preAggregationsTablesToTempTables,
       ).replace(
-        this.preAggregation.tableName,
-        sourceTableName
+        tableNamesRegExp([this.preAggregation.tableName]),
+        () => sourceTableName
       );
       const queryOptions = this.queryOptions(invalidationKeys, query, params, targetTableName, newVersionEntry);
       this.logExecutingSql(queryOptions);

@@ -47,6 +47,16 @@ describe('QueryCache.replacePreAggregationTableNamesInSql', () => {
     expect(result).toBe('SELECT * FROM pa.rollup10_ccc_ddd_222 JOIN pa.rollup1_aaa_bbb_111');
   });
 
+  test('leaves a longer name that starts with a table name as it is', () => {
+    const result = QueryCache.replacePreAggregationTableNamesInSql(
+      'CREATE TABLE pa.orders_main_monthly20240401 AS SELECT * FROM pa.orders_main AS "orders" JOIN pa.orders_main20240401 JOIN `pa.orders_main`',
+      [['pa.orders_main', { targetTableName: 'pa.orders_main_aaa_bbb_111' }]],
+    );
+    expect(result).toBe(
+      'CREATE TABLE pa.orders_main_monthly20240401 AS SELECT * FROM pa.orders_main_aaa_bbb_111 AS "orders" JOIN pa.orders_main20240401 JOIN `pa.orders_main_aaa_bbb_111`'
+    );
+  });
+
   test('returns query as is for empty replacements', () => {
     const result = QueryCache.replacePreAggregationTableNamesInSql('SELECT 1', []);
     expect(result).toBe('SELECT 1');

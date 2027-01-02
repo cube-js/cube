@@ -73,6 +73,14 @@ class MockDriver {
     this.tables.push(quotedTableName);
   }
 
+  public capabilities() {
+    return {};
+  }
+
+  public async uploadTableWithIndexes(table: string, columns: TableStructure) {
+    this.createTable(table, columns);
+  }
+
   public readOnly() {
     return false;
   }
@@ -645,6 +653,25 @@ describe('PreAggregations', () => {
       expect(source.tables).toEqual([]);
       expect(cubeStore.tables).toEqual([PreAggregations.targetTableName(newVersionEntry)]);
     });
+  });
+
+  // BigQuery's load SQL is only the SELECT, so the pre-aggregation's own name isn't in it
+  test.each([false, true])('reads an original_sql pre-aggregation with a longer name in a load SQL without CREATE TABLE (external: %p)', async (external) => {
+    const description = (tableName: string, sql: string, overrides: Partial<PreAggregationDescription>) => partialMock<PreAggregationDescription>({
+      preAggregationsSchema: 'stb_pre_aggregations', tableName, loadSql: [sql, []], sql: [sql, []], invalidateKeyQueries: [], ...overrides,
+    });
+
+    await createPreAggregations({ externalDriverFactory: mockExternalDriverFactory! }).loadAllPreAggregationsIfNeeded({
+      preAggregations: [
+        description('stb_pre_aggregations.orders_main_raw', 'SELECT * FROM orders', { type: 'originalSql' }),
+        description('stb_pre_aggregations.orders_main', 'SELECT count(*) FROM stb_pre_aggregations.orders_main_raw', { type: 'rollup', external }),
+      ],
+      requestId: 'longer-original-sql-name',
+    });
+
+    const [source] = mockDriver!.tables;
+    expect(source).toMatch(/^stb_pre_aggregations\.orders_main_raw_\w+$/);
+    expect(mockDriver!.executedQueries).toContain(`SELECT count(*) FROM ${source}`);
   });
 
   describe('isPartitionExist', () => {
@@ -1670,6 +1697,27 @@ describe('PreAggregations', () => {
       await expect(loader.getInvalidationKeyValues([start, end])).resolves.toEqual([]);
 
       expect(convert).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('partitionPreAggregationDescription', () => {
+    test('leaves the longer name of the pre-aggregation it is built from as it is', () => {
+      const select = 'SELECT sum(amount) FROM pa.orders_main_raw AS "orders"';
+      const loader = createLoader({
+        tableName: 'pa.orders_main',
+        partitionGranularity: 'month',
+        loadSql: [`CREATE TABLE pa.orders_main AS ${select}`, []],
+        sql: [select, []],
+        previewSql: ['SELECT * FROM pa.orders_main LIMIT 1000', []],
+      });
+      const range: QueryDateRange = ['2024-04-01T00:00:00.000', '2024-04-30T23:59:59.999'];
+
+      const { tableName, loadSql, sql, previewSql } = loader.partitionPreAggregationDescription(range, range);
+
+      expect(tableName).toBe('pa.orders_main20240401');
+      expect(loadSql[0]).toBe(`CREATE TABLE pa.orders_main20240401 AS ${select}`);
+      expect(sql?.[0]).toBe(select);
+      expect(previewSql?.[0]).toBe('SELECT * FROM pa.orders_main20240401 LIMIT 1000');
     });
   });
 
