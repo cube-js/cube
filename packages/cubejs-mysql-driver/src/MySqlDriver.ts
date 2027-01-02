@@ -7,6 +7,8 @@
 import {
   getEnv,
   assertDataSource,
+  CancelablePromise,
+  decorateWithCancel,
   Pool,
 } from '@cubejs-backend/shared';
 import mysql, { ConnectionOptions, QueryOptions } from 'mysql2';
@@ -69,6 +71,36 @@ const MySqlToGenericType: Record<string, GenericDataBaseType> = {
   'tinyint unsigned': 'int',
 };
 
+type OnStatementStart = (query: string, values?: unknown[]) => void;
+
+const PROCESS_LIST_INFO_MAX_BYTES = 65535;
+
+const trimStatement = (sql: string) => {
+  let end = sql.length;
+  while (end > 0 && /[;\s]/.test(sql[end - 1])) {
+    end--;
+  }
+  return sql.slice(0, end).trimStart();
+};
+
+/**
+ * Tells if `info` of the process list shows `sql`. It has no whitespace around a statement and no
+ * semicolons after it, has `?` for a 4-byte character, and is cut to a limit. MySQL 5.6 cuts it at
+ * the first 4-byte character: too little to tell the statement from a similar one, so it's no match.
+ */
+const isShownAs = (sql: string, info: string): boolean => {
+  const shown = (text: string) => text.replace(/[\u{10000}-\u{10FFFF}]/gu, '?');
+  const statement = trimStatement(sql);
+  const bytes = Buffer.from(statement);
+
+  if (bytes.length <= PROCESS_LIST_INFO_MAX_BYTES) {
+    return trimStatement(info) === shown(statement);
+  }
+
+  // The cut can split a character, so the last ones are left out
+  return info.startsWith(shown(bytes.subarray(0, PROCESS_LIST_INFO_MAX_BYTES).toString()).slice(0, -4));
+};
+
 export interface MySqlDriverConfiguration extends ConnectionOptions {
   readOnly?: boolean,
   loadPreAggregationWithoutMetaLock?: boolean,
@@ -83,6 +115,7 @@ interface MySQLConnection {
   connect: any;
   on: any;
   destroy: any;
+  format: (sql: string, values?: unknown[]) => string;
 }
 
 /**
@@ -234,37 +267,87 @@ export class MySqlDriver extends BaseDriver implements DriverInterface {
     return !!this.config.readOnly;
   }
 
-  protected withConnection(fn: (conn: MySQLConnection) => Promise<any>) {
-    const self = this;
-    const connectionPromise = this.pool.acquire();
-
+  /**
+   * Cancelling stops the statement that `fn` passed to `onStart` right before it sent it, in MySQL.
+   */
+  protected withConnection<T>(fn: (conn: MySQLConnection, onStart?: OnStatementStart) => Promise<T>): CancelablePromise<T> {
     let cancelled = false;
-    const cancelObj: any = {};
+    let settled = false;
+    let running: { connectionId: number, sql: () => string } | undefined;
+    let killing: Promise<void> | undefined;
+    let mayBeKilled = false;
 
-    const promise: any = connectionPromise.then(async conn => {
-      const [{ connectionId }] = await conn.execute('select connection_id() as connectionId');
-      cancelObj.cancel = async () => {
-        cancelled = true;
-        await self.withConnection(async processConnection => {
-          await processConnection.execute(`KILL ${connectionId}`);
+    const throwIfCancelled = () => {
+      if (cancelled) {
+        throw new Error('Query cancelled');
+      }
+    };
+
+    const run = async (): Promise<T> => {
+      const conn = await this.pool.acquire();
+
+      try {
+        throwIfCancelled();
+        const [{ connectionId }] = await conn.execute('select connection_id() as connectionId');
+        throwIfCancelled();
+
+        const result = await fn(conn, (query, values) => {
+          throwIfCancelled();
+          running = { connectionId, sql: () => conn.format(query, values) };
         });
-      };
-      return fn(conn)
-        .then(res => this.pool.release(conn).then(() => {
-          if (cancelled) {
-            throw new Error('Query cancelled');
-          }
-          return res;
-        }))
-        .catch((err) => this.pool.release(conn).then(() => {
-          if (cancelled) {
-            throw new Error('Query cancelled');
-          }
-          throw err;
-        }));
+        throwIfCancelled();
+        return result;
+      } catch (e) {
+        throwIfCancelled();
+        throw e;
+      } finally {
+        settled = true;
+        // The next query on this connection must not be the one that a late KILL hits
+        await killing?.catch(() => undefined);
+        await (mayBeKilled ? this.pool.destroy(conn) : this.pool.release(conn));
+      }
+    };
+
+    return decorateWithCancel(run(), async () => {
+      // `cancelCombinator` cancels every saved promise, finished ones included
+      if (settled) {
+        return;
+      }
+
+      cancelled = true;
+      if (running) {
+        mayBeKilled = true;
+        // The queue cancels again after a failure, which then needs a new attempt
+        killing ??= this.killQuery(running.connectionId, running.sql()).catch((e) => {
+          killing = undefined;
+          throw e;
+        });
+        await killing;
+      }
     });
-    promise.cancel = () => cancelObj.cancel();
-    return promise;
+  }
+
+  /**
+   * Uses a connection of its own: the pool may have none left because of the queries to cancel.
+   */
+  protected async killQuery(connectionId: number, sql: string): Promise<void> {
+    // eslint-disable-next-line no-underscore-dangle
+    const conn: MySQLConnection = await (<any> this.pool)._factory.create();
+
+    try {
+      // Behind a load balancer or a proxy, the id can belong to somebody else's query
+      const [process] = await conn.execute(
+        'SELECT info AS info FROM information_schema.processlist WHERE id = ?',
+        [connectionId]
+      );
+      if (!isShownAs(sql, process?.info || '')) {
+        throw new Error(`Can't stop the query: connection ${connectionId} doesn't run it`);
+      }
+      await conn.execute(`KILL ${connectionId}`);
+    } finally {
+      // eslint-disable-next-line no-underscore-dangle
+      await (<any> this.pool)._factory.destroy(conn);
+    }
   }
 
   public async testConnection() {
@@ -287,10 +370,12 @@ export class MySqlDriver extends BaseDriver implements DriverInterface {
     return super.createTable(quotedTableName, columns);
   }
 
-  public async query(query: string, values: unknown[]) {
-    return this.withConnection(async (conn) => {
+  // Not `async`: QueryCache registers the returned promise's `cancel`, which a new promise would drop
+  public query(query: string, values: unknown[]): Promise<any> {
+    return this.withConnection(async (conn, onStart) => {
       await this.setTimeZone(conn);
 
+      onStart?.(query, values);
       return conn.execute(query, values);
     });
   }
@@ -385,14 +470,16 @@ export class MySqlDriver extends BaseDriver implements DriverInterface {
     });
   }
 
-  public async downloadQueryResults(query: string, values: unknown[], options: DownloadQueryResultsOptions) {
+  // Not `async`, for the same reason as `query()`
+  public downloadQueryResults(query: string, values: unknown[], options: DownloadQueryResultsOptions): Promise<any> {
     if ((options || {}).streamImport) {
       return this.stream(query, values, options);
     }
 
-    return this.withConnection(async (conn) => {
+    return this.withConnection(async (conn, onStart) => {
       await this.setTimeZone(conn);
 
+      onStart?.(query, values);
       return new Promise((resolve, reject) => {
         conn.query(query, values, (err: any, rows: any, fields: any) => {
           if (err) {

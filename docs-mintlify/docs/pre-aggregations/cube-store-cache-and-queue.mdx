@@ -278,10 +278,11 @@ the instance that runs the query has died, Cube can't cancel it. If the instance
 is still alive, whether the query stops depends on the driver and the kind of
 query:
 
-- **Athena, ClickHouse and Snowflake:** the instance cancels the query on its
-  next heartbeat. Pre-aggregation builds, streamed queries and the queries that
-  [lambda pre-aggregations](/docs/pre-aggregations/lambda-pre-aggregations) send
-  to the data source may keep running.
+- **Athena, ClickHouse, MySQL and Snowflake:** the instance cancels the query on
+  its next heartbeat. Pre-aggregation builds, streamed queries and the queries
+  that [lambda pre-aggregations](/docs/pre-aggregations/lambda-pre-aggregations)
+  send to the data source may keep running. So may MySQL queries sent through a
+  [proxy or a load-balanced endpoint](/admin/connect-to-data/data-sources#limitations).
 - **Other drivers, such as Postgres:** the query usually keeps running.
 
 Postgres, Snowflake and some other data sources stop a query that keeps running
