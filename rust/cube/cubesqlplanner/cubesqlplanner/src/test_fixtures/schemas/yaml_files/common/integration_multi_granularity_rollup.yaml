@@ -83,6 +83,16 @@ cubes:
           type: to_date
           granularity: month
 
+      - name: amount_rank_all_time
+        type: rank
+        multi_stage: true
+        order_by:
+          - sql: "{amount}"
+            dir: desc
+        filter:
+          exclude:
+            - activity.cohort_date
+
       - name: amount_month_ago
         type: number
         multi_stage: true

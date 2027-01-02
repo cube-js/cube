@@ -1167,3 +1167,20 @@ async fn every_range_on_a_time_dimension_is_checked() {
         }
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn range_a_measure_excludes_is_not_checked() {
+    let query = indoc! {r#"
+        measures:
+          - activity.amount_rank_all_time
+        time_dimensions:
+          - dimension: activity.cohort_date
+            granularity: month
+            dateRange: ["2024-12-17", "2025-01-16"]
+        order:
+          - id: activity.cohort_date
+    "#};
+    if let Some((rollup, source)) = rollup_vs_source(query, "non_strict_month").await {
+        assert_eq!(rollup, source);
+    }
+}

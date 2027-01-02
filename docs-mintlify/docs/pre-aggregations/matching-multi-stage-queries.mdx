@@ -21,7 +21,10 @@ The inner stage of a multi-stage measure groups by the dimensions in its
 measure that averages `{revenue}` with `include: [customer_id]` needs a rollup
 that stores `revenue` by `status` and `customer_id` to serve a query by `status`.
 The inner stage also applies the filters in the measure's
-[`filter.include`][ref-filter], so store the members they filter by.
+[`filter.include`][ref-filter], so store the members they filter by. An
+`inDateRange` filter in `filter.include` that isn't inside an `or` follows the
+rules for a query's [date range][ref-matching-date-range], not the rules for date
+filters.
 
 The rollups that serve one query need the same [`external`][ref-external] value.
 If the first matches differ, Cube looks for a match for every subquery among the

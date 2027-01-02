@@ -294,30 +294,32 @@ impl Granularity {
         &self,
         date: &QueryDateTime,
     ) -> Result<(QueryDateTime, QueryDateTime), CubeError> {
+        // SQL works on the wall clock, while hours are added in absolute time
+        // here: compute in a zone without DST changes.
+        let wall_clock =
+            |date: &QueryDateTime| QueryDateTime::from_local_date_time(Tz::UTC, date.naive_local());
         let interval = &self.granularity_interval;
-        if let (true, Some(offset)) = (self.is_natural_aligned, &self.granularity_offset) {
+        let local = wall_clock(date)?;
+        let (start, next) = if self.is_predefined_granularity {
+            let start = local.start_of(&self.granularity)?;
+            let next = start.add_interval(interval)?;
+            (start, next)
+        } else if let (true, Some(offset)) = (self.is_natural_aligned, &self.granularity_offset) {
             // Stepping from the origin would keep a day clamped by a short month.
             let offset = offset.parse::<SqlInterval>()?;
-            let truncated = date
+            let truncated = local
                 .sub_interval(&offset)?
                 .start_of(&interval.min_granularity()?)?;
             let next = truncated.add_interval(interval)?;
-            return Ok((
+            (
                 truncated.add_interval(&offset)?,
                 next.add_interval(&offset)?,
-            ));
-        }
-        if self.is_predefined_granularity {
-            let start = date.start_of(&self.granularity)?;
+            )
+        } else {
+            let start = local.align_to_origin(&wall_clock(&self.origin)?, interval)?;
             let next = start.add_interval(interval)?;
-            return Ok((start, next));
-        }
-        // Hours step in absolute time, while SQL bins the wall clock: step in a
-        // zone without DST changes.
-        let wall_clock =
-            |date: &QueryDateTime| QueryDateTime::from_local_date_time(Tz::UTC, date.naive_local());
-        let start = wall_clock(date)?.align_to_origin(&wall_clock(&self.origin)?, interval)?;
-        let next = start.add_interval(interval)?;
+            (start, next)
+        };
         let tz = date.date_time().timezone();
         Ok((
             QueryDateTime::from_local_date_time(tz, start.naive_local())?,
@@ -580,6 +582,24 @@ mod tests {
                 expected,
                 "{interval} {offset} {from} {to}"
             );
+        }
+        // Clocks go back on November 1, 2026.
+        let tz = "America/New_York";
+        let six_hours = Granularity::try_new_custom(
+            tz.parse().unwrap(),
+            "six_hours".to_string(),
+            None,
+            "1 month".to_string(),
+            Some("6 hours".to_string()),
+            None,
+        )
+        .unwrap();
+        for (from, to, expected) in [
+            ("2026-10-01T06:00:00.000", "2026-11-01T05:59:59.999", true),
+            ("2026-11-01T06:00:00.000", "2026-12-01T05:59:59.999", true),
+            ("2026-11-02T06:00:00.000", "2026-12-01T05:59:59.999", false),
+        ] {
+            assert_eq!(covers(&six_hours, tz, from, to, now), expected, "{from}");
         }
     }
 

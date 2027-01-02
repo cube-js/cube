@@ -440,20 +440,19 @@ impl<'a> DimensionMatcher<'a> {
                 _ => None,
             };
             // A non-strict range still has to be about the periods that start in
-            // it, or a coarse column answers for rows outside of it.
-            let non_strict_ranges =
-                match (date_range.as_deref(), self.read_ranges.get(&base_symbol_id)) {
-                    (Some([from, to]), None) if non_strict => vec![(from.clone(), to.clone())],
-                    // The series of a window reads whole periods around its range.
-                    (Some(_), Some(ranges)) if non_strict => ranges
-                        .iter()
-                        .filter_map(|range| match range {
-                            ReadRange::Dates(from, to) => Some((from.clone(), to.clone())),
-                            ReadRange::Window => None,
-                        })
-                        .collect(),
-                    _ => vec![],
-                };
+            // it, or a coarse column answers for rows outside of it. Only the
+            // filters count: a measure can drop the one of the time dimension.
+            let non_strict_ranges = match self.read_ranges.get(&base_symbol_id) {
+                Some(ranges) if non_strict && date_range.is_some() => ranges
+                    .iter()
+                    .filter_map(|range| match range {
+                        ReadRange::Dates(from, to) => Some((from.clone(), to.clone())),
+                        // The series of a window reads whole periods around its range.
+                        ReadRange::Window => None,
+                    })
+                    .collect(),
+                _ => vec![],
+            };
             let now = QueryDateTime::new(Utc::now().with_timezone(&tz));
             let shift = self
                 .time_shifts
