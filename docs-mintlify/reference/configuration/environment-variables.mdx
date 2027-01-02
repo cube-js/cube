@@ -3128,6 +3128,8 @@ cached query results, raise
 Pre-aggregations are limited only by disk space, unless you set
 [`CUBESTORE_MAX_DISK_SPACE_GB`](#cubestore_max_disk_space_gb) or
 [`CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`](#cubestore_max_disk_space_per_worker_gb).
+To store more than fits on the disks of the workers, set
+[`CUBESTORE_LOCAL_FILES_EVICTION`](#cubestore_local_files_eviction).
 
 In development mode, Cube starts its own Cube Store and passes it Cube's
 environment, `CUBESTORE_*` variables included, except that it always sets
@@ -3341,6 +3343,10 @@ If `true`, a worker downloads the files of all partitions it owns when it
 starts, in the background, so later queries don't wait for downloads. If
 `false`, a restarted worker starts with fewer downloads, and a query waits for
 the files it needs that aren't downloaded yet.
+
+With [`CUBESTORE_LOCAL_FILES_EVICTION`](#cubestore_local_files_eviction), a worker
+downloads the newest partitions first and can
+[stop before it has all of them](/docs/pre-aggregations/cube-store-architecture#local-files-eviction).
 
 | Possible values | Default |
 | --------------- | ------- |
@@ -3617,6 +3623,28 @@ keeps its files. Without it, Cube Store uses the root of the bucket.
 | --------------- | ------- |
 | A path prefix   | None    |
 
+### `CUBESTORE_LOCAL_FILES_EVICTION`
+
+If `true`, each node removes local copies of files that are also in remote storage when
+its disk is nearly full, or when it nears its limit if you set one. It downloads them again
+when a query needs them. Use it when workers
+have less disk space than the pre-aggregations need. See
+[Keep only recently used files on disk](/docs/pre-aggregations/cube-store-architecture#local-files-eviction).
+
+If you set [`CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`](#cubestore_max_disk_space_per_worker_gb),
+it then limits what a node has in its data directory, and builds don't fail when more is
+stored.
+
+It has no effect:
+
+- Without remote storage.
+- If [`CUBESTORE_NO_UPLOAD`](#cubestore_no_upload) is set.
+- If [`CUBESTORE_REMOTE_DIR`](#cubestore_remote_dir) is the data directory or contains it.
+
+| Possible values | Default |
+| --------------- | ------- |
+| `true`, `false` | `false` |
+
 ### `CUBESTORE_MAX_DISK_SPACE_GB`
 
 The maximum size, in GiB, of the data stored across all workers. Past it,
@@ -3634,10 +3662,14 @@ Past it, a build that writes to that worker fails. See [storage
 limits][ref-cubestore-storage-limits]. `0` turns the limit off.
 
 The [files of Iceberg and Hive tables that a node keeps on its disk][ref-cubestore-iceberg-files]
-can use what the partitions on that disk leave of this limit. They never make a build fail: Cube
-Store deletes them when partitions need the space. On workers, the space for these files is
+can use what everything else in [`CUBESTORE_DATA_DIR`](#cubestore_data_dir) leaves of this limit,
+such as partitions, temporary files of queries and [kept results](#cubestore_iceberg_stage_cache_size). They never make a build fail: Cube
+Store deletes them when the rest needs the space. On workers, the space for these files is
 [divided between queries and writes](/docs/pre-aggregations/iceberg-query-performance#keep-files-on-local-disks).
 To limit the files on the router too, set the variable there as well.
+
+With [`CUBESTORE_LOCAL_FILES_EVICTION`](#cubestore_local_files_eviction), this is the limit for
+everything in the data directory of a node, and it doesn't make builds fail.
 
 | Possible values        | Default |
 | ---------------------- | ------- |
@@ -4633,6 +4665,13 @@ most half of the value, or on a worker, half of each part. If they need more, th
 doesn't keep those results for later queries. If one of them is a result that the query uses
 more than once, Cube Store runs the query again and computes this result each time. If the
 query has already returned rows by then, it fails.
+
+With [`CUBESTORE_LOCAL_FILES_EVICTION`](#cubestore_local_files_eviction), this value can't be higher
+than the limit in
+[`CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`](#cubestore_max_disk_space_per_worker_gb), if you set one.
+Cube Store lowers a higher value to that limit. This doesn't apply if
+[`CUBESTORE_ICEBERG_SPILL_DIR`](#cubestore_iceberg_spill_dir) is outside
+[`CUBESTORE_DATA_DIR`](#cubestore_data_dir).
 
 | Possible values                  | Default  |
 | -------------------------------- | -------- |

@@ -139,6 +139,8 @@ Tagged `location` (the stream location of the table).
 | `cs.iceberg.file_cache.read_bytes`, `cs.iceberg.file_cache.fetched_bytes` | counter | | Bytes of Iceberg files that were read from the local disk, and from object storage |
 | `cs.iceberg.file_cache.size` | gauge | `directory` | Bytes of Iceberg files on the local disk. Queries that run at once use different directories, so add them up for the node |
 | `cs.iceberg.spill.size` | gauge | `slot` | Bytes of temporary files that Iceberg queries of the process keep on the local disk. The sum over the processes of a node (`slot`: `main`, `sel1`, …) is at most `CUBESTORE_ICEBERG_MAX_SPILL_SIZE`. Reported every 5 s from the first Iceberg query of the process on |
+| `cs.local_disk.used` | gauge | | Bytes in the data directory of the node, without kept files of Iceberg tables. Reported only if `CUBESTORE_LOCAL_FILES_EVICTION` is on |
+| `cs.local_disk.evicted.count`, `cs.local_disk.evicted.bytes` | counter | | Local copies of partitions and of kept Iceberg results that were removed to make room |
 | `cs.warmup.missing` | counter | | Warmup files gone before the pass reached them |
 | `cs.cachestore.*` | | | Cache store size, TTL buffer, eviction and GC queue |
 | `cs.metastore.queue_size`, `cs.metastore.*_operation.ms` | | | Defined but not emitted |

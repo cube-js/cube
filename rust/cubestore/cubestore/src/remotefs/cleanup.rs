@@ -1,5 +1,6 @@
 use crate::config::ConfigObj;
 use crate::metastore::MetaStore;
+use crate::remotefs::local_disk::LocalDisk;
 use crate::remotefs::{RemoteFs, ICEBERG_TABLES_DIR};
 use crate::{app_metrics, CubeError};
 use chrono::Utc;
@@ -10,6 +11,9 @@ use std::path::Path;
 use std::sync::Arc;
 use tokio::time::Duration;
 use tokio_util::sync::CancellationToken;
+
+/// Files of spilling queries and downloads can fill a disk fast.
+const MAKE_ROOM_INTERVAL: Duration = Duration::from_secs(10);
 
 pub struct RemoteFsCleanup {
     config: Arc<dyn ConfigObj>,
@@ -35,7 +39,51 @@ impl RemoteFsCleanup {
     }
 
     pub async fn wait_local_cleanup_loop(&self) {
-        self.cleanup_local_files_loop().await;
+        tokio::join!(self.cleanup_local_files_loop(), self.make_room_loop());
+    }
+
+    /// Removes local copies that no query has used for long when they take too much space.
+    async fn make_room_loop(&self) {
+        if !self.config.evicts_local_files() {
+            return;
+        }
+        let disk = Arc::new(LocalDisk::new(self.config.as_ref()));
+        // Each problem is in the log once, until it is over.
+        let (mut was_full, mut failed) = (false, false);
+        loop {
+            tokio::select! {
+                () = tokio::time::sleep(MAKE_ROOM_INTERVAL) => {},
+                _ = self.stopped_token.cancelled() => return,
+            }
+            let to_move = disk.clone();
+            let removed = cube_ext::spawn_blocking(move || to_move.make_room()).await;
+            match removed.unwrap_or_else(|e| Err(std::io::Error::other(e))) {
+                Ok(removed) => {
+                    if removed.files > 0 {
+                        log::info!(
+                            "Removed {} local copies ({} bytes) to make room",
+                            removed.files,
+                            removed.size
+                        );
+                    }
+                    if removed.is_full && !was_full {
+                        log::warn!(
+                            "The local disk has too little room, and the files that are left are in use or can't be removed"
+                        );
+                    }
+                    (was_full, failed) = (removed.is_full, false);
+                }
+                Err(e) => {
+                    let level = if failed {
+                        log::Level::Debug
+                    } else {
+                        log::Level::Error
+                    };
+                    log::log!(level, "Can't make room for local files: {}", e);
+                    failed = true;
+                }
+            }
+        }
     }
 
     #[allow(dead_code)]
@@ -337,6 +385,80 @@ mod test {
         let path = remote_dir.join(name);
         std::fs::write(&path, b"orphan").unwrap();
         path
+    }
+
+    #[tokio::test]
+    async fn local_copies_make_room_and_come_back() {
+        Config::test("local_copies_make_room")
+            .update_config(|mut c| {
+                c.local_files_eviction = true;
+                // Less than each build stores, which makes no build fail.
+                c.max_disk_space_per_worker = 100;
+                c.select_workers = Vec::new();
+                c
+            })
+            .start_test(async move |services| {
+                let service = services.sql_service;
+                let run = async |query: &str| {
+                    let result = service.exec_query(query).await.unwrap();
+                    result.collect().await.unwrap().get_rows().clone()
+                };
+                run("CREATE SCHEMA s").await;
+                run("CREATE TABLE s.t (a int)").await;
+                for i in 0..3 {
+                    run(&format!("INSERT INTO s.t (a) VALUES ({})", i)).await;
+                }
+                // Another text each time, or the result comes from the cache.
+                let sum =
+                    async |limit| run(&format!("SELECT sum(a) FROM s.t WHERE a < {}", limit)).await;
+                let expected = sum(10).await;
+
+                let remote_fs = services.injector.get_service_typed::<dyn RemoteFs>().await;
+                let local_dir = remote_fs.local_path().await.unwrap();
+                let copies = || {
+                    let files = std::fs::read_dir(&local_dir).unwrap();
+                    let files = files.map(|f| f.unwrap().path());
+                    files
+                        .filter(|f| f.extension().is_some_and(|e| e == "parquet"))
+                        .collect::<Vec<_>>()
+                };
+                let config = services.injector.get_service_typed::<dyn ConfigObj>().await;
+                let disk = LocalDisk::new(config.as_ref());
+                let count = copies().len();
+                assert!(count > 0);
+                // All were used just now.
+                assert!(disk.make_room().unwrap().is_full);
+                assert_eq!(copies().len(), count);
+
+                let make_old = || {
+                    let used_at = std::time::SystemTime::now() - Duration::from_secs(10_000);
+                    for path in copies() {
+                        let file = std::fs::File::options().write(true).open(path).unwrap();
+                        file.set_modified(used_at).unwrap();
+                    }
+                };
+                // A query notes the use, so its files stay.
+                make_old();
+                assert_eq!(sum(11).await, expected);
+                let used = copies()
+                    .iter()
+                    .filter(|f| {
+                        let used_at = f.metadata().unwrap().modified().unwrap();
+                        used_at.elapsed().unwrap() < Duration::from_secs(1000)
+                    })
+                    .count();
+                assert!(used > 0);
+                disk.make_room().unwrap();
+                assert_eq!(copies().len(), used);
+
+                make_old();
+                disk.make_room().unwrap();
+                assert!(copies().is_empty());
+                assert_eq!(sum(12).await, expected);
+                assert!(!copies().is_empty());
+                Ok(())
+            })
+            .await;
     }
 
     async fn remote_cleanup_test(name: &str, enabled: bool) {

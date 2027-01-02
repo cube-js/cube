@@ -399,6 +399,12 @@ impl WALDataStore for WALStore {
     }
 }
 
+/// Whether the limit of a worker is for what is stored on it. Otherwise it is for its local disk,
+/// which doesn't have to hold everything.
+fn limits_stored_size(config: &dyn ConfigObj) -> bool {
+    config.max_disk_space_per_worker() != 0 && !config.evicts_local_files()
+}
+
 impl ChunkStore {
     pub fn new(
         meta_store: Arc<dyn MetaStore>,
@@ -3051,7 +3057,7 @@ impl ChunkStore {
         // The disk-space check resolves to a per-node total, so checking each distinct target
         // node once is enough; this avoids one metastore RPC per partition written. When the
         // limit is disabled (the common case) skip the node-name/dedup work entirely.
-        let disk_check_enabled = !in_memory && self.config.max_disk_space_per_worker() != 0;
+        let disk_check_enabled = !in_memory && limits_stored_size(self.config.as_ref());
         let mut checked_nodes: HashSet<String> = HashSet::new();
         // Copies stay alive until the writes below; aggregate indexes shrink each before the next.
         for (partition, rows) in partition_rows {
@@ -3090,10 +3096,10 @@ impl ChunkStore {
     }
 
     async fn check_node_disk_space(&self, partition: &IdRow<Partition>) -> Result<(), CubeError> {
-        let max_disk_space = self.config.max_disk_space_per_worker();
-        if max_disk_space == 0 {
+        if !limits_stored_size(self.config.as_ref()) {
             return Ok(());
         }
+        let max_disk_space = self.config.max_disk_space_per_worker();
 
         let node_name = node_name_by_partition(self.config.as_ref(), partition);
         let used_space = self
