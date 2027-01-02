@@ -57,6 +57,13 @@ describe('Schema of Iceberg sources in CubeStoreDriver', () => {
     ]);
   });
 
+  it('reports that schemas can be listed one by one', () => {
+    const driver = withSource();
+
+    expect(driver.capabilities().incrementalSchemaLoading).toBe(true);
+    expect(driver.asDataSource().capabilities().incrementalSchemaLoading).toBe(true);
+  });
+
   it('asks each source only for its own tables', async () => {
     const driver = withSource();
     const schemas = [{ schema_name: 'dev' }, { schema_name: 'lake.shop' }];

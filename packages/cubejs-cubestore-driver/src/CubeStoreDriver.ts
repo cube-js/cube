@@ -14,9 +14,9 @@ import {
   DownloadQueryResultsResult,
   DownloadTableCSVData,
   DownloadTableMemoryData,
+  DriverCapabilities,
   DriverInterface,
   ExternalCreateTableOptions,
-  ExternalDriverCompatibilities,
   IndexesSQL,
   InformationSchemaColumn,
   QueryColumnsResult,
@@ -1086,10 +1086,11 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
     return this.createTableWithOptions(table, columns, options, queryTracingObj);
   }
 
-  public capabilities(): ExternalDriverCompatibilities {
+  public capabilities(): DriverCapabilities {
     return {
       csvImport: true,
       streamImport: true,
+      incrementalSchemaLoading: true,
     };
   }
 }
