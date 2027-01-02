@@ -236,6 +236,23 @@ views:
       expect(nextMinute).toBe(first);
     });
 
+    test('a date range in the data model is matched with rollups again on the next day', async () => {
+      const compilerApi = compilerApiFor('["2026-10-01", "2026-10-07"]');
+      const query: any = { measures: ['orders.amount_in_range'], timezone: 'America/Los_Angeles' };
+      // 23:59 in Los Angeles
+      const now = jest.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 9, 8, 6, 59));
+
+      try {
+        const first = await compilerApi.getSql(query);
+        expect(await compilerApi.getSql(query)).toBe(first);
+        now.mockReturnValue(Date.UTC(2026, 9, 8, 7, 0));
+        expect(await compilerApi.getSql(query)).not.toBe(first);
+      } finally {
+        now.mockRestore();
+        compilerApi.dispose();
+      }
+    });
+
     test('a query with a date range is matched with rollups again on the next day', async () => {
       const compilerApi = new CompilerApi(
         {

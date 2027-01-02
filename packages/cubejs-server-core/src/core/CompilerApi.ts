@@ -473,10 +473,9 @@ export class CompilerApi {
       const { requestId, ...keyOptions } = query;
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { requestId: optionsRequestId, ...keyGetSqlOptions } = options;
-      // A rollup by week or longer serves a range that ends inside a period only through its last day
-      const day = query.timeDimensions?.some(({ dateRange }) => dateRange)
-        ? utcToLocalTimeZone(query.timezone || 'UTC', 'YYYY-MM-DD', new Date(Date.now()).toISOString())
-        : undefined;
+      // A rollup by week or longer serves a range that ends inside a period only through its last day.
+      // The range can come from the query or from a measure's `filter`
+      const day = utcToLocalTimeZone(query.timezone || 'UTC', 'YYYY-MM-DD', new Date(Date.now()).toISOString());
       const key = { query: keyOptions, options: keyGetSqlOptions, day };
       const sql = await compilers.compilerCache.getQueryCache(key).cache(['sql'], getSqlFn);
       // Relative date ranges in the data model resolve to the current time, so

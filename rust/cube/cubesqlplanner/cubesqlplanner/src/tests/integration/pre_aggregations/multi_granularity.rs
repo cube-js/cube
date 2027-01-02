@@ -1064,7 +1064,12 @@ async fn shifted_range_over_part_of_a_month_skips_a_non_strict_month_rollup() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn shifted_range_of_whole_months_reads_a_non_strict_month_rollup() {
-    for (from, to) in [("2025-01-01", "2025-01-31"), ("2025-02-01", "2025-02-28")] {
+    for (from, to) in [
+        ("2025-01-01", "2025-01-31"),
+        ("2025-02-01", "2025-02-28"),
+        // The shift alone would move this end to January 28.
+        ("2025-02-01", "2025-02-28T23:59:00.000"),
+    ] {
         let query = shifted_range("amount_month_ago", from, to);
         if let Some((rollup, source)) = rollup_vs_source(&query, "non_strict_month").await {
             assert_eq!(rollup, source, "{from} {to}");

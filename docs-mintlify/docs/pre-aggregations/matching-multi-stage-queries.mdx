@@ -147,6 +147,12 @@ but not `1 month`. A `week` rollup fits a shift of `52 weeks`, but not `1 year`.
 If the rollup's granularity doesn't fit the shift, use a finer one, e.g., `day`
 (see [Limitations](#limitations)).
 
+By default, Cube also checks the query's [date range][ref-matching-date-range]
+after it shifts it. For example, a `month` rollup serves a range from January 1 to
+today, but not for a measure shifted by `1 year`: the shifted range ends partway
+through a past month. To serve such a query, add a `day` rollup that stores the
+measure the time-shift measure references.
+
 A rollup can't shift a time dimension of a [calendar cube][ref-calendar-cubes],
 even if the time shift is defined with `interval`, because Cube applies it
 through the calendar's rows. For such a time shift, add the time-shift measure to
@@ -327,9 +333,15 @@ without one applies to every time dimension of the rollup.
   serves a rolling window such as `trailing: 1 quarter`, or Cube shifts its time
   dimension by `interval: 1 quarter`, the query fails with *Invalid input syntax
   for type interval*. Write the interval in months, e.g., `3 months`.
+- In a query without a granularity, Cube checks the query's [date
+  range][ref-matching-date-range] for a rolling-window measure, not the dates of
+  its window. For example, a year-to-date measure over March 1 to 31 misses a
+  `quarter` rollup, although it reads January 1 to March 31. Use a rollup at a
+  finer granularity, e.g., `month`.
 - Cube doesn't check that a time shift is a whole number of the rollup's periods.
-  A rollup that [doesn't fit the shift](#time-shift-measures) still serves the
-  query and returns wrong values without an error. Use a rollup at a finer
+  A rollup that [doesn't fit the shift](#time-shift-measures) can still serve the
+  query, e.g., one without a date range, and return wrong values without an
+  error. Use a rollup at a finer
   granularity, e.g., `day`. If you also keep the coarser rollup, define the finer
   one first, because Cube uses the [first rollup that
   matches][ref-eligible-pre-aggregations].
@@ -342,6 +354,7 @@ without one applies to every time dimension of the rollup.
 
 [ref-eligible-pre-aggregations]: /docs/pre-aggregations/matching-pre-aggregations#eligible-pre-aggregations
 [ref-matching-algorithm]: /docs/pre-aggregations/matching-pre-aggregations#matching-algorithm
+[ref-matching-date-range]: /docs/pre-aggregations/matching-pre-aggregations#date-range
 [ref-matching-granularity]: /docs/pre-aggregations/matching-pre-aggregations#granularity
 [ref-matching-time-dimensions]: /docs/pre-aggregations/matching-pre-aggregations#matching-time-dimensions
 [ref-multi-fact-views]: /docs/data-modeling/multi-fact-views
