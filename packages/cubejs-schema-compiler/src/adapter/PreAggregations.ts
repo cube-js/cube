@@ -26,7 +26,7 @@ import { BaseSegment } from './BaseSegment';
 export type PartitionTimeDimension = {
   dimension: string;
   dateRange: [string, string];
-  boundaryDateRange: [string, string];
+  boundaryDateRange?: [string, string];
 };
 
 export type PreAggregationDefinitionExtended = PreAggregationDefinition & PreAggregationReferences & {
@@ -182,18 +182,21 @@ export class PreAggregations {
    */
   public preAggregationsDescription(): FullPreAggregationDescription[] {
     const disableExternalPreAggregations = this.query.options?.disableExternalPreAggregations;
-    const preAggregations = [this.preAggregationsDescriptionLocal()].concat(
+    const ownDescriptions = this.preAggregationsDescriptionLocal();
+    const descriptions = ownDescriptions.concat(
       this.query.subQueryDimensions.map(d => this.query.subQueryDescription(d).subQuery)
-        .map(q => q.preAggregations.preAggregationsDescription())
-    );
-
-    return R.pipe(
-      R.unnest as (list: any[][]) => any[],
+        .flatMap(q => q.preAggregations.preAggregationsDescription())
+    )
       // TODO: Move this to somewhere BEFORE pre-agg matching, possibly to rollupMatchResults()
       // to avoid constly matching and then throwing it away.
-      R.filter((agg: FullPreAggregationDescription) => !(disableExternalPreAggregations && agg.external)),
-      R.uniqBy(desc => desc.tableName)
-    )(preAggregations);
+      .filter((agg: FullPreAggregationDescription) => !(disableExternalPreAggregations && agg.external));
+
+    // The query and its sub-queries can read the same table over different dates. A rollup that serves the
+    // query keeps the query's dates: it stores the sub-query dimensions, so their sub-queries aren't run.
+    const ownRollups = new Set(ownDescriptions.filter(desc => desc.type !== 'originalSql').map(desc => desc.tableName));
+    return R.uniqBy(desc => desc.tableName, descriptions).map(desc => (ownRollups.has(desc.tableName) ?
+      desc :
+      PreAggregations.mergeDescriptionsByTable(descriptions.filter(d => d.tableName === desc.tableName))[0]));
   }
 
   private preAggregationsDescriptionLocal(): FullPreAggregationDescription[] {
@@ -251,10 +254,12 @@ export class PreAggregations {
       const unbounded = Object.values(usageInfo.usages).some(usage => usage.unbounded || !usage.dateRange);
 
       return descriptions.map(desc => {
+        // Only the rollup is read by usage: the originalSql table it's built from is read by its build
+        const usageMapping = desc.type === 'originalSql' ? undefined : usageInfo.usages;
         if (unbounded && desc.matchedTimeDimensionDateRange) {
           return {
             ...desc,
-            usageMapping: usageInfo.usages,
+            usageMapping,
             matchedTimeDimensionDateRange: undefined,
             // A usage reads dates before or after the query's date range
             dateRangeUnresolved: desc.fallbackToSourceOutsideBuildRange || undefined,
@@ -262,7 +267,7 @@ export class PreAggregations {
         }
         return {
           ...desc,
-          usageMapping: usageInfo.usages,
+          usageMapping,
           ...(mergedDateRange && desc.matchedTimeDimensionDateRange ? { matchedTimeDimensionDateRange: mergedDateRange } : {}),
         };
       });
@@ -271,8 +276,9 @@ export class PreAggregations {
     return PreAggregations.mergeDescriptionsByTable(usageDescriptions);
   }
 
-  // A rollup read both on its own and as a rollupJoin leg gets a description from each usage;
-  // they are later deduplicated by table, so one has to carry the usages of all of them.
+  // A rollup read both on its own and as a rollupJoin leg gets a description from each usage, and a
+  // table read by a query and its sub-query gets one from each. They are deduplicated by table, so
+  // one has to carry the usages and dates of all of them.
   protected static mergeDescriptionsByTable(descriptions: FullPreAggregationDescription[]): FullPreAggregationDescription[] {
     const byTable = new Map<string, FullPreAggregationDescription>();
 
@@ -348,7 +354,8 @@ export class PreAggregations {
             preAggregation,
             dimension,
             partitionDimension.wildcardRange(),
-            partitionDimension.boundaryDateRange || partitionDimension.dateRange
+            // An originalSql table that a rollup is built from is loaded for the same dates as the rollup
+            this.matchedTimeDimensionDateRangeFor(preAggregation)
           )
         );
       }
@@ -365,7 +372,7 @@ export class PreAggregations {
     foundPreAggregation: PreAggregationForQuery,
     dimension: string,
     range: [string, string],
-    boundaryDateRange: [string, string]
+    boundaryDateRange: [string, string] | undefined
   ) {
     return {
       ...foundPreAggregation,
@@ -385,8 +392,6 @@ export class PreAggregations {
     const partitionDimension = this.query.newTimeDimension({
       dimension,
       granularity: this.castGranularity(foundPreAggregation.preAggregation.partitionGranularity),
-      dateRange: this.query.timeDimensions[0]?.dateRange,
-      boundaryDateRange: this.query.timeDimensions[0]?.boundaryDateRange
     });
     return { dimension, partitionDimension };
   }

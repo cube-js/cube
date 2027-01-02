@@ -328,6 +328,10 @@ export class BaseTimeDimension extends BaseFilter {
   }
 
   public boundaryDateRangeFormatted() {
+    // The build of a rollup for a query without dates has a placeholder instead of a range
+    if (!this.boundaryDateRange && this.dateRange?.[0] === FROM_PARTITION_RANGE) {
+      return undefined;
+    }
     // TODO or here is due to boundaryDateRange can be defined in originalSql query used by rollup
     // TODO and dateRange can be defined in rollup query
     return this.boundaryDateRange && [
