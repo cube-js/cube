@@ -960,7 +960,7 @@ Array [
 ]
 `;
 
-exports[`Queries with the @cubejs-backend/questdb-driver SQL API: metabase count cast to float32 from push down: metabase_count_cast_to_float32_from_push_down 1`] = `
+exports[`Queries with the @cubejs-backend/questdb-driver SQL API: metabase count cast to float32 from push down 1`] = `
 Array [
   Object {
     "a0": 41,
@@ -976,7 +976,7 @@ Array [
 ]
 `;
 
-exports[`Queries with the @cubejs-backend/questdb-driver SQL API: powerbi min max push down: powerbi_min_max_push_down 1`] = `
+exports[`Queries with the @cubejs-backend/questdb-driver SQL API: powerbi min max push down 1`] = `
 Array [
   Object {
     "a0": 2020-12-25T00:00:00.000Z,
@@ -985,7 +985,7 @@ Array [
 ]
 `;
 
-exports[`Queries with the @cubejs-backend/questdb-driver SQL API: reuse params: reuse_params 1`] = `
+exports[`Queries with the @cubejs-backend/questdb-driver SQL API: reuse params 1`] = `
 Array [
   Object {
     "c0": 2020-01-01T00:00:00.000Z,
@@ -994,7 +994,7 @@ Array [
 ]
 `;
 
-exports[`Queries with the @cubejs-backend/questdb-driver SQL API: ungrouped pre-agg: ungrouped_pre_agg 1`] = `
+exports[`Queries with the @cubejs-backend/questdb-driver SQL API: ungrouped pre-agg 1`] = `
 Array [
   Object {
     "productName": "Lexmark 20R1285 X6650 Wireless All-in-One Printer",

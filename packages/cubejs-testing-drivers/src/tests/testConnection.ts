@@ -7,9 +7,8 @@ import {
 import { Environment } from '../types/Environment';
 import {
   getFixtures,
-  getCreateQueries,
+  createFixtureTables,
   getSelectQueries,
-  getRefreshQueries,
   getDriver,
   runEnvironment,
 } from '../helpers';
@@ -67,15 +66,7 @@ export function testConnection(type: string): void {
     });
 
     execute('must creates a data source', async () => {
-      query = getCreateQueries(type, suffix);
-      await Promise.all(query.map(async (q) => {
-        await driver.query(q);
-      }));
-      // CrateDB is eventually consistent: make the freshly loaded rows visible to
-      // the following SELECTs before they run.
-      if (type === 'crate') {
-        await Promise.all(getRefreshQueries(type, suffix).map((q) => driver.query(q)));
-      }
+      await createFixtureTables(type, suffix, (q) => driver.query(q));
     });
 
     execute('must select from the data source', async () => {

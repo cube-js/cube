@@ -438,26 +438,27 @@ jobs:
       # secrets as job-level environment variables, then referencing the environment variables
       # to conditionally run steps in the job.
       DRIVERS_TESTS_ATHENA_CUBEJS_AWS_KEY: ${{ secrets.DRIVERS_TESTS_ATHENA_CUBEJS_AWS_KEY }}
-      # Cube drops pre-aggregation tables it doesn't use, so the legacy planner job gets its own
-      # schema. BigQuery gets one per run: concurrent runs dropped each other's tables there.
-      # Empty means the fixture's default.
+      # Cube drops pre-aggregation tables it doesn't use, so each planner and each part of a suite
+      # has its own schema. BigQuery gets one per run: concurrent runs dropped each other's tables
+      # there. Empty means the fixture's default.
       DRIVERS_TESTS_CUBEJS_PRE_AGGREGATIONS_SCHEMA: >-
         ${{ matrix.database == 'bigquery-export-bucket-gcs'
         && format('drivers_tests_preaggs_{0}_{1}', github.run_id, matrix.use_tesseract_sql_planner)
+        || matrix.part == 2
+        && (matrix.use_tesseract_sql_planner && 'drivers_tests_preaggs_2' || 'drivers_tests_preaggs_legacy_2')
         || (!matrix.use_tesseract_sql_planner && 'drivers_tests_preaggs_legacy' || '') }}
 
     # redshift Test Serverless Instance is so tiny that it can't serve a few test suites at once,
     # so we constrain it to 1 test suite at time. `queue: max` makes extra suites wait instead of
     # replacing each other: by default a group keeps one pending job and cancels the rest.
     concurrency:
-      group: ${{ contains(matrix.database, 'redshift') && 'redshift-global' || format('drivers-tests-{0}-{1}-{2}', matrix.database, matrix.use_tesseract_sql_planner, github.run_id) }}
+      group: ${{ contains(matrix.database, 'redshift') && 'redshift-global' || format('drivers-tests-{0}-{1}-{2}-{3}', matrix.database, matrix.use_tesseract_sql_planner, matrix.part, github.run_id) }}
       cancel-in-progress: false
       queue: max
 
     strategy:
       matrix:
         database:
-          - athena-export-bucket-s3
           - bigquery-export-bucket-gcs
           - clickhouse
           - clickhouse-export-bucket-s3
@@ -497,8 +498,20 @@ jobs:
             use_tesseract_sql_planner: false
           - database: bigquery-export-bucket-gcs
             use_tesseract_sql_planner: false
+          # Athena takes about a second per query, so each planner runs its tests in two jobs, see `Run tests`.
+          # Not in `database` above: part 2 would be merged into the job of part 1.
+          - database: athena-export-bucket-s3
+            use_tesseract_sql_planner: true
+            part: 1
+          - database: athena-export-bucket-s3
+            use_tesseract_sql_planner: true
+            part: 2
           - database: athena-export-bucket-s3
             use_tesseract_sql_planner: false
+            part: 1
+          - database: athena-export-bucket-s3
+            use_tesseract_sql_planner: false
+            part: 2
           - database: databricks-jdbc
             use_tesseract_sql_planner: false
           - database: mysql
@@ -605,6 +618,7 @@ jobs:
           # `redshift-global` is held for the whole job, setup included, so both Redshift suites
           # share one job.
           SUITES: ${{ matrix.database == 'redshift' && 'redshift redshift-export-bucket-s3' || matrix.database }}
+          PART: ${{ matrix.part }}
           DRIVERS_TESTS_CUBEJS_TRANSPILATION_NATIVE: false
           DRIVERS_TESTS_CUBEJS_TESSERACT_SQL_PLANNER: ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.use_tesseract_sql_planner) || matrix.use_tesseract_sql_planner }}
 
@@ -650,11 +664,19 @@ jobs:
           command: |
             cd ./packages/cubejs-testing-drivers
             export DEBUG=testcontainers
+            # Part 1 runs every test that PART_2 doesn't match, so a new test always runs in one of them.
+            # Both need the pre-aggregations. Tests that depend on each other have to stay in one part.
+            PART_2='SQL API|custom granularities|Retail|Switch|rolling'
+            args=()
+            case "$PART" in
+              1) args=(-t "^(?!.*($PART_2))") ;;
+              2) args=(-t "must built pre-aggregations|$PART_2") ;;
+            esac
             failed=0
             for suite in $SUITES; do
               # A retry runs only the suites that haven't passed yet
               if [ -e "$RUNNER_TEMP/$suite.passed" ]; then continue; fi
-              if yarn "$suite-full"; then touch "$RUNNER_TEMP/$suite.passed"; else failed=1; fi
+              if yarn "$suite-full" "${args[@]}"; then touch "$RUNNER_TEMP/$suite.passed"; else failed=1; fi
             done
             exit $failed
 

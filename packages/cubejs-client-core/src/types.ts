@@ -343,7 +343,9 @@ export type PivotConfig = {
    */
   y?: string[];
   /**
-   * If `true` missing dates on the time dimensions will be filled with fillWithValue or `0` by default for all measures.Note: the `fillMissingDates` option set to `true` will override any **order** applied to the query
+   * If `true` missing dates on the time dimensions will be filled with fillWithValue or `0` by default for all measures.Note: the `fillMissingDates` option set to `true` will override any **order** applied to the query.
+   * Dates that the **limit** or **offset** of the query may have cut off aren't filled.
+   * In compare date range and data blending queries, a result that may have lost a date has `null` measures there.
    */
   fillMissingDates?: boolean | null;
   /**
