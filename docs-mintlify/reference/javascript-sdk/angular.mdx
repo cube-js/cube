@@ -82,14 +82,15 @@ charting library (see [Query data][ref-query-data]).
 
 To run a new query each time the user picks another value, keep the value in a
 signal and turn it into queries with RxJS `switchMap`. `switchMap` drops the
-result of a query that is still running when the next one starts, so the table
-always shows the latest pick. Catch errors inside it, so that one failed query
-doesn't stop the ones that follow:
+result of a query that is still running when the next one starts, so a slow
+earlier query never replaces a later result. Catch errors inside it, so that one
+failed query doesn't stop the ones that follow:
 
 ```typescript
 import { Component, inject, signal } from "@angular/core"
 import { toObservable, toSignal } from "@angular/core/rxjs-interop"
-import { catchError, EMPTY, map, switchMap } from "rxjs"
+import { EMPTY } from "rxjs"
+import { catchError, map, switchMap } from "rxjs/operators"
 import { CubeClient } from "@cubejs-client/ngx"
 
 @Component({
@@ -140,8 +141,8 @@ export class OrdersByCategoryComponent {
 
 ## Provide a token that arrives later
 
-Your app may get the Cube token only after the user signs in. In that case, pass
-an Observable of the config to `forRoot`:
+Your app may get the Cube token only after the user signs in, or replace it when
+it expires. In both cases, pass an Observable of the config to `forRoot`:
 
 ```typescript
 import { ApplicationConfig, importProvidersFrom } from "@angular/core"
@@ -159,11 +160,12 @@ When the token is ready, call
 `cubeConfig$.next({ token, options: { apiUrl: CUBE_API_URL } })`. Call it again
 with each new token.
 
-Until the first config arrives, `CubeClient` methods throw an error. So, in the
-component's constructor, start your first query after `ready$` emits `true`:
+Until the first config arrives, `load`, `meta`, `sql` and `dryRun` throw an
+error. So, in the component's constructor, start your first query after `ready$`
+emits `true`:
 
 ```typescript
-import { filter, switchMap, take } from "rxjs"
+import { filter, switchMap, take } from "rxjs/operators"
 
 this.cube.ready$
   .pipe(
@@ -173,7 +175,10 @@ this.cube.ready$
       this.cube.load({ measures: ["orders.count"], dimensions: ["orders.status"] })
     )
   )
-  .subscribe((resultSet) => this.rows.set(resultSet.tablePivot()))
+  .subscribe({
+    next: (resultSet) => this.rows.set(resultSet.tablePivot()),
+    error: (error) => console.error(error)
+  })
 ```
 
 ## Do more with the Angular package
@@ -188,7 +193,6 @@ this.cube.ready$
   emits, can show the result of an earlier query after a later one, and stops
   at the first error. Use `switchMap` over `load` instead, as in
   [Run a query again when the user changes a filter](#run-a-query-again-when-the-user-changes-a-filter).
-
 
 [ref-connect]: /reference/javascript-sdk#connect-to-cube
 [ref-query-data]: /reference/javascript-sdk#query-data
