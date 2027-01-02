@@ -1142,3 +1142,28 @@ async fn measure_range_over_part_of_a_month_skips_a_non_strict_month_rollup() {
         }
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn every_range_on_a_time_dimension_is_checked() {
+    let whole_month = measure_over_range("amount_early_january", "2025-01-01", "2025-01-31");
+    let two_ranges = |first: &str, second: &str| {
+        formatdoc! {r#"
+            measures:
+              - activity.amount
+            time_dimensions:
+              - dimension: activity.cohort_date
+                dateRange: ["2025-01-01", "{first}"]
+              - dimension: activity.cohort_date
+                dateRange: ["2025-01-01", "{second}"]
+        "#}
+    };
+    for query in [
+        whole_month,
+        two_ranges("2025-01-31", "2025-01-16"),
+        two_ranges("2025-01-16", "2025-01-31"),
+    ] {
+        if let Some((rollup, source)) = fallback_vs_source(&query, "non_strict_month").await {
+            assert_eq!(rollup, source, "{query}");
+        }
+    }
+}

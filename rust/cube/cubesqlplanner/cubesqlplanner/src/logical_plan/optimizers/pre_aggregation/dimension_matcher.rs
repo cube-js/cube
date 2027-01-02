@@ -61,7 +61,7 @@ pub struct DimensionMatcher<'a> {
     in_date_filter_dependencies: bool,
     // What the filters read of each time dimension. A rolling window replaces
     // the dates that the time dimension itself states.
-    read_ranges: HashMap<MemberId, ReadRange>,
+    read_ranges: HashMap<MemberId, Vec<ReadRange>>,
     // Shifts of the matched query: it reads its date ranges moved by them.
     time_shifts: TimeShiftState,
     result: MatchState,
@@ -441,16 +441,20 @@ impl<'a> DimensionMatcher<'a> {
             };
             // A non-strict range still has to be about the periods that start in
             // it, or a coarse column answers for rows outside of it.
-            let non_strict_range =
+            let non_strict_ranges =
                 match (date_range.as_deref(), self.read_ranges.get(&base_symbol_id)) {
-                    (Some(_), _) if !non_strict => None,
-                    // Its series reads whole periods around the range.
-                    (Some(_), Some(ReadRange::Window)) => None,
-                    (Some(_), Some(ReadRange::Dates(from, to))) | (Some([from, to]), None) => {
-                        Some((from, to, QueryDateTime::new(Utc::now().with_timezone(&tz))))
-                    }
-                    _ => None,
+                    (Some([from, to]), None) if non_strict => vec![(from.clone(), to.clone())],
+                    // The series of a window reads whole periods around its range.
+                    (Some(_), Some(ranges)) if non_strict => ranges
+                        .iter()
+                        .filter_map(|range| match range {
+                            ReadRange::Dates(from, to) => Some((from.clone(), to.clone())),
+                            ReadRange::Window => None,
+                        })
+                        .collect(),
+                    _ => vec![],
                 };
+            let now = QueryDateTime::new(Utc::now().with_timezone(&tz));
             let shift = self
                 .time_shifts
                 .get_for_symbol(&time_dimension.base_symbol())
@@ -481,13 +485,14 @@ impl<'a> DimensionMatcher<'a> {
                         min => min? == *td.granularity(),
                     }
                 };
-                let covers_range = match (&non_strict_range, td.granularity_obj()) {
-                    (Some((from, to, now)), Some(grain)) => grain
-                        .bucket_starts_cover_range(from, to, shift, tz, now)
-                        .unwrap_or(false),
-                    _ => true,
-                };
-                serves.push(derives && covers_range);
+                let covers_ranges = td.granularity_obj().as_ref().is_none_or(|grain| {
+                    non_strict_ranges.iter().all(|(from, to)| {
+                        grain
+                            .bucket_starts_cover_range(from, to, shift, tz, &now)
+                            .unwrap_or(false)
+                    })
+                });
+                serves.push(derives && covers_ranges);
             }
 
             let exact = entries
@@ -567,7 +572,8 @@ impl<'a> DimensionMatcher<'a> {
         let member = member.peel_refs();
         self.read_ranges
             .entry(member.id().clone())
-            .or_insert_with(|| read.clone());
+            .or_default()
+            .push(read.clone());
         for dep in member.get_dependencies() {
             self.insert_read_range(&dep, read);
         }

@@ -61,6 +61,12 @@ range][ref-matching-date-range] can cover only part of a rollup's period, becaus
 Cube computes the windows for whole periods. For example, a `month` rollup serves
 a measure with `trailing: 2 month` by month from `2024-12-15` to `2025-01-20`.
 
+Without a granularity, Cube checks the dates that a `to_date` window reads, from
+the start of its period to the end of the range. So a `month` rollup serves a
+month-to-date measure from `2025-01-10` to `2025-01-31`, but not from
+`2025-01-10` to `2025-01-16`. For `trailing` and `leading` windows, see
+[Limitations](#limitations).
+
 When a query with a date range uses a granularity [defined with
 `sql`][ref-matching-granularity], such as a fiscal `month` of a [calendar
 cube][ref-calendar-cubes], only a rollup at exactly that granularity can serve
@@ -338,6 +344,11 @@ without one applies to every time dimension of the rollup.
   serves a rolling window such as `trailing: 1 quarter`, or Cube shifts its time
   dimension by `interval: 1 quarter`, the query fails with *Invalid input syntax
   for type interval*. Write the interval in months, e.g., `3 months`.
+- By default, in a query with a date range but no granularity, Cube doesn't check
+  the dates that a `trailing` or `leading` window reads. A rollup with periods
+  longer than a day can then return wrong values without an error. For example,
+  with `trailing: 1 month` and a range that ends on January 16, a `month` rollup
+  returns the total for all of January. Use a `day` rollup instead.
 - For a rollup that stores a time-shift measure itself, Cube checks the query's
   [date range][ref-matching-date-range], not the shifted one. So a `month` rollup
   serves a range from January 1 to today, but its value for the current month
