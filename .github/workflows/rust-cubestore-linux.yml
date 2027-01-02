@@ -6,7 +6,7 @@ on:
   workflow_call:
     inputs:
       opt-level:
-        description: 'Optimization level of the crates of this repository, except for x86_64-unknown-linux-gnu. Dependencies always get the full one.'
+        description: 'Optimization level of the crates of this repository. x86_64-unknown-linux-gnu always gets 3, but any other level turns off ThinLTO there too. Dependencies always get the full optimization.'
         type: number
         default: 3
 
@@ -113,8 +113,9 @@ jobs:
       - name: Build with Cargo
         env:
           TARGET: ${{ matrix.target }}
-          # One target is always built like a release
+          # One target always gets full optimization. PRs only leave out ThinLTO there, which makes the build about 30% shorter.
           OPT_LEVEL: ${{ matrix.target == 'x86_64-unknown-linux-gnu' && 3 || inputs.opt-level }}
+          RUSTC_WORKSPACE_WRAPPER: ${{ inputs.opt-level != 3 && '/__w/cube/cube/.github/actions/rustc-no-lto.sh' || '' }}
         run: |
           # jemalloc bakes the page size in at build time. This runner has 4 KiB
           # pages, but arm64 hosts can use up to 64 KiB (Raspberry Pi, Ubuntu

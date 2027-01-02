@@ -50,6 +50,11 @@ jobs:
           build-args: ${{ env.BUILD_ARGS }}
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
+      # Nothing runs this image. Only for the build below, so that the dependencies are saved without this setting.
+      - name: Turn off optimization for the crates of this repository
+        id: crates
+        if: ${{ !inputs.deps-only }}
+        run: echo "config=$(./.github/actions/cubestore-opt-level.sh 0)" >> "$GITHUB_OUTPUT"
       - name: Build only
         if: ${{ !inputs.deps-only }}
         uses: docker/build-push-action@v7
@@ -57,7 +62,9 @@ jobs:
           context: ./rust/
           file: ./rust/cubestore/Dockerfile
           platforms: linux/${{ matrix.arch }}
-          build-args: ${{ env.BUILD_ARGS }}
+          build-args: |
+            ${{ env.BUILD_ARGS }}
+            CRATES_CONFIG=${{ steps.crates.outputs.config }}
           build-contexts: ${{ steps.deps.outputs.build-contexts }}
           push: false
       # After the image, whose build has left the compiled dependencies in the builder
