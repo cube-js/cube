@@ -379,8 +379,8 @@ resultSet.tableColumns()
 When the `y` axis has more than one member, counting `measures`, its columns are
 nested: a column per value of the first member, with `children`. Among these columns,
 only the innermost ones have a `dataIndex`. A compare date range query has nested
-columns by default, with a column per date range that has data. See
-[`PivotConfig`](#pivotconfig).
+columns by default, with a column per date range. A date range with no rows gets its
+column only while `fillMissingDates` applies. See [`PivotConfig`](#pivotconfig).
 
 In a data blending query, the time column, such as `time.day`, has no `title` or
 `shortTitle`. Set your own.

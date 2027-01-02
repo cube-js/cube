@@ -1,7 +1,7 @@
 import ResultSet from '../src/ResultSet.js';
 import blendingLoadResponses from './fixtures/datablending/load-responses.json' with { type: 'json' };
 
-const emptyResultSet = (measures: string[]) => new ResultSet({
+const emptyResultSet = (measures: string[], dimensions: string[] = []) => new ResultSet({
   query: {
     measures,
     timeDimensions: [{
@@ -9,7 +9,7 @@ const emptyResultSet = (measures: string[]) => new ResultSet({
       granularity: 'day',
       dateRange: ['2020-01-01T00:00:00.000', '2020-01-02T23:59:59.999'],
     }],
-    dimensions: [],
+    dimensions,
     filters: [],
     timezone: 'UTC',
   },
@@ -89,6 +89,21 @@ describe('fillMissingDates on a result with no rows', () => {
     const resultSet = emptyResultSet(['Orders.count']);
     expect(resultSet.tablePivot({ fillMissingDates: false })).toEqual([]);
     expect(resultSet.series({ fillMissingDates: false })).toEqual([]);
+  });
+});
+
+describe('fillMissingDates on a result with no rows and a dimension on y', () => {
+  const resultSet = emptyResultSet(['Orders.count'], ['Users.country']);
+
+  test('has no series, as there is no value of the dimension', () => {
+    expect(resultSet.series()).toEqual([]);
+  });
+
+  test('tablePivot rows hold only the date', () => {
+    expect(resultSet.tablePivot({ x: ['Orders.createdAt.day'], y: ['Users.country', 'measures'] })).toEqual([
+      { 'Orders.createdAt.day': '2020-01-01T00:00:00.000' },
+      { 'Orders.createdAt.day': '2020-01-02T00:00:00.000' },
+    ]);
   });
 });
 
