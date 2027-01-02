@@ -388,6 +388,8 @@ export type PreAggregationDescription = {
   preAggregationStartEndQueries: [QueryWithParams, QueryWithParams];
   timestampFormat: string;
   timestampPrecision: number;
+  /** Fractional digits the data source keeps in the partition bounds of the SQL it runs */
+  partitionBoundPrecision?: number;
   expandedPartition: boolean;
   unionWithSourceData: boolean;
   /** A query whose date range isn't fully within the build range runs on the data source instead */

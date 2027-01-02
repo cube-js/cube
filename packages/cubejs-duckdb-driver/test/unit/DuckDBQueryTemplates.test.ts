@@ -161,4 +161,24 @@ describe('DuckDBQuery SQL templates', () => {
       await driver.release();
     }
   });
+
+  it('keeps microseconds in the bounds of partitions', async () => {
+    const compilers = prepareCompiler('cube(\'orders\', { sql_table: \'orders\', measures: { count: { type: \'count\' } } });');
+    await compilers.compile();
+    const query = compilers.createQuery(DuckDBQuery, { measures: ['orders.count'], timezone: 'UTC' });
+    expect(query.partitionBoundPrecision()).toBe(6);
+
+    const driver = new DuckDBDriver({});
+
+    try {
+      const bound = query.timeStampCast('\'2024-03-31T23:59:59.999999Z\'');
+      expect(await driver.query(`
+        SELECT
+          TIMESTAMPTZ '2024-03-31 23:59:59.9995+00' <= ${bound} AS last_millisecond,
+          TIMESTAMPTZ '2024-04-01 00:00:00+00' <= ${bound} AS next_partition
+      `, [])).toEqual([{ last_millisecond: true, next_partition: false }]);
+    } finally {
+      await driver.release();
+    }
+  });
 });

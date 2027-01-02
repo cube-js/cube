@@ -149,7 +149,7 @@ export class PreAggregationPartitionRangeLoader {
     const partitionTableName = PreAggregationPartitionRangeLoader.partitionTableName(
       this.preAggregation.tableName, this.preAggregation.partitionGranularity, range
     );
-    const partitionRange = this.resolvePartitionRange(range);
+    const partitionRange = this.toSourceRange(this.resolvePartitionRange(range));
     return Promise.all(
       invalidateKeyQueries.map(
         (sqlQuery) => (
@@ -197,6 +197,24 @@ export class PreAggregationPartitionRangeLoader {
         PreAggregationPartitionRangeLoader.inDbTimeZone(this.preAggregation, local[1]),
       ],
     };
+  }
+
+  /**
+   * A partition ends at `.999` inclusive and the next one starts at `.000`, so a row with a finer
+   * timestamp would be in neither: extends the end to the precision the data source keeps.
+   */
+  protected toSourcePrecision(timestamp: string): string {
+    const extraDigits = (this.preAggregation.partitionBoundPrecision || 3) - 3;
+    return timestamp?.replace(/\.999(?=Z?$)/, `.999${'9'.repeat(extraDigits)}`);
+  }
+
+  /**
+   * The range as sent to the data source, or `range` itself if it's the same. A structure version
+   * uses the original range, so that tables keep their names.
+   */
+  protected toSourceRange(range: ResolvedQueryDateRange): ResolvedQueryDateRange {
+    const end = this.toSourcePrecision(range.utc[1]);
+    return end === range.utc[1] ? range : { local: range.local, utc: [range.utc[0], end] };
   }
 
   protected replacePartitionSqlAndParams(
@@ -247,19 +265,21 @@ export class PreAggregationPartitionRangeLoader {
     );
     const loadRange: [string, string] = [range[0], this.loadRangeEnd(range, buildRange[1])];
     const clipped = loadRange[1] !== range[1];
-    const partitionRange = this.resolvePartitionRange(range);
-    const partitionLoadRange = clipped ? this.resolvePartitionRange(loadRange) : partitionRange;
+    const structureRange = this.resolvePartitionRange(range);
+    const partitionRange = this.toSourceRange(structureRange);
+    const partitionLoadRange = clipped ? this.toSourceRange(this.resolvePartitionRange(loadRange)) : partitionRange;
     const sealAt = addSecondsToLocalTimestamp(
       loadRange[1], this.preAggregation.timezone, this.preAggregation.updateWindowSeconds || 0
     ).toISOString();
     // A description with WATERMARKS replaced keeps its SQL as written for the structure version
     const structureVersionLoadSql = this.preAggregation.loadSql && this.replacePartitionSqlAndParams(
-      this.preAggregation.structureVersionLoadSql || this.preAggregation.loadSql, partitionRange, partitionTableName
+      this.preAggregation.structureVersionLoadSql || this.preAggregation.loadSql, structureRange, partitionTableName
     );
     const partitionLoadSql = () => this.preAggregation.loadSql &&
-      this.replacePartitionSqlAndParams(this.preAggregation.loadSql, clipped ? partitionLoadRange : partitionRange, partitionTableName);
-    // Reuse the SQL tuple for unclipped partitions to reduce computation and memory allocations.
-    const loadSql = clipped || this.preAggregation.structureVersionLoadSql ? partitionLoadSql() : structureVersionLoadSql;
+      this.replacePartitionSqlAndParams(this.preAggregation.loadSql, partitionLoadRange, partitionTableName);
+    // Reuse the SQL tuple when both ranges are the same object to reduce computation and memory allocations.
+    const loadSql = partitionLoadRange !== structureRange || this.preAggregation.structureVersionLoadSql ?
+      partitionLoadSql() : structureVersionLoadSql;
     return {
       ...this.preAggregation,
       tableName: partitionTableName,
@@ -271,7 +291,7 @@ export class PreAggregationPartitionRangeLoader {
         .map(q => this.replacePartitionSqlAndParams(q, partitionRange, partitionTableName)),
       partitionInvalidateKeyQueries: this.preAggregation.partitionInvalidateKeyQueries?.map(q => this.replacePartitionSqlAndParams(q, partitionRange, partitionTableName)),
       indexesSql: (this.preAggregation.indexesSql || [])
-        .map(q => ({ ...q, sql: this.replacePartitionSqlAndParams(q.sql, partitionRange, partitionTableName) })),
+        .map(q => ({ ...q, sql: this.replacePartitionSqlAndParams(q.sql, structureRange, partitionTableName) })),
       previewSql: this.preAggregation.previewSql &&
         this.replacePartitionSqlAndParams(this.preAggregation.previewSql, partitionRange, partitionTableName),
       buildRangeStart: loadRange[0],
@@ -549,7 +569,8 @@ export class PreAggregationPartitionRangeLoader {
     const [query, params] = sqlAndParams;
     const values = params.map((p) => {
       if (p === FROM_PARTITION_RANGE) {
-        return fromDate;
+        // Exclusive, so it has to be the end the last partition was loaded up to
+        return this.toSourcePrecision(fromDate);
       }
       if (p === MAX_SOURCE_ROW_LIMIT) {
         return this.options.maxSourceRowLimit;
