@@ -61,6 +61,9 @@ on:
 env:
   # Current user version for Python. Should be aligned between build-native & docker-dev
   PYTHON_VERSION_CURRENT: 3.13
+  # testcontainers pulls another image (Ryuk) to remove containers that tests leave behind, and doesn't retry it.
+  # The runners are discarded after a job.
+  TESTCONTAINERS_RYUK_DISABLED: 'true'
 
 permissions:
   contents: read

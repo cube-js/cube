@@ -94,6 +94,11 @@ on:
           - 'true'
           - 'false'
 
+env:
+  # testcontainers pulls another image (Ryuk) to remove containers that tests leave behind, and doesn't retry it.
+  # The runners are discarded after a job.
+  TESTCONTAINERS_RYUK_DISABLED: 'true'
+
 permissions:
   contents: read
 
