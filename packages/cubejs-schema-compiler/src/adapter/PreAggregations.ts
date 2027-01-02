@@ -622,6 +622,8 @@ export class PreAggregations {
     const matchedTimeDimensionDateRange = this.matchedTimeDimensionDateRangeFor(foundPreAggregation);
 
     const aggregationsColumns = this.aggregationsColumns(preAggregation, queryForSqlEvaluation);
+    const loadSql = queryForSqlEvaluation.preAggregationLoadSql(cube, preAggregation, tableName);
+    const structureVersionSql = loadSql && queryForSqlEvaluation.preAggregationStructureVersionSql(loadSql[0] as string);
 
     const description: FullPreAggregationDescription = {
       preAggregationId: `${cube}.${preAggregationName}`,
@@ -638,7 +640,8 @@ export class PreAggregations {
       preAggregationsSchema: queryForSqlEvaluation.preAggregationSchemaFor(cube, preAggregation.sqlAlias || preAggregationName),
       sourcePreAggregationsSchema: queryForSqlEvaluation.preAggregationSchema(),
       cubeStorePreAggregationsSchema: queryForSqlEvaluation.cubeStorePreAggregationSchema(),
-      loadSql: queryForSqlEvaluation.preAggregationLoadSql(cube, preAggregation, tableName),
+      loadSql,
+      ...(loadSql && structureVersionSql !== loadSql[0] ? { structureVersionLoadSql: [structureVersionSql, ...loadSql.slice(1)] } : {}),
       sql: queryForSqlEvaluation.preAggregationSql(cube, preAggregation),
       outputColumnTypes: queryForSqlEvaluation.preAggregationOutputColumnTypes(cube, preAggregation),
       uniqueKeyColumns,

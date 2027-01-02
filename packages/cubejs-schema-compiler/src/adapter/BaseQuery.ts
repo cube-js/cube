@@ -4799,6 +4799,14 @@ export class BaseQuery {
     return this.timestampPrecision();
   }
 
+  /**
+   * The SQL of a pre-aggregation as its structure version reads it. A dialect whose generated SQL
+   * changed without changing the table maps it back to the earlier SQL, so tables keep their names.
+   */
+  public preAggregationStructureVersionSql(sql: string): string {
+    return sql;
+  }
+
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   public convertTz(field: string): string {
     throw new Error('Not implemented');

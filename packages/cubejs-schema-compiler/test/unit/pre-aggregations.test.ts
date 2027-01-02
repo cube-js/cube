@@ -1,14 +1,16 @@
 import fs from 'fs';
 import path from 'path';
 import { FROM_PARTITION_RANGE, MAX_SOURCE_ROW_LIMIT } from '@cubejs-backend/shared';
-import { Compilers } from '../../src/compiler/PrepareCompiler';
+import { Compilers, DialectClass } from '../../src/compiler/PrepareCompiler';
 import { prepareJsCompiler, prepareYamlCompiler } from './PrepareCompiler';
 import { createECommerceSchema, createSchemaYaml } from './utils';
 import { CubeStoreQuery, MysqlQuery, PostgresQuery, queryClass, QueryFactory } from '../../src';
 import { BigqueryQuery } from '../../src/adapter/BigqueryQuery';
 import { ClickHouseQuery } from '../../src/adapter/ClickHouseQuery';
 import { MongoBiQuery } from '../../src/adapter/MongoBiQuery';
+import { PrestodbQuery } from '../../src/adapter/PrestodbQuery';
 import { RedshiftQuery } from '../../src/adapter/RedshiftQuery';
+import { TrinoQuery } from '../../src/adapter/TrinoQuery';
 import {
   FullPreAggregationDescription,
   PreAggregationForQuery,
@@ -35,17 +37,7 @@ class OpenedPostgresQuery extends PostgresQuery {
 }
 
 describe('pre-aggregations', () => {
-  // A dialect whose casts cut bounds to milliseconds gains nothing from finer ones
-  it.each([
-    [PostgresQuery, 'created_at', 6],
-    [RedshiftQuery, 'created_at', 6],
-    [MysqlQuery, 'created_at', 6],
-    [BigqueryQuery, 'created_at', 6],
-    [MongoBiQuery, 'created_at', 3],
-    [ClickHouseQuery, 'created_at', 3],
-    // Compared as text, where `.999Z` is after `.999999Z`
-    [PostgresQuery, 'created_at_text', 3],
-  ])('%p describes partitions by %s with bounds of the precision it keeps', async (dialect, timeDimension, partitionBoundPrecision) => {
+  const describePartitions = async (dialect: DialectClass, timeDimension: string) => {
     const compilers = prepareYamlCompiler(`
       cubes:
         - name: orders
@@ -80,8 +72,42 @@ describe('pre-aggregations', () => {
       timezone: 'UTC',
     });
     const [description] = query.newPreAggregations().preAggregationsDescription();
+    return description;
+  };
+
+  // A dialect whose casts cut bounds to milliseconds gains nothing from finer ones
+  it.each([
+    [PostgresQuery, 'created_at', 6],
+    [RedshiftQuery, 'created_at', 6],
+    [MysqlQuery, 'created_at', 6],
+    [BigqueryQuery, 'created_at', 6],
+    [MongoBiQuery, 'created_at', 3],
+    [ClickHouseQuery, 'created_at', 6],
+    [TrinoQuery, 'created_at', 6],
+    [PrestodbQuery, 'created_at', 3],
+    // Compared as text, where `.999Z` is after `.999999Z`
+    [PostgresQuery, 'created_at_text', 3],
+  ])('%p describes partitions by %s with bounds of the precision it keeps', async (dialect, timeDimension, partitionBoundPrecision) => {
+    const description = await describePartitions(dialect, timeDimension);
 
     expect(description).toMatchObject({ preAggregationId: 'orders.by_day', partitionBoundPrecision });
+  });
+
+  // Tables built before the bounds kept microseconds keep their names
+  it.each([
+    [ClickHouseQuery, 'parseDateTime64BestEffort(?, 6)', 'parseDateTime64BestEffort(?, 3)'],
+    [TrinoQuery, 'from_iso8601_timestamp_nanos(?)', 'from_iso8601_timestamp(?)'],
+  ])('%p keeps the structure version of the SQL with bounds of milliseconds', async (dialect, cast, castOfMilliseconds) => {
+    const { loadSql, structureVersionLoadSql } = await describePartitions(dialect, 'created_at');
+
+    expect(loadSql[0]).toContain(cast);
+    expect(structureVersionLoadSql).toEqual([loadSql[0].split(cast).join(castOfMilliseconds), loadSql[1]]);
+  });
+
+  it('keeps the SQL as the structure version of a dialect whose SQL is unchanged', async () => {
+    const description = await describePartitions(PostgresQuery, 'created_at');
+
+    expect(description.structureVersionLoadSql).toBeUndefined();
   });
 
   it('rollupJoin scheduledRefresh', async () => {

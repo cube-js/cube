@@ -2,6 +2,25 @@ import { getEnv } from '@cubejs-backend/shared';
 import { PrestodbQuery } from './PrestodbQuery';
 
 export class TrinoQuery extends PrestodbQuery {
+  // `from_iso8601_timestamp` cuts a value to milliseconds, so a partition that ends at
+  // `23:59:59.999999` would miss the rows in its last millisecond
+  public override timeStampParam() {
+    return 'from_iso8601_timestamp_nanos(?)';
+  }
+
+  public override timeStampCast(value: string) {
+    return `from_iso8601_timestamp_nanos(${value})`;
+  }
+
+  public override partitionBoundPrecision(): number {
+    return 6;
+  }
+
+  // Tables built before date range bounds kept microseconds keep their names
+  public override preAggregationStructureVersionSql(sql: string): string {
+    return sql.replace(/from_iso8601_timestamp_nanos\(/g, 'from_iso8601_timestamp(');
+  }
+
   // Trino doesn't require odd prestodb manual datetime offset calculations
   // as it uses mature timestamps models
   public override convertTz(field: string) {

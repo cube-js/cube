@@ -156,8 +156,19 @@ export class ClickHouseQuery extends BaseQuery {
       .join(' + ');
   }
 
+  // Date range bounds, partition bounds included, keep microseconds: at milliseconds, a partition
+  // that ends at `23:59:59.999999` would miss the rows in its last millisecond
   public timeStampCast(value: string): string {
-    return this.dateTimeCast(value);
+    return `parseDateTime64BestEffort(${value}, ${this.partitionBoundPrecision()})`;
+  }
+
+  public override partitionBoundPrecision(): number {
+    return 6;
+  }
+
+  // Tables built before date range bounds kept microseconds keep their names
+  public override preAggregationStructureVersionSql(sql: string): string {
+    return sql.replace(/parseDateTime64BestEffort\(([^()]*), 6\)/g, 'parseDateTime64BestEffort($1, 3)');
   }
 
   public dateTimeCast(value: string, timezone?: string): string {
