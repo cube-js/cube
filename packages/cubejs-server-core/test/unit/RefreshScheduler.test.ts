@@ -125,6 +125,98 @@ const repositoryWithPreAggregations: SchemaFileRepository = {
   ]),
 };
 
+const repositoryWithPartitionedOriginalSql: SchemaFileRepository = {
+  localPath: () => __dirname,
+  dataSchemaFiles: () => Promise.resolve([
+    { fileName: 'main.yml', content: `
+cubes:
+  - name: Foo
+    sql: "SELECT * FROM foo WHERE {FILTER_PARAMS.Foo.time.filter('timestamp')}"
+    measures:
+      - name: count
+        type: count
+    dimensions:
+      - name: time
+        sql: timestamp
+        type: time
+    pre_aggregations:
+      - name: source
+        type: original_sql
+        time_dimension: time
+        partition_granularity: day
+      - name: monthly
+        measures:
+          - count
+        time_dimension: time
+        granularity: day
+        partition_granularity: month
+        use_original_sql_pre_aggregations: true
+` },
+  ]),
+};
+
+const repositoryWithSubQueryRollups: SchemaFileRepository = {
+  localPath: () => __dirname,
+  dataSchemaFiles: () => Promise.resolve([
+    { fileName: 'main.yml', content: `
+cubes:
+  - name: Foo
+    sql_table: foo
+    joins:
+      - name: Bar
+        relationship: one_to_many
+        sql: "{Foo}.id = {Bar}.foo_id"
+    measures:
+      - name: count
+        type: count
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: time
+        sql: timestamp
+        type: time
+      - name: total
+        sql: "{Bar.total}"
+        type: number
+        sub_query: true
+    pre_aggregations:
+      - name: by_total
+        measures:
+          - count
+        dimensions:
+          - total
+        time_dimension: time
+        granularity: day
+        partition_granularity: day
+  - name: Bar
+    sql_table: bar
+    measures:
+      - name: total
+        sql: amount
+        type: sum
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: time
+        sql: timestamp
+        type: time
+    pre_aggregations:
+      - name: per_foo
+        measures:
+          - total
+        dimensions:
+          - Foo.id
+        time_dimension: time
+        granularity: day
+        partition_granularity: day
+` },
+  ]),
+};
+
 const repositoryWithRollupJoin: SchemaFileRepository = {
   localPath: () => __dirname,
   dataSchemaFiles: () => Promise.resolve([
@@ -2481,6 +2573,118 @@ cubes:
       expect(mockDriver.createdTables.filter(o => o.tableName.includes('foo_orphaned')).length).toEqual(0);
       expect(mockDriver.createdTables.filter(o => o.tableName.includes('foo_second')).length).toEqual(0);
     });
+  });
+
+  describe('A rollup built from a partitioned original_sql pre-aggregation', () => {
+    const ctx = { authInfo: {}, securityContext: {}, requestId: 'original-sql' };
+    const buildOptions = (id: string) => ({ timezones: ['UTC'], preAggregations: [{ id }], throwErrors: true, forceBuildPreAggregations: false });
+
+    const setup = () => {
+      process.env.CUBEJS_EXTERNAL_DEFAULT = 'false';
+      process.env.CUBEJS_SCHEDULED_REFRESH_DEFAULT = 'true';
+      return setupScheduler({ repository: repositoryWithPartitionedOriginalSql, skipAssertSecurityContext: true });
+    };
+
+    const untilDone = async (step: () => Promise<unknown>) => {
+      for (let i = 0; i < 100; i++) {
+        try {
+          if (await step()) {
+            return;
+          }
+        } catch (e: any) {
+          if (e.error !== 'Continue wait') {
+            throw e;
+          }
+        }
+        await pausePromise(50);
+      }
+      throw new Error('The build did not finish');
+    };
+
+    const expectBuiltFromEverySourcePartition = (mockDriver: MockDriver) => {
+      const builds = mockDriver.executedQueries.filter(q => q.startsWith('CREATE TABLE stb_pre_aggregations.foo_monthly20201201_'));
+      expect(builds).toHaveLength(1);
+      const sources = mockDriver.tables.filter(t => t.startsWith('stb_pre_aggregations.foo_source')).sort();
+      expect(sources).toHaveLength(5);
+      expect(builds[0].match(/FROM\s+(\(SELECT \* FROM .*?\)|\S+)/)?.[1]).toEqual(
+        `(${sources.map(t => `SELECT * FROM ${t}`).join(' UNION ALL ')})`
+      );
+    };
+
+    test('by a scheduled refresh', async () => {
+      const { refreshScheduler, mockDriver } = setup();
+      const queryIteratorState = {};
+      await untilDone(async () => (
+        await refreshScheduler.runScheduledRefresh(ctx, { concurrency: 1, workerIndices: [0], queryIteratorState, throwErrors: true })
+      ).finished);
+
+      expectBuiltFromEverySourcePartition(mockDriver);
+    });
+
+    test('by a manual build', async () => {
+      const { refreshScheduler, mockDriver } = setup();
+      await untilDone(() => refreshScheduler.buildPreAggregations(ctx, buildOptions('Foo.monthly')).then(() => true));
+
+      expectBuiltFromEverySourcePartition(mockDriver);
+    });
+
+    test('by a job with a date range, from the partitions outside of it too', async () => {
+      const { refreshScheduler, mockDriver } = setup();
+      await untilDone(() => refreshScheduler.buildPreAggregations(ctx, buildOptions('Foo.source')).then(() => true));
+      const options: Parameters<typeof refreshScheduler.postBuildJobs>[1] = {
+        ...buildOptions('Foo.monthly'), dateRange: ['2020-12-29T00:00:00.000', '2020-12-29T23:59:59.999'],
+      };
+      // Only the partitions in the range are reported
+      expect((await refreshScheduler.getBuildJobsStatus(ctx, options)).map(({ table, status }) => [table, status])).toEqual([
+        ['stb_pre_aggregations.foo_source20201229', 'done'],
+        ['stb_pre_aggregations.foo_monthly20201201', 'missing_partition'],
+      ]);
+      await untilDone(() => refreshScheduler.postBuildJobs(ctx, options));
+      await untilDone(async () => mockDriver.tables.some(t => t.startsWith('stb_pre_aggregations.foo_monthly')));
+
+      expectBuiltFromEverySourcePartition(mockDriver);
+    });
+  });
+
+  test('A job with a date range builds no other partition of a rollup with a sub-query dimension', async () => {
+    process.env.CUBEJS_EXTERNAL_DEFAULT = 'false';
+    process.env.CUBEJS_SCHEDULED_REFRESH_DEFAULT = 'true';
+    const planner = process.env.CUBEJS_TESSERACT_SQL_PLANNER;
+    // Only the legacy planner lists the rollup of the sub-query too, after the requested one
+    process.env.CUBEJS_TESSERACT_SQL_PLANNER = 'false';
+
+    try {
+      const { refreshScheduler, mockDriver } = setupScheduler({ repository: repositoryWithSubQueryRollups, skipAssertSecurityContext: true });
+      const built = () => mockDriver.tables.map(t => t.match(/^stb_pre_aggregations\.foo_by_total(\d+)_/)?.[1]).filter(Boolean);
+
+      for (let i = 0; i < 100 && !built().length; i++) {
+        try {
+          await refreshScheduler.postBuildJobs(
+            { authInfo: {}, securityContext: {}, requestId: 'sub-query' },
+            {
+              timezones: ['UTC'],
+              preAggregations: [{ id: 'Foo.by_total' }],
+              throwErrors: true,
+              dateRange: ['2020-12-29T00:00:00.000', '2020-12-29T23:59:59.999'],
+            }
+          );
+        } catch (e: any) {
+          // A job doesn't wait for the pre-aggregations it depends on
+          if (!/^Continue wait$|Pre-aggregation table is not found/.test(e.error)) {
+            throw e;
+          }
+        }
+        await pausePromise(50);
+      }
+
+      expect(built()).toEqual(['20201229']);
+    } finally {
+      if (planner === undefined) {
+        delete process.env.CUBEJS_TESSERACT_SQL_PLANNER;
+      } else {
+        process.env.CUBEJS_TESSERACT_SQL_PLANNER = planner;
+      }
+    }
   });
 
   test('Iterator waits before advance', async () => {

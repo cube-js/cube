@@ -263,6 +263,7 @@ export class PreAggregationPartitionRangeLoader {
     return {
       ...this.preAggregation,
       tableName: partitionTableName,
+      unpartitionedTableName: this.preAggregation.tableName,
       structureVersionLoadSql,
       loadSql,
       sql: this.preAggregation.sql &&
@@ -403,16 +404,9 @@ export class PreAggregationPartitionRangeLoader {
               if (lambdaTable) {
                 usageTableNames.push(lambdaTable.name);
               }
-              if (usageTableNames.length === 1) {
-                [usageTargetTableNames[suffix]] = usageTableNames;
-              } else if (usageTableNames.length > 0) {
-                const usageUnion = usageTableNames
-                  .map(t => `SELECT * FROM ${t}`)
-                  .join(' UNION ALL ');
-                usageTargetTableNames[suffix] = `(${usageUnion})`;
-              } else {
-                usageTargetTableNames[suffix] = baseTargetTableName;
-              }
+              usageTargetTableNames[suffix] = usageTableNames.length > 0
+                ? PreAggregationPartitionRangeLoader.unionOfTables(usageTableNames)
+                : baseTargetTableName;
             } else {
               usageTargetTableNames[suffix] = baseTargetTableName;
             }
@@ -760,6 +754,13 @@ export class PreAggregationPartitionRangeLoader {
     return timeSeries(granularity, dateRange, {
       timestampPrecision
     });
+  }
+
+  /** What a query reads in place of a pre-aggregation that is stored in these tables */
+  public static unionOfTables(tableNames: string[]): string {
+    return tableNames.length === 1
+      ? tableNames[0]
+      : `(${tableNames.map(tableName => `SELECT * FROM ${tableName}`).join(' UNION ALL ')})`;
   }
 
   public static partitionTableName(tableName: string, partitionGranularity: string, dateRange: QueryDateRange) {
