@@ -256,7 +256,9 @@ impl GranularityHelper {
         Ok(granularity_obj)
     }
 
-    fn granularity_owner(base_symbol: &Rc<MemberSymbol>) -> Rc<MemberSymbol> {
+    /// The dimension declaring the granularities of `base_symbol`, seen through
+    /// views and time dimensions.
+    pub fn granularity_owner(base_symbol: &Rc<MemberSymbol>) -> Rc<MemberSymbol> {
         let mut current = base_symbol.clone();
         loop {
             let next = match current.as_ref() {

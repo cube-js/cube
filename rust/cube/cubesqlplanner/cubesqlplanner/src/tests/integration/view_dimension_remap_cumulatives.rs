@@ -134,7 +134,6 @@ async fn test_calendar_period_window_next_to_another_role() {
     let month_to_date = table_rows(&result)
         .into_iter()
         .map(|row| vec![row[0].clone(), row[2].clone()])
-        .filter(|row| row[1] != "NULL")
         .collect::<Vec<_>>();
     assert_eq!(
         month_to_date,

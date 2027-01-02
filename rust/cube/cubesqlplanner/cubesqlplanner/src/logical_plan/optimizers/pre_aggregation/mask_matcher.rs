@@ -72,7 +72,7 @@ impl<'a> MaskMatcher<'a> {
         // A stored column holds a value computed from the raw values of the
         // members it reads, so none of them may be masked.
         if self.is_stored_column(symbol) {
-            return Ok(!self.reads_masked_member(symbol));
+            return Ok(!self.query_tools.reads_masked_member(symbol));
         }
         for dep in symbol.get_dependencies() {
             if !self.is_renderable(&dep)? {
@@ -111,16 +111,6 @@ impl<'a> MaskMatcher<'a> {
             }
             MemberSymbol::TimeDimension(_) | MemberSymbol::Ref(_) => false,
         }
-    }
-
-    fn reads_masked_member(&self, symbol: &Rc<MemberSymbol>) -> bool {
-        symbol.get_dependencies().iter().any(|dep| {
-            let dep = match dep.as_ref() {
-                MemberSymbol::TimeDimension(td) => td.base_symbol().clone(),
-                _ => dep.clone(),
-            };
-            self.query_tools.is_member_masked(&dep.full_name()) || self.reads_masked_member(&dep)
-        })
     }
 
     fn is_stored(&mut self, symbol: &Rc<MemberSymbol>) -> Result<bool, CubeError> {

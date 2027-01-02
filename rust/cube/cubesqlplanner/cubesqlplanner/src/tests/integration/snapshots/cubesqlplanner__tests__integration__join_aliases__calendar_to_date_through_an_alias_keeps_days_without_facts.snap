@@ -1,0 +1,11 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/join_aliases.rs
+expression: result
+---
+orders__calendar_created__date_val_day | orders__count_retail_month_to_date
+---------------------------------------+-----------------------------------
+2025-01-18 00:00:00+00                 | 1                                 
+2025-01-19 00:00:00+00                 | 1                                 
+2025-01-20 00:00:00+00                 | 2                                 
+2025-01-21 00:00:00+00                 | 2                                 
+2025-01-22 00:00:00+00                 | 2
