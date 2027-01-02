@@ -177,7 +177,7 @@ export const viewFilterDefinitionFixture = (): unknown => ({
 
 export const cubeDefinitionFixture = (): unknown => ({
   name: 'Orders',
-  // sqlAlias, isView, isCalendar, joinMap optional
+  // sqlAlias, isView, isCalendar, joinMap, directCubes optional
   // sql_table, sql optional getters
   defaultFilters: [viewFilterDefinitionFixture()],
   joins: [joinItemDefinitionFixture()],

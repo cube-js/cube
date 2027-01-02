@@ -1,3 +1,4 @@
+import { getEnv } from '@cubejs-backend/shared';
 import { PostgresQuery } from '../../../src';
 import type { BaseQueryOptions } from '../../../src';
 import type { Compilers } from '../../../src/compiler/PrepareCompiler';
@@ -257,6 +258,36 @@ describe('Member expressions on views', () => {
             'val_sum',
             'val_avg',
           ],
+          prefix: true,
+        },
+      ]
+    });
+
+    view('two_direct_cubes_view', {
+      cubes: [
+        {
+          join_path: 'single_cube',
+          includes: ['dim'],
+          prefix: true,
+        },
+        {
+          join_path: 'one_to_many_root',
+          includes: ['dim'],
+          prefix: true,
+        },
+      ]
+    });
+
+    view('direct_cube_and_path_view', {
+      cubes: [
+        {
+          join_path: 'single_cube',
+          includes: ['dim'],
+          prefix: true,
+        },
+        {
+          join_path: 'many_to_one_root.many_to_one_child',
+          includes: ['dim'],
           prefix: true,
         },
       ]
@@ -664,6 +695,49 @@ describe('Member expressions on views', () => {
       ],
     },
   ];
+
+  // The SQL API pushes `SELECT COUNT(*) FROM <cube or view>` down as a lone member expression
+  // that references no members; only Tesseract resolves the cube to count rows of from that
+  (getEnv('nativeSqlPlanner') ? describe : describe.skip)('COUNT(*) as the only member', () => {
+    const countStar = (cubeName: string) => ({
+      // eslint-disable-next-line no-new-func
+      expression: new Function(cubeName, 'return `COUNT(*)`;'),
+      name: 'count_star',
+      expressionName: 'count_star',
+      definition: 'COUNT(*)',
+      cubeName,
+    });
+
+    it.each([
+      ['single_cube', '3'],
+      ['single_view', '3'],
+      ['many_to_one_view', '4'],
+      ['one_to_many_view', '5'],
+      // A view with a join map is rooted where its paths start, here `many_to_one_root`
+      ['direct_cube_and_path_view', '4'],
+    ])('%s', async (cubeName, count) => runQueryTest(
+      { measures: [countStar(cubeName)] },
+      [{ count_star: count }]
+    ));
+
+    it('is rejected on a view with two direct cubes, which has two roots', async () => {
+      expect(() => compilers.createQuery(PostgresQuery, { measures: [countStar('two_direct_cubes_view')] })
+        .buildSqlAndParams())
+        .toThrow(/Can't resolve the cube to query/);
+    });
+
+    it('single_view grouped by a view dimension', async () => runQueryTest(
+      {
+        measures: [countStar('single_view')],
+        dimensions: ['single_view.dim'],
+        order: [{ id: 'single_view.dim', desc: false }],
+      },
+      [
+        { single_view__dim: 'bar', count_star: '1' },
+        { single_view__dim: 'foo', count_star: '2' },
+      ]
+    ));
+  });
 
   for (const { cubeName, baseQuery, baseExpectedResults, testMeasures } of configs) {
     describe(cubeName, () => {
