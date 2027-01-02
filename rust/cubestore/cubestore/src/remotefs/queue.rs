@@ -956,14 +956,18 @@ pub mod test {
         for file in &files {
             tokio::fs::remove_file(fs.local_file(file.clone()).await?).await?;
         }
-        let slow = (0..20).map(|i| format!("slow/{}", i));
-        let queued = slow.chain(files).collect::<Vec<_>>();
-        for file in &queued {
-            let (fs, file) = (fs.clone(), file.clone());
-            cube_ext::spawn(async move { fs.download_file(file, None).await });
-        }
-        while fs.download_queue.state.lock().files.len() < queued.len() {
-            tokio::task::yield_now().await;
+        // All slow ones first. A file that is queued before them could be downloaded right away.
+        let slow = (0..20).map(|i| format!("slow/{}", i)).collect::<Vec<_>>();
+        let mut queued = 0;
+        for group in [slow, files] {
+            queued += group.len();
+            for file in group {
+                let fs = fs.clone();
+                cube_ext::spawn(async move { fs.download_file(file, None).await });
+            }
+            while fs.download_queue.state.lock().files.len() < queued {
+                tokio::task::yield_now().await;
+            }
         }
         Ok(())
     }
