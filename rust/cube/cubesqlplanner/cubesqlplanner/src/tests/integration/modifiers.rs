@@ -165,6 +165,44 @@ async fn test_ungrouped_multi_fact() {
     }
 }
 
+// The union of fact tables groups by the dimensions, which would merge rows that share them.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_ungrouped_multi_fact_keeps_rows_when_facts_are_combined_by_union() {
+    let schema = MockSchema::from_yaml_file("common/integration_multi_fact.yaml");
+    let ctx = TestContext::new_with_union_full_key_aggregate(schema).unwrap();
+    let query = |options: &str| {
+        format!(
+            indoc! {"
+                measures:
+                  - orders.count
+                  - returns.count
+                dimensions:
+                  - customers.name
+                order:
+                  - id: customers.name
+                {}
+            "},
+            options
+        )
+    };
+
+    let grouped_sql = ctx.build_sql(&query("")).unwrap();
+    assert!(grouped_sql.contains("UNION ALL"), "{grouped_sql}");
+    ctx.build_sql(&query("ungrouped: true")).unwrap();
+
+    if let Some(result) = ctx
+        .try_execute_pg(&query("ungrouped: true"), MULTI_FACT_SEED)
+        .await
+    {
+        // The same rows as on a data source that combines them by a join.
+        let joined = create_multi_fact_context()
+            .try_execute_pg(&query("ungrouped: true"), MULTI_FACT_SEED)
+            .await;
+        assert_eq!(Some(&result), joined.as_ref());
+        assert_eq!(result.matches("Bob").count(), 6, "{result}");
+    }
+}
+
 // 9.6: Ungrouped with multiplied measure
 #[tokio::test(flavor = "multi_thread")]
 async fn test_ungrouped_multiplied() {

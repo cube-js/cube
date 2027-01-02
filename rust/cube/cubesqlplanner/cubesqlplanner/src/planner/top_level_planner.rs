@@ -101,11 +101,13 @@ impl TopLevelPlanner {
         };
 
         let templates = self.query_tools.plan_sql_templates(is_external)?;
-        let union_full_key_aggregate = if is_external {
-            options.cubestore_union_full_key_aggregate()
-        } else {
-            options.union_full_key_aggregate()
-        };
+        // The union groups by the keys, and rows of an ungrouped query can share them.
+        let union_full_key_aggregate = !self.request.ungrouped()
+            && if is_external {
+                options.cubestore_union_full_key_aggregate()
+            } else {
+                options.union_full_key_aggregate()
+            };
         let physical_plan_builder = PhysicalPlanBuilder::new(
             self.query_tools.query_tools().clone(),
             templates.clone(),

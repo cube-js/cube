@@ -397,9 +397,11 @@ impl<R: AsyncBufRead> Stream for CsvLineStream<R> {
 
             reader.as_mut().consume(used);
 
-            if used == 0 {
+            // The last line may have no line break.
+            let is_last_line = used == 0 && !projected.buf.is_empty();
+            if used == 0 && !is_last_line {
                 return Poll::Ready(None);
-            } else if done {
+            } else if done || is_last_line {
                 if projected.buf.ends_with(&[b'\n']) {
                     projected.buf.pop();
 
@@ -1633,6 +1635,52 @@ mod tests {
         )
         .await;
         assert_paths_match(&columns, row_path, builder_path);
+    }
+
+    #[tokio::test]
+    async fn last_line_without_line_break() {
+        let columns = vec![
+            Column::new("a".to_string(), ColumnType::String, 0),
+            Column::new("b".to_string(), ColumnType::Int, 1),
+        ];
+        let row = |a: &str, b| Row::new(vec![TableValue::String(a.to_string()), b]);
+        let unquoted = ImportFormat::CSVOptions {
+            delimiter: None,
+            escape: None,
+            quote: None,
+            has_header: true,
+        };
+        for (format, data, last) in [
+            (
+                ImportFormat::CSV,
+                "a,b\nx,1\ny,2",
+                row("y", TableValue::Int(2)),
+            ),
+            (
+                ImportFormat::CSV,
+                "a,b\nx,1\ny,2\n",
+                row("y", TableValue::Int(2)),
+            ),
+            (
+                ImportFormat::CSV,
+                "a,b\r\nx,1\r\n\"y\nz\",2",
+                row("y\nz", TableValue::Int(2)),
+            ),
+            (
+                ImportFormat::CSV,
+                "a,b\nx,1\ny,",
+                row("y", TableValue::Null),
+            ),
+            (unquoted, "a,b\nx,1\ny,2", row("y", TableValue::Int(2))),
+        ] {
+            let expected = vec![row("x", TableValue::Int(1)), last];
+            // A small buffer, so that lines come in parts.
+            let reader = || Box::pin(BufReader::with_capacity(3, data.as_bytes()));
+            let rows = collect_rows(format.clone(), reader(), columns.clone()).await;
+            assert_eq!(rows, expected, "{:?}", data);
+            let arrays = collect_columns(format, reader(), columns.clone()).await;
+            assert_eq!(arrays_to_rows(&arrays), expected, "{:?}", data);
+        }
     }
 
     #[tokio::test]
