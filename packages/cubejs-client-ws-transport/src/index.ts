@@ -141,7 +141,15 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
         if (message.handshake) {
           ws.reconcile();
           ws.reconcileTimer = setInterval(() => {
-            ws.messageIdSent = {};
+            // Only subscriptions need a refresh. Repeating a request the server still works on
+            // would bring a second response to it
+            const messageIdSent: Record<number, boolean> = {};
+            Object.values(this.messageIdToSubscription).forEach(({ message: { messageId, method } }) => {
+              if (method !== 'subscribe' && ws.messageIdSent[messageId]) {
+                messageIdSent[messageId] = true;
+              }
+            });
+            ws.messageIdSent = messageIdSent;
             ws.reconcile();
           }, this.heartBeatInterval * 1000);
           resolve();
@@ -256,7 +264,15 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
           }
         });
 
-        return callback(result, () => this.subscribe(callback));
+        return callback(result, () => {
+          // The server runs a subscription again by itself, and any other method once per message,
+          // so a retry after `Continue wait` has to send the message again
+          if (method !== 'subscribe' && transport.ws) {
+            delete transport.ws.messageIdSent[message.messageId];
+          }
+
+          return this.subscribe(callback);
+        });
       },
       async unsubscribe() {
         // TODO: Switch to `{ method: 'unsubscribe', messageId }` once servers without this method are out of support,
