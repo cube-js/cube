@@ -1714,6 +1714,20 @@ describe('CubeApi subscribe with a signal over HTTP', () => {
     expect(errorsOf(callback)).toEqual(['aborted']);
   });
 
+  test('an abort with a reason is not retried', async () => {
+    const fetchMock = mockFetch(1);
+    const controller = new AbortController();
+    const callback = vi.fn();
+    createApi({ networkErrorRetries: 3 }).subscribe(query, { signal: controller.signal }, callback);
+
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    controller.abort(new Error('closed'));
+    await waitForPolls();
+
+    expect(errorsOf(callback)).toEqual(['network Error']);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   test('an abort in the callback stops polling', async () => {
     const fetchMock = mockFetch();
     const controller = new AbortController();

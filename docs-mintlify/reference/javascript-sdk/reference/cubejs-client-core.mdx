@@ -916,8 +916,11 @@ To write your own, implement the `ITransport` interface:
   `resubscribe` for the next result of [`subscribe`](#subscribe) instead of
   polling every `pollInterval` seconds. The client calls `unsubscribe()` to stop
   a subscription and after a request completes.
-- Optionally, `signal`, the `AbortSignal` that cancels the transport's requests. Once
-  it's aborted, a polling `subscribe` without a `signal` of its own stops.
+- Optionally, `signal`, an `AbortSignal` for the requests that have none of their own.
+  Once it's aborted, the client stops polling for a `subscribe` without its own
+  `signal`. Your transport has to cancel the requests, for example by passing the
+  signal to `fetch()`. The `signal` of a single call comes in `params.signal`. Use it
+  instead of the transport's when it's set.
 - Optionally, `requestStream(method, params)`, for
   [`cubeSqlStream`](#cubesqlstream).
 
@@ -948,9 +951,9 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
   Between retries or polls, it's `network Error` in every browser.
 
   To detect a timeout, [check the signal](#requesterror) instead of the message.
-- When a timeout or an `abort()` with a reason gives `network Error`,
-  `networkErrorRetries` applies to it, but the retries fail without reaching Cube.
-  They only delay the error by `pollInterval` seconds each.
+- When `fetchTimeout` gives `network Error`, `networkErrorRetries` applies to it, but
+  the retries fail without reaching Cube. They only delay the error by `pollInterval`
+  seconds each.
 - Over HTTP, [`subscribe`](#subscribe) has one timeout for all its polls. Once
   `fetchTimeout` runs out, every later poll fails with `network Error`. Once an
   `AbortSignal.timeout()` in its `signal` runs out, the subscription stops. Subscribe

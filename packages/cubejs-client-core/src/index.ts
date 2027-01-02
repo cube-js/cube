@@ -516,7 +516,8 @@ class CubeApi {
 
       isFirstResponse = false;
 
-      if ((('status' in response && response.status === 502) ||
+      // A retry with an aborted signal can't succeed
+      if (!signal?.aborted && (('status' in response && response.status === 502) ||
         ('error' in response && response.error?.toLowerCase() === 'network error')) &&
         --networkRetries >= 0
       ) {
