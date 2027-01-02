@@ -37,6 +37,24 @@ A filter on a dimension keeps or drops rows before aggregation, as a SQL
 `HAVING` condition: `revenue greater than 1000` keeps the groups whose total
 exceeds 1000, not the orders that do.
 
+### Filtering on a calculated field
+
+How you filter on a [calculated field][ref-calculated-fields] of the report
+depends on its kind:
+
+- **A [bin or value group][ref-bins-and-groups]:** pick **Filter** in its menu,
+  then **is** or **is not** and the labels to keep or drop. If it's a workbook
+  field, [add it to the report first](#limitations).
+- **A [Top N field][ref-calculated-fields-top-n]:** to keep only the members it
+  ranks, use a [**top** or **bottom** filter](#top-n-and-bottom-n) instead.
+- **Any other dimension**, such as the days from order to shipment: add a
+  [Custom SQL filter](#custom-sql-filters) that repeats the field's expression,
+  such as `DATEDIFF(day, created_at, shipped_at) > 3`.
+- **A measure**, such as an average order value: [edit the report's Semantic
+  SQL][ref-semantic-sql] and add a `HAVING` clause, such as
+  `HAVING MEASURE(total_amount) / MEASURE(count) > 100`. Calculations such as
+  **% of total** and **Running total** [need a CTE](#limitations).
+
 ## Picking an operator {#operators}
 
 The operators depend on the member's data type:
@@ -65,9 +83,8 @@ year, or a day counted from today, such as **Yesterday**; see [Filtering on a
 week, month, quarter or year](#filtering-on-a-week-month-quarter-or-year) and
 [Filtering on one day](#filtering-on-one-day).
 
-On a number member, the chip shows the comparisons as **=**, **≠**, **>**,
-**≥**, **&lt;** and **≤**. **top** and **bottom** are offered on dimensions only;
-see [Keeping the top or bottom N](#top-n-and-bottom-n).
+**top** and **bottom** are offered on dimensions only; see [Keeping the top or
+bottom N](#top-n-and-bottom-n).
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/85dcd953-529b-4c0e-88ab-98bb4c6ac630/-/format/auto/-/quality/smart/workbook-filter-operator-menu-light.png" alt="Operator menu of a Status filter chip in a workbook, with is checked and the string operators down to top and bottom" />
@@ -78,13 +95,13 @@ see [Keeping the top or bottom N](#top-n-and-bottom-n).
 
 What a filter takes as its value depends on the operator:
 
-- **is** and **is not** take several values, except on a time member. **is**
+- **is** and **is not** take several values on a string or number member. **is**
   keeps the rows that match any of the values, and **is not** drops those rows.
   On a string member, the value picker lists and searches the member's own
   values, so you pick from what the data contains. When the member has null
-  rows, the list ends with **(null)**.
-  Pick it with **is** to keep the null rows, or with **is not** to drop them.
-  If you don't pick **(null)**, **is not** keeps the null rows.
+  rows, the list ends with **(null)**. Pick it with **is** to keep the null
+  rows, or with **is not** to drop them. If you don't pick **(null)**, **is
+  not** keeps the null rows.
 
   <Frame>
     <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/filter-values-picker-light.png" alt="Value picker of a Users City is filter with a search field, Clear, and the ten selected cities checked at the top of the list" />
@@ -113,6 +130,12 @@ time member, pick **between**, and pick the range in the value's popover:
   quarters.
 - **Fixed** takes a start and an end date, or a range of whole weeks, months,
   quarters or years, such as Q1 to Q3 2025.
+
+On a time member with [custom granularities][ref-custom-granularities], such as
+a fiscal year, a new filter doesn't offer presets or relative dates, whatever
+the operator, because they follow the Gregorian calendar. The periods it does
+offer, such as **Years**, are calendar periods too. To filter on a fiscal year,
+pick **between** and its first and last day.
 
 A preset or relative range resolves each time the query runs, so the window
 rolls forward. To see the dates a range stands for, hover over the filter's
@@ -173,7 +196,8 @@ To drop that day, [combine two filters with OR](#combining-filters): **before**
 Sep 5, and **after or on** Sep 6.
 
 For a day counted from today, such as **Yesterday**, pick **is** to keep the
-whole day or **is not** to drop it.
+whole day or **is not** to drop it. [Some time
+members](#filtering-on-a-date-range) don't offer such days.
 
 With a date from the **Fixed** tab, **is** and **is not** compare with [midnight
 only][ref-date-limitations]. On a member with a time of day, **is** then matches
@@ -203,8 +227,7 @@ their **not** forms opens with **is** or **is not** on the same period.
 
 **top** and **bottom** keep the N members of a dimension with the highest or
 lowest value of a measure, such as the 10 cities with the most orders. They're
-offered on string and number dimensions, in their own section of the operator
-menu.
+offered on string and number dimensions.
 
 <iframe
   width="100%"
@@ -231,20 +254,22 @@ Set these in the filter's popover, then click **Apply**:
   granularity included, to keep N members in each group, such as the top 3
   products in each city.
 
-Members are ranked among the rows the report shows: every other filter in the
-bar, measure filters included, applies first. Ties go to the lower member
-value. A null member or a null measure value never takes a slot, so the filter
-keeps fewer than N members when fewer than N have a value.
+Members are ranked on the rows that the other filters on dimensions keep. In the
+ranking, a filter on a measure applies to each member's total within its
+**Ranked within** group, not to each row of the report. Other **top** and
+**bottom** filters don't narrow the ranking. Ties go to the lower member value.
+A null member or a null measure value never takes a slot, so the filter keeps
+fewer than N members when fewer than N have a value.
 
 The ranking keeps the same members across the report: [totals][ref-totals],
 subtotals and [sparklines][ref-sparklines] add up the ranked members only, and a
 [period comparison][ref-period-comparison] shows the same members in the
 previous period.
 
-**top** and **bottom** aren't offered on calculated fields, bins and value
-groups, or inside a filter group. To show the top N members and group the rest
-under one label, use a [Top N field][ref-calculated-fields-top-n]. A data model
-author can seed a ranking with [`default_ui_filters`][ref-default-ui-filters].
+**top** and **bottom** aren't offered on bins and value groups, or inside a
+filter group. To show the top N members and group the rest under one label, use a
+[Top N field][ref-calculated-fields-top-n]. A data model author can seed a
+ranking with [`default_ui_filters`][ref-default-ui-filters].
 
 A report can rank several dimensions with several filters, with one exception
 next to a Top N field; see [Limitations](#limitations).
@@ -276,18 +301,18 @@ chip. Cube adds the condition as written to the `WHERE` clause of the report's
 [Semantic SQL][ref-semantic-sql]. So write it in the Postgres dialect, and
 refer to each member by its name in the view: `LENGTH(users_city) > 12` keeps
 the cities whose names are longer than 12 characters. Like a filter on a
-dimension, it applies before aggregation.
+dimension, it applies before aggregation, so it can't use measures. For a
+condition on measures, [add a `HAVING` clause](#filtering-on-a-calculated-field)
+instead.
 
 {/* TODO: video — the function reference in a custom SQL filter (GTM-384) */}
 
-As you type, the editor completes the SQL API's functions and the members of
-the report's view, and shows a function's arguments while the cursor is inside
-its call. To browse the functions by category instead, click **Insert
-function** in the popover's header: it inserts the call with its first argument
-selected. Like the [calculated field editor][ref-expression-editor], the
-editor leaves out statement keywords, such as `SELECT`, because a filter holds
-one condition. The [Semantic SQL function reference][ref-function-reference]
-lists the functions you can use.
+As you type, the editor completes the SQL API's functions and the members of the
+report's view, and shows a function's arguments while the cursor is inside its
+call. To browse the functions by category instead, click **Insert function** in
+the popover's header: it inserts the call with its first argument selected. The
+[Semantic SQL function reference][ref-function-reference] lists the functions
+you can use.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c5557254-abfb-432b-a8f3-563b4696791f/-/format/auto/-/quality/smart/sql-expression-filter-light.png" alt="SQL expression popover under a Custom SQL filter chip, with Insert function in its header, a LENGTH call whose argument completes to users_city, and Discard and Apply" />
@@ -317,8 +342,8 @@ filters.
   midnight at the start of its last day, and so leave that day out. This happens
   in a report with a [Top N field][ref-calculated-fields-top-n]. It also happens
   next to some filters, such as a [Custom SQL filter](#custom-sql-filters), a
-  **top** or **bottom** filter, or a filter on a [calculated
-  field][ref-calculated-fields]. To include the whole day, use two filters
+  **top** or **bottom** filter, or a filter on a [bin or value
+  group][ref-bins-and-groups]. To include the whole day, use two filters
   instead of **between**: **after or on** the first day, and **before** the day
   after the last one. For Sep 5, 2025, that's **after or on** Sep 5 and
   **before** Sep 6.
@@ -329,18 +354,29 @@ filters.
   - A range of a set number of weeks, months, quarters or years counted forward,
     such as **Next 2 weeks**, includes the day after its last day. Use **after or
     on** **Tomorrow** and **before or on** 2 weeks from now.
+- You can't filter on a bin or value group that is a [workbook
+  field][ref-workbook-field] until the report uses it. Add the field to the
+  report first.
+- `HAVING` doesn't accept window functions, so it can't filter on calculations
+  based on them, such as **% of total**, **% of previous** and **Running
+  total**. Instead, put the query in a CTE and filter its result in the outer
+  query. The report then runs an [advanced semantic
+  query][ref-advanced-queries], so change its filters in the SQL, not in the
+  filter bar.
 - Next to a [Top N field][ref-calculated-fields-top-n], a **top** or **bottom**
   filter can rank only the field's dimension, with the same **Ranked within**
   dimensions. For any other ranking, remove the Top N field.
 
+[ref-advanced-queries]: /docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries
+[ref-bins-and-groups]: /docs/explore-analyze/workbooks/calculated-fields#bins-and-value-groups
 [ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields
 [ref-calculated-fields-top-n]: /docs/explore-analyze/workbooks/calculated-fields#top-n-fields
 [ref-chat-default-filters]: /docs/explore-analyze/analytics-chat#what-you-can-ask
+[ref-custom-granularities]: /docs/data-modeling/dimensions#custom-granularities
 [ref-date-limitations]: /docs/explore-analyze/dashboards/widgets/filters#limitations
 [ref-default-ui-filters]: /reference/data-modeling/view#default_ui_filters
 [ref-excel]: /docs/integrations/microsoft-excel
 [ref-explore]: /docs/explore-analyze/explore
-[ref-expression-editor]: /docs/explore-analyze/workbooks/calculated-fields#writing-an-expression
 [ref-function-reference]: /docs/explore-analyze/workbooks/semantic-sql#function-reference
 [ref-period-comparison]: /docs/explore-analyze/workbooks/comparing-periods
 [ref-querying-data]: /docs/explore-analyze/workbooks/querying-data
@@ -350,3 +386,4 @@ filters.
 [ref-sql-parameters-filter]: /docs/explore-analyze/workbooks/sql-parameters#using-a-parameter-in-a-filter
 [ref-typed-date-range]: /docs/explore-analyze/dashboards/widgets/filters#type-a-date-range
 [ref-totals]: /docs/explore-analyze/workbooks/querying-data#totals
+[ref-workbook-field]: /docs/explore-analyze/workbooks/calculated-fields#promoting-to-a-workbook-field
