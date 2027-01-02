@@ -71,11 +71,17 @@ export class PostgresQuery extends BaseQuery {
     return isMonthBased ? totalMonths : null;
   }
 
+  // Postgres reads `quarter` and `week` as fixed spans, so folding them into months and days
+  // keeps the interval's meaning. Materialize and RisingWave use this dialect and reject `week`.
   public override intervalString(interval: string): string {
     const parsed = parseSqlInterval(interval);
     if (parsed.quarter) {
       parsed.month = (parsed.month || 0) + parsed.quarter * 3;
       delete parsed.quarter;
+    }
+    if (parsed.week) {
+      parsed.day = (parsed.day || 0) + parsed.week * 7;
+      delete parsed.week;
     }
     const normalized = Object.entries(parsed)
       .map(([unit, value]) => `${value} ${unit}${value !== 1 ? 's' : ''}`)

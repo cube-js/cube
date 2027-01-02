@@ -93,6 +93,13 @@ describe('interval rendering across dialects', () => {
       '1 week 1 day': 'x - NUMTODSINTERVAL(8, \'DAY\')',
       '2 week 1 day 6 hour': 'x - NUMTODSINTERVAL(15, \'DAY\') - NUMTODSINTERVAL(6, \'HOUR\')',
     }],
+    ['PostgresQuery', {
+      '3 month 14 day': 'x - interval \'3 months 14 days\'',
+      // Materialize and RisingWave take this dialect as is, and reject `week` as a unit
+      '1 week': 'x - interval \'7 days\'',
+      '2 week 1 day 6 hour': 'x - interval \'15 days 6 hours\'',
+      '1 quarter 2 week': 'x - interval \'3 months 14 days\'',
+    }],
     ['SqliteQuery', {
       '3 month': 'strftime(\'%Y-%m-%dT%H:%M:%f\', x, \'-3 month\')',
       // A strftime modifier carries one unit, so each becomes its own argument
