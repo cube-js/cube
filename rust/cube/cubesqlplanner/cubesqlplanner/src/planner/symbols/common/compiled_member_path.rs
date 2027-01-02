@@ -69,6 +69,19 @@ impl CompiledMemberPath {
         &self.path
     }
 
+    /// Re-identifies a query-time patched member under the expression's `id` and `alias`
+    /// while preserving the underlying cube, member name, canonical pre-aggregation alias, and join path.
+    pub fn with_id_and_alias(&self, id: MemberId, alias: String) -> Self {
+        Self {
+            cube: self.cube.clone(),
+            id,
+            name: self.name.clone(),
+            alias,
+            canonical_alias: self.canonical_alias.clone(),
+            path: self.path.clone(),
+        }
+    }
+
     /// Returns a copy with the path reduced to just the owning cube,
     /// stripping any join chain prefix (e.g. from views or cross-cube references).
     pub fn strip_join_prefix(&self) -> Self {
