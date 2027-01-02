@@ -20,6 +20,15 @@ export type TOrderMember = {
   title: string;
 };
 
+type TSort = {
+  // The member's name, without the granularity that `name` can have
+  id: string;
+  name: string;
+  direction: TOrder;
+  // `orderMembers` shows only the first sort of a member
+  isFirst: boolean;
+};
+
 export class BaseMember {
   public constructor(
     private query: Query,
@@ -146,27 +155,45 @@ export class Order {
   }
 
   private handleOrderMembersChange(orderMembers: TOrderMember[]) {
-    const sorts = Object.entries(
+    const memberSorts = Object.entries(
       Object.fromEntries(
         orderMembers
           .filter(({ order }) => order !== 'none')
           .map(({ id, order }) => [id, order])
       )
     );
-    const names = new Map(this.asArray().map(([name]) => [this.memberIdOf(name), name]));
-    const currentSorts = Object.entries(this.sortsByMemberId());
-    const isMember = ([id]: [string, TOrder]) => this._memberIds.includes(id);
+    const current = this.sorts();
+    const isMember = ({ id }: TSort) => this._memberIds.includes(id);
+    const shown = current.filter((sort) => isMember(sort) && sort.isFirst);
 
-    // Compares entries, since the order of the keys is the sort priority
-    if (equal(sorts, currentSorts.filter(isMember))) {
+    // Compares entries, since their order is the sort priority
+    if (equal(memberSorts, shown.map(({ id, direction }) => [id, direction]))) {
       return;
     }
 
-    // A sort that isn't in `orderMembers` keeps its place, and every sort keeps its name
-    const order = currentSorts
-      .flatMap((sort) => (isMember(sort) ? sorts.splice(0, 1) : [sort]))
-      .concat(sorts)
-      .map<[string, TOrder]>(([id, direction]) => [names.get(id) || id, direction]);
+    const names = new Map(shown.map(({ id, name }) => [id, name]));
+    const sortedIds = memberSorts.map(([id]) => id);
+
+    // A sort that `orderMembers` doesn't show stays after the one before it, or
+    // goes away with the sort of its member. The `undefined` key holds the leading ones.
+    const hidden = new Map<string | undefined, TQueryOrderArray>();
+    let previousId: string | undefined;
+    current.forEach((sort) => {
+      const hasSort = sortedIds.includes(sort.id);
+
+      if (shown.includes(sort)) {
+        previousId = hasSort ? sort.id : previousId;
+      } else if (hasSort || !isMember(sort)) {
+        hidden.set(previousId, [...(hidden.get(previousId) || []), [sort.name, sort.direction]]);
+      }
+    });
+
+    const order = (hidden.get(undefined) || []).concat(
+      memberSorts.flatMap<[string, TOrder]>(([id, direction]) => [
+        [names.get(id) || id, direction],
+        ...(hidden.get(id) || []),
+      ])
+    );
 
     this.query.setPartialQuery({
       order: Array.isArray(this.query.asCubeQuery().order) ? order : Object.fromEntries(order),
@@ -192,26 +219,30 @@ export class Order {
 
     // The sorted members take their priority from the query, the others stay in place
     const sorted = members.filter(({ order }) => order !== 'none');
-    this.sortByIds(sorted, Object.keys(this.sortsByMemberId()));
+    this.sortByIds(sorted, this.sorts().map(({ id }) => id));
 
     this.orderMembers.next(
       members.map((member) => (member.order === 'none' ? member : sorted.shift()))
     );
   }
 
-  /** An order can name a time dimension with its granularity: `orders.created_at.month`. */
-  protected memberIdOf(name: string): string {
-    const timeDimension = (this.query.asCubeQuery().timeDimensions || []).find(
-      ({ dimension, granularity }) => name === `${dimension}.${granularity}`
-    );
+  /** The sorts of the query. A time dimension can have one for each granularity. */
+  protected sorts(): TSort[] {
+    const timeDimensions = this.query.asCubeQuery().timeDimensions || [];
+    const ids = this.asArray().map(([name]) => {
+      const timeDimension = timeDimensions.find(
+        ({ dimension, granularity }) => name === `${dimension}.${granularity}`
+      );
 
-    return timeDimension ? timeDimension.dimension : name;
-  }
+      return timeDimension ? timeDimension.dimension : name;
+    });
 
-  protected sortsByMemberId(): TQueryOrderObject {
-    return Object.fromEntries(
-      this.asArray().map(([name, direction]) => [this.memberIdOf(name), direction])
-    );
+    return this.asArray().map(([name, direction], index) => ({
+      id: ids[index],
+      name,
+      direction,
+      isFirst: ids.indexOf(ids[index]) === index,
+    }));
   }
 
   /** Sorts `members` in place by the position of their ids, the missing ones last. */
@@ -246,7 +277,7 @@ export class Order {
   }
 
   public of(member: string) {
-    return this.asObject()[member] || this.sortsByMemberId()[member] || 'none';
+    return this.sorts().find(({ id }) => id === member)?.direction || 'none';
   }
 
   public set(order: TQueryOrderObject | TQueryOrderArray) {

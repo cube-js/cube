@@ -244,6 +244,49 @@ describe('Query', () => {
         expect(sorts()).toEqual([['Orders.count', 'desc']]);
       });
 
+      describe('with two sorts on one time dimension', () => {
+        const timeDimensions = [
+          { dimension: 'Orders.createdAt', granularity: 'month' },
+          { dimension: 'Orders.createdAt', granularity: 'day' },
+        ];
+        const order = { 'Orders.createdAt.month': 'desc', 'Orders.createdAt.day': 'asc' } as const;
+
+        test.each<[string, TCubeQuery['order']]>([
+          ['two granularities', order],
+          ['a plain name and a granularity', { 'Orders.createdAt': 'asc', 'Orders.createdAt.month': 'desc' }],
+        ])('setQuery keeps %s', (_, given) => {
+          const value = { ...base, timeDimensions, order: given };
+
+          query.setQuery(value);
+
+          expect(query.asCubeQuery()).toBe(value);
+          expect(query.order.of('Orders.createdAt')).toBe(Object.values(given || {})[0]);
+        });
+
+        test('a change to another member keeps both', () => {
+          query.setQuery({ ...base, timeDimensions, order });
+
+          query.order.setMemberOrder('Orders.count', 'desc');
+
+          expect(sorts()).toEqual([
+            ['Orders.count', 'desc'],
+            ['Orders.createdAt.month', 'desc'],
+            ['Orders.createdAt.day', 'asc'],
+          ]);
+        });
+
+        test('a change to the time dimension changes the first one, and "none" removes both', () => {
+          query.setQuery({ ...base, timeDimensions, order });
+
+          query.order.setMemberOrder('Orders.createdAt', 'asc');
+          expect(sorts()).toEqual([['Orders.createdAt.month', 'asc'], ['Orders.createdAt.day', 'asc']]);
+
+          query.order.setMemberOrder('Orders.createdAt', 'none');
+          expect(sorts()).toEqual([]);
+          expect(query.order.of('Orders.createdAt')).toBe('none');
+        });
+      });
+
       test('the sort of a member that is not in the query keeps its place', () => {
         query.setQuery({ ...base, order: { 'Orders.status': 'asc', 'Orders.count': 'desc' } });
 

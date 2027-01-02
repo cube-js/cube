@@ -191,16 +191,15 @@ response. To turn off the adjustments, the dry runs and the pivot configuration
 updates, call `disableHeuristics`.
 
 The module doesn't provide this service: add it to a component's `providers`,
-and pass it a `CubeClient` with `setCubeClient` once the client's `ready$` is
-`true`. Until you call `setCubeClient`, `chartType` and `pivotConfig` are
-`undefined`:
+and pass it a `CubeClient` with `setCubeClient`. Until you call `setCubeClient`,
+`chartType` and `pivotConfig` are `undefined`:
 
 ```typescript
 import { Component, inject, OnInit } from "@angular/core"
 import { isQueryPresent } from "@cubejs-client/core"
 import { CubeClient, QueryBuilderService } from "@cubejs-client/ngx"
 import { EMPTY } from "rxjs"
-import { catchError, filter, switchMap, take } from "rxjs/operators"
+import { catchError, switchMap } from "rxjs/operators"
 
 @Component({
   selector: "app-explorer",
@@ -212,9 +211,7 @@ export class ExplorerComponent implements OnInit {
   queryBuilder = inject(QueryBuilderService)
 
   constructor() {
-    this.cube.ready$
-      .pipe(filter(Boolean), take(1))
-      .subscribe(() => this.queryBuilder.setCubeClient(this.cube))
+    this.queryBuilder.setCubeClient(this.cube)
   }
 
   async ngOnInit() {
@@ -289,6 +286,9 @@ The members a user can add to the query, from the data model's metadata:
   `switchMap` with `load` and `catchError`, as shown under [`CubeClient`](#api).
 - Adding the first measure, or replacing the only one, removes
   `compareDateRange` from the time dimension.
+- Changing the granularity of a time dimension removes its sort if `order` names
+  it with the granularity, such as `orders.created_at.month`. Use the plain name,
+  `orders.created_at`, instead.
 
 [ref-core-cubeapi]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapi
 [ref-core-cubeapioptions]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapioptions
