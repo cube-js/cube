@@ -10,6 +10,10 @@ type InitJinjaFn = () => Promise<{
 
 const suite = native.isFallbackBuild() ? xdescribe : describe;
 
+// The first load in a process also starts Python and imports its standard library, which took more
+// than the default 5 seconds on a busy CI runner.
+jest.setTimeout(60 * 1000);
+
 const nativeInstance = new native.NativeInstance();
 
 function loadTemplateFile(engine: native.JinjaEngine, fileName: string): void {
