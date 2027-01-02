@@ -220,12 +220,26 @@ cube data-model merge-to-default "$DEPLOYMENT_ID" --branch "$BRANCH" -m "Pull db
 ```
 
 A failed compile stops the script before the merge and keeps the sync branch for
-inspection. Without the `--output-path` and `--name-prefix` flags, this works the same
+inspection. Without the `--output-path` and `--name-prefix` flags, the script works the same
 for a deployment with a single dbt project.
+
+The merge fails if the sync branch conflicts with a change that reached the deploy branch
+after the sync started. Nothing is merged, and the sync branch stays. To get the sync into
+production:
+
+1. If someone edited the generated cubes on the deploy branch, move the edits you want to keep
+   into your dbt project, or into a file outside the output folder. The next sync overwrites
+   the generated files.
+2. If you changed your dbt project, regenerate `target/manifest.json`, for example with
+   `dbt parse`. The script uploads this file as it is.
+3. Run the script again. It syncs into a new branch, created from the current deploy branch.
+4. Delete the old sync branch with [`cube data-model
+   delete-branch`](/reference/cli/data-model#data-model-delete-branch). To also delete it on
+   your Git provider, add `--remove-on-upstream`.
 
 <Warning>
 
-This merges without a human review. Use it only when your dbt pipeline is the review
+The script merges without a human review. Use it only when your dbt pipeline is the review
 gate.
 
 </Warning>

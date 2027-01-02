@@ -317,6 +317,13 @@ deploy branch][ref-api-merge-to-default]) with the branch:
 </Tab>
 </Tabs>
 
+If `my-branch` conflicts with the branch it merges into, `merge` and
+`merge-to-default` fail and merge nothing. In development mode on `my-branch`,
+click [**Pull from …**](#updating-the-branch) and [resolve the
+conflict](#resolve-conflicts), then merge again. If `my-branch` was created from
+another shared branch, see [`data-model
+merge-to-default`][ref-cli-merge-to-default] for how to publish it.
+
 When the deploy branch requires a pull request, merging into it from a script
 fails. Commit your changes to a shared branch, then open the pull request from it
 in your Git host.

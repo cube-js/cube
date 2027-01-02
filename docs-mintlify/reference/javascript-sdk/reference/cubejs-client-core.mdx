@@ -88,8 +88,9 @@ const resultSet = await cubeApi.load({
 })
 ```
 
-Pass an array of queries to run a [data blending][ref-data-blending] query, and
-a time dimension with `compareDateRange` to run a
+Pass an array of queries to run a [data blending][ref-data-blending] query. The
+first time dimension of each query needs a `granularity`, the same in all of them.
+Pass a time dimension with `compareDateRange` to run a
 [compare date range query][ref-compare-date-range]. Use
 [`decompose`](#decompose) to get the result of each query from such a result set.
 On the whole result set, [`tablePivot`](#tablepivot) and [`chartPivot`](#chartpivot)
@@ -287,9 +288,9 @@ Options of a single request, passed as the `options` argument of most
 | Option | Type | Description |
 | --- | --- | --- |
 | `castNumerics` | `boolean` | Convert values of members of the `number` type in the result of [`load`](#load) and [`subscribe`](#subscribe) from strings to JavaScript numbers. Numbers outside [`Number.MAX_SAFE_INTEGER`][link-mdn-max-safe-integer] and `Number.MIN_SAFE_INTEGER` lose precision, so most data sources return the values as strings. |
-| `cache` | [`CacheMode`](#cachemode) | How Cube uses its cache for this query. Applies to [`load`](#load), [`cubeSql`](#cubesql) and [`cubeSqlStream`](#cubesqlstream). [`subscribe`](#subscribe) ignores it. |
+| `cache` | [`CacheMode`](#cachemode) | How Cube uses its cache for this query. Applies to [`load`](#load), [`subscribe`](#subscribe), [`cubeSql`](#cubesql) and [`cubeSqlStream`](#cubesqlstream). A subscription applies it each time its query runs: on every poll over HTTP, and on every refresh over WebSocket. |
 | `signal` | `AbortSignal` | Cancels the request when aborted. The promise then rejects with a [`RequestError`](#requesterror) whose message is `aborted`. Call `abort()` without a reason: with one, the message can differ (see [Requests and subscriptions](#requests-and-subscriptions)). It also stops a [subscription](#subscribe): `callback` gets at most one error for it, over HTTP up to `pollInterval` after the abort. With a `signal`, the request has no `fetchTimeout`. |
-| `progressCallback` | `(progress: ProgressResult) => void` | Called with a [`ProgressResult`](#progressresult) each time Cube reports that the query is still running. Use it to tell users that a query is slow. |
+| `progressCallback` | `(progress: ProgressResult) => void` | Called with a [`ProgressResult`](#progressresult) each time Cube reports that the query is still running. Use it to tell users that a query is slow. With [`subscribe`](#subscribe) over WebSocket, you get these calls only until the first result, and again after an error or a reconnection until the next result. |
 | `mutexObj`, `mutexKey` | `object`, `string` | Keep only the latest of several requests. When requests share a `mutexObj` and a `mutexKey`, every one but the last resolves with `null`. Use it when, for example, a chart reloads on every filter change. `mutexKey` is `default` by default. |
 | `baseRequestId` | `string` | Prefix of the [request ID][ref-request-id] that Cube logs: over HTTP, Cube gets `<baseRequestId>-span-1`, then `-span-2` and so on for each retry or poll. Use a random, unique value. A random UUID by default. |
 
@@ -858,7 +859,7 @@ import { isQueryPresent, areQueriesEqual, defaultOrder, defaultHeuristics, moveP
 
 | Function | Description |
 | --- | --- |
-| `isQueryPresent(query)` | Returns `true` when a query, or each query of an array, has at least one measure, dimension or time dimension. Use it to skip loading an empty query. |
+| `isQueryPresent(query)` | Returns `true` when a query, or each query of an array, has at least one measure, dimension or time dimension. Use it to skip loading an empty query. It doesn't check that the query is valid: a time dimension alone also needs a `granularity`. |
 | `areQueriesEqual(query1, query2)` | Returns `true` when two queries are equal, including the order of the members in `order`. Use it to skip reloading a query that didn't change. |
 | `defaultOrder(query)` | Returns the [default order][ref-default-order] of a query as an `order` object, such as `{ 'orders.count': 'desc' }`. |
 | `defaultHeuristics({ query, chartType }, oldQuery, { meta, sessionGranularity })` | Returns the `query`, `chartType`, `pivotConfig` and `sessionGranularity` a query editor switches to after a change, and `shouldApplyHeuristicOrder`, which says whether to reset the order with `defaultOrder`. |
@@ -1152,7 +1153,7 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
 [ref-cubesql-endpoint]: /api-reference/data/sql-query
 [ref-cubesql-params-endpoint]: /api-reference/data/sql-query-parameters
 [ref-time-zone]: /reference/core-data-apis/queries#time-zone
-[ref-data-blending]: /docs/data-modeling/concepts/data-blending
+[ref-data-blending]: /reference/core-data-apis/rest-api/query-format#several-queries-in-one-request
 [ref-compare-date-range]: /reference/core-data-apis/queries#compare-date-range-query
 [ref-real-time]: /recipes/core-data-api/real-time-data-fetch
 [ref-ws-transport]: /reference/javascript-sdk/reference/cubejs-client-ws-transport
