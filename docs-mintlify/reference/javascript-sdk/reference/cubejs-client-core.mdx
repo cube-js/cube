@@ -379,8 +379,9 @@ resultSet.tableColumns()
 When the `y` axis has more than one member, counting `measures`, its columns are
 nested: a column per value of the first member, with `children`. Among these columns,
 only the innermost ones have a `dataIndex`. A compare date range query has nested
-columns by default, with a column per date range. A date range with no rows gets its
-column only while `fillMissingDates` applies. See [`PivotConfig`](#pivotconfig).
+columns by default, with a column per date range. A date range with no rows can remove
+these columns: see [Tables and charts](#tables-and-charts). To change the axes, see
+[`PivotConfig`](#pivotconfig).
 
 In a data blending query, the time column, such as `time.day`, has no `title` or
 `shortTitle`. Set your own.
@@ -1002,13 +1003,13 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
   [additive][ref-additivity], so rollups can serve fewer of its queries. If you only
   need a table, you can keep the measure as it is and use [`tablePivot`](#tablepivot)
   without `castNumerics`.
-- When `y` holds a dimension, `fillMissingDates` of [`PivotConfig`](#pivotconfig)
-  can't fill in values for a query that returns no rows, as there is no value of that
-  dimension to make a column or a series of. Without a `pivotConfig`, the chart methods
-  put the query's dimensions on `y`. It adds only the dates of the query's `dateRange`,
-  even if you set `fillWithValue`: [`tablePivot`](#tablepivot) rows hold only the date,
+- When `y` holds a dimension and a query returns no rows, `fillMissingDates` of
+  [`PivotConfig`](#pivotconfig) adds only the dates of the query's `dateRange`, even if
+  you set `fillWithValue`, as there is no value of that dimension to make a column or a
+  series of. [`tablePivot`](#tablepivot) rows hold only the date,
   [`tableColumns`](#tablecolumns) has no measures, and [`series`](#series) returns an
-  empty array. Check that [`rawData`](#rawdata) isn't empty before you show the result.
+  empty array. The chart methods put the query's dimensions on `y` when you pass no
+  `pivotConfig`. Check that [`rawData`](#rawdata) isn't empty before you show the result.
   In a data blending or a compare date range query, each query that returns no rows is
   missing its columns and series, so check each result set of [`decompose`](#decompose).
 - `fillMissingDates` can't tell a date with no data from a date that the
@@ -1043,6 +1044,9 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
 - In a data blending or a compare date range query, the client joins the rows of the
   queries by position, and drops the rows that the shortest result doesn't have. For
   example, comparing the days of January and February drops the last days of January.
+  If one of the queries returns no rows and `fillMissingDates` adds no dates, such as
+  when `x` has dimensions, no rows are left. [`tableColumns`](#tablecolumns) then has
+  only the members on `x` and the measures of the first query.
   A value can also end up on the wrong date or, when `x` has dimensions, in the row of
   another dimension value. To keep values on the right dates, put only the time
   dimension on `x` and the other dimensions on `y`, and keep `fillMissingDates` of
