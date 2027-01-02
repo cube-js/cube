@@ -293,11 +293,11 @@ to the query. `drillDown()` builds the query from these parts:
   it can show more rows: see [Limitations](#limitations).
 - The chart's filters and segments carry over as they are. A filter on a measure
   then applies to each row of the drilldown: see [Limitations](#limitations).
-- The clicked time value replaces the chart's time dimension with the date
-  range of its period, here March 2025, without a granularity. The range
-  is cut to fit the date range of the chart's first time dimension.
-- If the chart's time dimension has no granularity, the query keeps it and
-  its date range as is.
+- The clicked time value replaces its time dimension with the date range of
+  its period, here March 2025, without a granularity. The range is cut to
+  fit the date range that the chart has for that time dimension.
+- The chart's time dimensions without a granularity stay in the query, with
+  their date ranges.
 - Each other value of the clicked point becomes an `equals` filter. A value
   that is `null`, including an empty date, becomes a `notSet` filter.
 
@@ -349,12 +349,6 @@ date range is the same too.
 - For a measure reached through a join alias, such as `orders.customer.count`, the
   returned query fails or has the wrong rows. Include the measure and its drill
   members in a [view][ref-join-alias-views], and query the chart through the view.
-- When the chart has more than one time dimension, the drilldown query can drop
-  some of their date ranges, so it can return rows that the chart left out. Each
-  clicked period is also cut to the first time dimension's date range, so a
-  period outside it gives an empty range and no rows. In the chart's query, set
-  the date ranges in `filters` with the `inDateRange` operator instead of
-  `dateRange`, so they carry over.
 
 [ref-js-sdk]: /reference/javascript-sdk
 [ref-drill-members]: /reference/data-modeling/measures#drill_members
