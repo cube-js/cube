@@ -111,6 +111,31 @@ describe('duckdb', () => {
     expect(results[1]).toEqual([null, '5']);
   });
 
+  test('aborting the signal of a subscription stops it', async () => {
+    const pollInterval = 1;
+    const pollingClient = cubejs(async () => DEFAULT_API_TOKEN, {
+      apiUrl: birdbox.configuration.apiUrl,
+      pollInterval,
+    });
+    const controller = new AbortController();
+
+    const errors: string[] = [];
+    await new Promise<void>((resolve) => {
+      pollingClient.subscribe({ measures: ['Orders.count'] }, { signal: controller.signal }, (error) => {
+        if (error) {
+          errors.push(error.message);
+        } else {
+          resolve();
+        }
+      });
+    });
+    controller.abort();
+    // Long enough for three more polls
+    await new Promise((resolve) => setTimeout(resolve, pollInterval * 3500));
+
+    expect(errors).toEqual(['aborted']);
+  });
+
   test('numeric measure filter - uses CAST', async () => {
     const response = await client.load({
       measures: [

@@ -51,7 +51,7 @@ Options of [`cube`](#cube).
 | `headers` | `Record<string, string>` | Headers to add to every request, such as a tenant ID your [`check_auth`][ref-check-auth] reads. |
 | `credentials` | `'omit' \| 'same-origin' \| 'include'` | Passed to `fetch()` as is. Use `include` to send cookies to an API on another origin. |
 | `method` | `'GET' \| 'POST'` | HTTP method of every request to the REST (JSON) API. Requests to the SQL API always use `POST`. Leave it unset: requests use `GET`, and switch to `POST` when the URL with the query would be 2,000 characters or longer. |
-| `signal` | `AbortSignal` | Cancels the requests of this instance when aborted, including later ones, except those with a `signal` of their own. To cancel one request, use the `signal` in [`LoadMethodOptions`](#loadmethodoptions). |
+| `signal` | `AbortSignal` | Cancels the requests of this instance when aborted, including later ones, except those with a `signal` of their own. Over HTTP, it also stops the [subscriptions](#subscribe) without a `signal` of their own. To cancel one request, use the `signal` in [`LoadMethodOptions`](#loadmethodoptions). |
 | `fetchTimeout` | `number` | Time in milliseconds after which a request is cancelled, including its retries and the wait for a slow query. No timeout by default. It has no effect while a `signal` is set, and it breaks a [`subscribe`](#subscribe) over HTTP: see [Requests and subscriptions](#requests-and-subscriptions). |
 | `networkErrorRetries` | `number` | How many times a call retries after a [`network Error`](#requesterror) or an HTTP 502 response before it fails. `0` by default. All polls of a [`subscribe`](#subscribe) over HTTP share this number: once it's used up, `callback` gets each such error, and polling continues. [`cubeSqlStream`](#cubesqlstream) never retries. It has no effect with [`WebSocketTransport`][ref-ws-transport]: see [Requests and subscriptions](#requests-and-subscriptions). |
 | `pollInterval` | `number` | Seconds between polls when you [`subscribe`](#subscribe) over HTTP, and between retries. `5` by default. |
@@ -287,7 +287,7 @@ Options of a single request, passed as the `options` argument of most
 | --- | --- | --- |
 | `castNumerics` | `boolean` | Convert values of members of the `number` type in the result of [`load`](#load) and [`subscribe`](#subscribe) from strings to JavaScript numbers. Numbers outside [`Number.MAX_SAFE_INTEGER`][link-mdn-max-safe-integer] and `Number.MIN_SAFE_INTEGER` lose precision, so most data sources return the values as strings. |
 | `cache` | [`CacheMode`](#cachemode) | How Cube uses its cache for this query. Applies to [`load`](#load), [`cubeSql`](#cubesql) and [`cubeSqlStream`](#cubesqlstream). [`subscribe`](#subscribe) ignores it. |
-| `signal` | `AbortSignal` | Cancels the request when aborted. The promise then rejects with a [`RequestError`](#requesterror) whose message is `aborted`. Call `abort()` without a reason: with one, the message can differ (see [Requests and subscriptions](#requests-and-subscriptions)). To stop a subscription, call its [`unsubscribe()`](#subscribe) instead. With a `signal`, the request has no `fetchTimeout`. |
+| `signal` | `AbortSignal` | Cancels the request when aborted. The promise then rejects with a [`RequestError`](#requesterror) whose message is `aborted`. Call `abort()` without a reason: with one, the message can differ (see [Requests and subscriptions](#requests-and-subscriptions)). Over HTTP, it also stops a [subscription](#subscribe): `callback` gets at most one error for it, up to `pollInterval` after the abort. With a `signal`, the request has no `fetchTimeout`. |
 | `progressCallback` | `(progress: ProgressResult) => void` | Called with a [`ProgressResult`](#progressresult) each time Cube reports that the query is still running. Use it to tell users that a query is slow. |
 | `mutexObj`, `mutexKey` | `object`, `string` | Keep only the latest of several requests. When requests share a `mutexObj` and a `mutexKey`, every one but the last resolves with `null`. Use it when, for example, a chart reloads on every filter change. `mutexKey` is `default` by default. |
 | `baseRequestId` | `string` | Prefix of the [request ID][ref-request-id] that Cube logs: over HTTP, Cube gets `<baseRequestId>-span-1`, then `-span-2` and so on for each retry or poll. Use a random, unique value. A random UUID by default. |
@@ -916,6 +916,11 @@ To write your own, implement the `ITransport` interface:
   `resubscribe` for the next result of [`subscribe`](#subscribe) instead of
   polling every `pollInterval` seconds. The client calls `unsubscribe()` to stop
   a subscription and after a request completes.
+- Optionally, `signal`, an `AbortSignal` for the requests that have none of their own.
+  Once it's aborted, the client stops polling for a `subscribe` without its own
+  `signal`. Your transport has to cancel the requests, for example by passing the
+  signal to `fetch()`. The `signal` of a single call comes in `params.signal`. Use it
+  instead of the transport's when it's set.
 - Optionally, `requestStream(method, params)`, for
   [`cubeSqlStream`](#cubesqlstream).
 
@@ -946,15 +951,14 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
   Between retries or polls, it's `network Error` in every browser.
 
   To detect a timeout, [check the signal](#requesterror) instead of the message.
-- When a timeout or an `abort()` with a reason gives `network Error`,
-  `networkErrorRetries` applies to it, but the retries fail without reaching Cube.
-  They only delay the error by `pollInterval` seconds each.
+- When `fetchTimeout` or the `timeout` of [`cubeSql`](#cubesql) gives `network Error`,
+  `networkErrorRetries` applies to it, but the retries fail without reaching Cube. They
+  only delay the error by `pollInterval` seconds each.
 - Over HTTP, [`subscribe`](#subscribe) has one timeout for all its polls. Once
-  `fetchTimeout` or an `AbortSignal.timeout()` in its `signal` runs out, every later
-  poll fails with `network Error`. Subscribe with a client that has no `fetchTimeout`,
-  and don't pass a timeout in the `signal`.
-- Over HTTP, aborting the `signal` of a [`subscribe`](#subscribe) call doesn't stop
-  it: `callback` gets an error on every poll. Call `unsubscribe()` instead.
+  `fetchTimeout` runs out, every later poll fails with `network Error`, so subscribe
+  with a client that has no `fetchTimeout`. An `AbortSignal.timeout()` in the `signal`
+  stops the whole subscription when it runs out, so pass one only to limit how long the
+  subscription runs.
 - Over HTTP, `callback` can run once more after you call `unsubscribe()`, with the
   result of the request in progress or of the next poll. Set a flag when you
   unsubscribe, and ignore later calls.

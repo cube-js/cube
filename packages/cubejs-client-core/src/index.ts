@@ -417,6 +417,9 @@ class CubeApi {
     let unsubscribed = false;
     let cancelAuthorizationRetry: (() => void) | null = null;
 
+    // The same precedence as in HttpTransport
+    const signal = options.signal || this.transport.signal;
+
     const isSuperseded = () => !!options?.mutexObj && options.mutexObj[mutexKey] !== mutexValue;
 
     // Returns false if the token function failed and the callback took the error
@@ -447,7 +450,7 @@ class CubeApi {
     // Resolves to null if there is no token, or `unsubscribe()` was called before the request
     const sendRequest = async () => {
       while (!await authorize()) {
-        if (!options?.subscribe || unsubscribed || isSuperseded()) {
+        if (!options?.subscribe || unsubscribed || signal?.aborted || isSuperseded()) {
           return null;
         }
         await waitForAuthorizationRetry();
@@ -481,6 +484,9 @@ class CubeApi {
         if (options?.subscribe && !unsubscribed) {
           if (requestInstance.unsubscribe) {
             return next();
+          } else if (signal?.aborted) {
+            // Every later poll would fail with the same signal
+            return null;
           } else {
             await new Promise<void>(resolve => setTimeout(() => resolve(), this.pollInterval * 1000));
             return next();
@@ -510,7 +516,8 @@ class CubeApi {
 
       isFirstResponse = false;
 
-      if ((('status' in response && response.status === 502) ||
+      // A retry with an aborted signal can't succeed
+      if (!signal?.aborted && (('status' in response && response.status === 502) ||
         ('error' in response && response.error?.toLowerCase() === 'network error')) &&
         --networkRetries >= 0
       ) {
@@ -553,7 +560,9 @@ class CubeApi {
       let result;
       let error: Error | null = null;
       if (response.status !== 200) {
-        error = new RequestError(body.error || (response as any).error || '', body, response.status);
+        // An abort fails the body of an error response, so there is no other message
+        const abortMessage = signal?.aborted ? unreadable : null;
+        error = new RequestError(body.error || (response as any).error || abortMessage || '', body, response.status);
       } else if (unreadable) {
         error = new RequestError(unreadable, body, response.status);
       } else {

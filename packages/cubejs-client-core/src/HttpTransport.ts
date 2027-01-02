@@ -55,6 +55,8 @@ export interface ITransportStreamParams<T extends Record<string, unknown> = Reco
 }
 
 export interface ITransport<R> {
+  /** Cancels the requests without a `signal` of their own. Once aborted, `subscribe` stops polling */
+  signal?: AbortSignal;
   request(
     method: string,
     params: Record<string, unknown>
@@ -82,7 +84,7 @@ export class HttpTransport implements ITransport<Response> {
 
   protected fetchTimeout: number | undefined;
 
-  private readonly signal: AbortSignal | undefined;
+  public readonly signal: AbortSignal | undefined;
 
   public constructor({
     authorization,
