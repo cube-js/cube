@@ -3,9 +3,6 @@ import { getCreateQueries } from './getCreateQueries';
 import { getInsertQueries } from './getInsertQueries';
 import { getRefreshQueries } from './getRefreshQueries';
 
-/**
- * Creates the fixture tables and fills them. `run` executes one statement in the data source.
- */
 export async function createFixtureTables(
   type: string,
   suf: string,
