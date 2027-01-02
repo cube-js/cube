@@ -3045,7 +3045,7 @@ from
       "public"."ECommerce" "$Table"
   ) "rows"
   `);
-      expect(res.rows).toMatchSnapshot('powerbi_min_max_push_down');
+      expect(res.rows).toMatchSnapshot();
     });
 
     executePg('SQL API: powerbi min max ungrouped flag', async (connection) => {
@@ -3067,7 +3067,7 @@ from
       "public"."ECommerce" "$Table"
   ) "rows"
   `);
-      expect(res.rows).toMatchSnapshot('powerbi_min_max_ungrouped_flag');
+      expect(res.rows).toMatchSnapshot();
     });
 
     executePg('SQL API: named prior month by category for one day', async (connection) => {
@@ -3100,7 +3100,7 @@ from
       "public"."BigECommerce" "$Table"
     order by 2 desc, 1 asc
   `);
-      expect(res.rows).toMatchSnapshot('ungrouped_pre_agg');
+      expect(res.rows).toMatchSnapshot();
     });
 
     const contacts = `(
@@ -3168,7 +3168,7 @@ from
     group by
       date_trunc('year', "orderDate")
   `);
-      expect(res.rows).toMatchSnapshot('reuse_params');
+      expect(res.rows).toMatchSnapshot();
     });
 
     executePg('SQL API: Simple Rollup', async (connection) => {
@@ -3304,7 +3304,7 @@ from
         select cast(count(*) as float) as "a0" from "Customers"
       `);
 
-      expect(res.rows).toMatchSnapshot('metabase_count_cast_to_float32_from_push_down');
+      expect(res.rows).toMatchSnapshot();
     });
 
     executePg('SQL API: NULLS FIRST/LAST SQL push down', async (connection) => {
@@ -3316,7 +3316,7 @@ from
         ORDER BY 1 ASC NULLS FIRST
         LIMIT 100
       `);
-      expect(res.rows).toMatchSnapshot('nulls_first_last_sql_push_down');
+      expect(res.rows).toMatchSnapshot();
     });
 
     executePg('SQL API: APPROX_DISTINCT push down', async (connection) => {

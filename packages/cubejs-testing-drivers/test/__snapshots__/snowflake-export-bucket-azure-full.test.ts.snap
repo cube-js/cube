@@ -2263,7 +2263,7 @@ Array [
 ]
 `;
 
-exports[`Queries with the @cubejs-backend/snowflake-driver export-bucket-azure SQL API: NULLS FIRST/LAST SQL push down: nulls_first_last_sql_push_down 1`] = `
+exports[`Queries with the @cubejs-backend/snowflake-driver export-bucket-azure SQL API: NULLS FIRST/LAST SQL push down 1`] = `
 Array [
   Object {
     "category": null,
@@ -12552,7 +12552,7 @@ Array [
 ]
 `;
 
-exports[`Queries with the @cubejs-backend/snowflake-driver export-bucket-azure SQL API: powerbi min max ungrouped flag: powerbi_min_max_ungrouped_flag 1`] = `
+exports[`Queries with the @cubejs-backend/snowflake-driver export-bucket-azure SQL API: powerbi min max ungrouped flag 1`] = `
 Array [
   Object {
     "a0": "39",
@@ -22192,7 +22192,7 @@ Array [
 ]
 `;
 
-exports[`Queries with the @cubejs-backend/snowflake-driver export-bucket-azure SQL API: powerbi min max push down: powerbi_min_max_push_down 1`] = `
+exports[`Queries with the @cubejs-backend/snowflake-driver export-bucket-azure SQL API: powerbi min max push down 1`] = `
 Array [
   Object {
     "a0": 2020-12-25T00:00:00.000Z,
@@ -22201,7 +22201,7 @@ Array [
 ]
 `;
 
-exports[`Queries with the @cubejs-backend/snowflake-driver export-bucket-azure SQL API: ungrouped pre-agg: ungrouped_pre_agg 1`] = `
+exports[`Queries with the @cubejs-backend/snowflake-driver export-bucket-azure SQL API: ungrouped pre-agg 1`] = `
 Array [
   Object {
     "productName": "Lexmark 20R1285 X6650 Wireless All-in-One Printer",
@@ -22382,7 +22382,7 @@ Array [
 ]
 `;
 
-exports[`Queries with the @cubejs-backend/snowflake-driver export-bucket-azure SQL API: reuse params: reuse_params 1`] = `
+exports[`Queries with the @cubejs-backend/snowflake-driver export-bucket-azure SQL API: reuse params 1`] = `
 Array [
   Object {
     "c0": 2020-01-01T00:00:00.000Z,
@@ -22416,7 +22416,7 @@ Array [
 ]
 `;
 
-exports[`Queries with the @cubejs-backend/snowflake-driver export-bucket-azure SQL API: metabase count cast to float32 from push down: metabase_count_cast_to_float32_from_push_down 1`] = `
+exports[`Queries with the @cubejs-backend/snowflake-driver export-bucket-azure SQL API: metabase count cast to float32 from push down 1`] = `
 Array [
   Object {
     "a0": 41,
