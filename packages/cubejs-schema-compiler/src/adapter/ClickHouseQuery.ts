@@ -284,12 +284,14 @@ export class ClickHouseQuery extends BaseQuery {
 
   public preAggregationLoadSql(cube: string, preAggregation: EvaluatedPreAggregationDefinition, tableName: string) {
     const sqlAndParams = this.preAggregationSql(cube, preAggregation);
-    if (!preAggregation.indexes) {
+    const indexes = preAggregation.indexes || {};
+    const firstIndexName = Object.keys(indexes)[0];
+    if (!firstIndexName && !preAggregation.external) {
       throw new UserError('ClickHouse doesn\'t support pre-aggregations without indexes');
     }
-    const firstIndexName = Object.keys(preAggregation.indexes)[0];
-    const indexColumns = this.evaluateIndexColumns(cube, preAggregation.indexes[firstIndexName]);
-    return [`CREATE TABLE ${tableName} ENGINE = MergeTree() ORDER BY (${indexColumns.join(', ')}) ${this.asSyntaxTable} ${sqlAndParams[0]}`, sqlAndParams[1]];
+    // Cube Store builds its tables from `preAggregationSql`, so there this statement only versions the table
+    const orderBy = firstIndexName ? `(${this.evaluateIndexColumns(cube, indexes[firstIndexName]).join(', ')})` : 'tuple()';
+    return [`CREATE TABLE ${tableName} ENGINE = MergeTree() ORDER BY ${orderBy} ${this.asSyntaxTable} ${sqlAndParams[0]}`, sqlAndParams[1]];
   }
 
   public countDistinctApprox(sql: string): string {
