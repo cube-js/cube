@@ -81,7 +81,6 @@ jobs:
         python-version: [3.13]
         # The step that runs the tests lists the packages of the first two, `rest` runs all the others
         shard: [schema-compiler, server-core, rest]
-        repeat: [1, 2, 3, 4]
       fail-fast: false
 
     steps:
@@ -168,7 +167,7 @@ jobs:
         if: (matrix.node-version == '24.x')
         uses: actions/upload-artifact@v7
         with:
-          name: coverage-unit-${{ matrix.shard }}-${{ matrix.repeat }}
+          name: coverage-unit-${{ matrix.shard }}
           path: ./combined-unit.lcov
 
   lint:
