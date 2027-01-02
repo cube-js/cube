@@ -294,8 +294,12 @@ function whereArgToQueryFilters(
     const normalizedKey = cubeExists ? key : capitalize(key);
 
     if (['OR', 'AND'].includes(key)) {
+      // GraphQL takes a single value where the schema has a list. graphql-js makes it a list in the
+      // `where` of `cube`, but the `where` of a cube is parsed from the query text.
+      const conditions = Array.isArray(whereArg[key]) ? whereArg[key] : [whereArg[key]];
+
       queryFilters.push({
-        [key.toLowerCase()]: whereArg[key].reduce(
+        [key.toLowerCase()]: conditions.reduce(
           (filters, whereBooleanArg) => {
             const objectFilters = whereArgToQueryFilters(whereBooleanArg, prefix, metaConfig);
 
