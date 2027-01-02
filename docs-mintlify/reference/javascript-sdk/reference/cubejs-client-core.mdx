@@ -958,10 +958,9 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
 - Over HTTP, `callback` can run once more after you call `unsubscribe()`, with the
   result of the request in progress or of the next poll. Set a flag when you
   unsubscribe, and ignore later calls.
-- Over HTTP, the second request of a [`subscribe`](#subscribe) reuses the token of the
-  first one. If the token has expired by then, `callback` gets an error, and the next
-  poll uses a new token. Return a token that stays valid longer than `pollInterval`
-  and the first request together.
+- Over HTTP, [`subscribe`](#subscribe) gets the token of each poll when the previous
+  response arrives, `pollInterval` before the poll. Return a token that stays valid
+  longer than `pollInterval` and a request together.
 - With [`WebSocketTransport`][ref-ws-transport], a token function that returns a new
   token on every call makes a [`subscribe`](#subscribe) reconnect in a loop. Return the
   same token until it's about to expire.

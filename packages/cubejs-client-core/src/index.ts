@@ -413,7 +413,7 @@ class CubeApi {
       options.mutexObj[mutexKey] = mutexValue;
     }
 
-    let skipAuthorizationUpdate = true;
+    let isFirstResponse = true;
     let unsubscribed = false;
     let cancelAuthorizationRetry: (() => void) | null = null;
 
@@ -499,14 +499,16 @@ class CubeApi {
         return null;
       };
 
-      if (options?.subscribe && !skipAuthorizationUpdate) {
+      // A poll is a new request, so it needs a new token. A persistent connection sends the next result
+      // by itself, and a new token makes it reconnect, so its first response doesn't ask for one
+      if (options?.subscribe && !(isFirstResponse && requestInstance.unsubscribe)) {
         // The response came with the previous token, so it's used even if there is no new one
         if (!await authorize() && unsubscribed) {
           return null;
         }
       }
 
-      skipAuthorizationUpdate = false;
+      isFirstResponse = false;
 
       if ((('status' in response && response.status === 502) ||
         ('error' in response && response.error?.toLowerCase() === 'network error')) &&
