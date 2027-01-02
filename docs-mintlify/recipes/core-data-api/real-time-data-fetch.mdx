@@ -11,8 +11,8 @@ embedded analytics app.
 ## Use case
 
 Your app shows a chart of orders by minute over the last 24 hours. You want the
-chart to update a few seconds after new orders land in the database, without
-the user reloading the page.
+chart to update soon after new orders land in the database, without the user
+reloading the page.
 
 ## Data modeling
 
@@ -124,7 +124,7 @@ const query = {
     {
       dimension: "orders.created_at",
       granularity: "minute",
-      dateRange: "last 24 hours"
+      dateRange: "from 24 hours ago to now"
     }
   ]
 }
@@ -142,6 +142,9 @@ const subscription = cubeApi.subscribe(
 // When the chart is gone, stop the updates
 subscription.unsubscribe()
 ```
+
+Don't use `last 24 hours` as the date range here: it ends with the previous full
+hour, so new orders don't show up until the next one.
 
 In React, pass `subscribe: true` to [`useCubeQuery`][ref-use-cube-query]. The
 hook unsubscribes when the component unmounts. This example uses `cubeApi` and
@@ -184,17 +187,18 @@ each request, whether the result changed or not. `pollInterval` is an
 
 ## Result
 
-The chart gets a new result within seconds of new orders landing in the
-database. Over the WebSocket transport, Cube re-runs every subscribed query
-every [`process_subscriptions_interval`][ref-process-subscriptions-interval]
+The chart gets a new result soon after new orders land in the database. Over the
+WebSocket transport, Cube re-runs every subscribed query every
+[`process_subscriptions_interval`][ref-process-subscriptions-interval]
 milliseconds, 5000 by default. Cube sends a result to the client only when it
-differs from the last one it sent, so your callback runs only on a change.
+differs from the last one it sent, so your callback runs on a change.
 While the query fails, your callback gets the error on every run.
 
-The query goes through the regular cache, so an update can lag a data change
-by the refresh key's `every` plus the subscription interval. If the subscribed
-queries take longer than the interval to run, Cube skips the next run until
-they finish.
+The query goes through the regular cache, and Cube checks the refresh key in the
+background. So, an update can arrive a few intervals after the refresh key
+changes: with an `every` of 5 seconds and the default interval, within about 20
+seconds. Cube runs all subscribed queries together, so a slow one delays the next
+run of the others.
 
 [ref-refresh-key]: /reference/data-modeling/cube#refresh_key
 [ref-pre-aggregations]: /docs/pre-aggregations

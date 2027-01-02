@@ -1,0 +1,163 @@
+---
+title: Metadata API
+description: "Read the data model with its lineage from a data catalog, a lineage tool or another integration."
+---
+
+The Metadata API returns the data model with its data lineage: the source tables
+and columns of each cube and member, the members' SQL, and the joins. Use it to
+show the data model in a data catalog or a lineage tool, or to build your own
+integration. It's part of the [REST (JSON) API][ref-rest-api], available in Cube,
+not in Cube Core.
+
+## Get a token
+
+Authenticate with a metadata sync token. It's valid for up to an hour, so create
+a new one for each sync. To read private cubes and members or to export the data
+model, also request the [`meta-private` scope](#private-cubes-and-members). Create
+the token with the CLI or the API:
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube environments create-token DEPLOYMENT_ID ENVIRONMENT_ID \
+  --meta-sync --security-context '{"tenant_id": "acme"}' --json
+```
+
+Take `DEPLOYMENT_ID` from
+[`cube deployments list`](/reference/cli/deployments#deployments-list) and
+`ENVIRONMENT_ID` from
+[`cube environments list`](/reference/cli/deployments#environments-list). See
+[`environments create-token`][ref-cli-create-token].
+
+</Tab>
+<Tab title="API">
+
+```bash
+curl \
+  -X POST \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"security_context": {"tenant_id": "acme"}}' \
+  "https://your-account.cubecloud.dev/api/v1/deployments/DEPLOYMENT_ID/environments/ENVIRONMENT_ID/tokens-for-meta-sync"
+```
+
+This calls the [Platform API][ref-platform-api]'s
+[Create deployment environment token for meta sync][ref-cpa-meta-sync-token]
+endpoint. Use an [API key](/admin/account-billing/api-keys) for `YOUR_API_KEY`,
+and your account host, as in the Platform API's
+[base URL](/api-reference/introduction#platform-api). Take the deployment's `id` from
+[Get deployments][ref-cpa-deployments] and the environment's `id` from
+[Get deployment environments][ref-cpa-environments].
+
+</Tab>
+</Tabs>
+
+Both return the same response. The token is in `data.token`, and `data.scopes`
+lists the scopes it carries:
+
+```json
+{
+  "data": {
+    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "security_context": { "tenant_id": "acme" },
+    "created_at": "2026-12-16T10:00:00.000Z",
+    "expires_at": "2026-12-16T11:00:00.000Z",
+    "scopes": ["meta"]
+  }
+}
+```
+
+Without `--json`, the CLI prints only the token. The token carries the security
+context only if [you can edit the deployment][ref-cli-create-token].
+
+## Read the data model
+
+Send the token in the `Authorization` header, with the `Bearer` prefix. To list
+the cubes and views, call [`GET /v1/entities`][ref-ref-entities] on your
+deployment's [endpoint][ref-endpoints]:
+
+```bash
+curl \
+  -H "Authorization: Bearer TOKEN" \
+  "https://your-deployment.aws-us-east-1.cubecloudapp.dev/cubejs-api/v1/entities"
+```
+
+Choose the endpoint by what you need:
+
+| Endpoint | What it returns |
+| --- | --- |
+| [`GET /v1/data-sources`][ref-ref-data-sources] | The data sources, to map tables to the warehouse they're in |
+| [`GET /v1/entities`][ref-ref-entities] | The list of cubes and views |
+| [`GET /v1/entities/{name}`][ref-ref-entity] | One cube or view, with its members and lineage |
+| [`POST /v1/entities/all`][ref-ref-entities-all] | Several or all cubes and views, with their members and lineage |
+| [`POST /v1/model-export`][ref-ref-model-export] | The whole data model, with [private definitions](#private-cubes-and-members) and everything that access policies hide. Needs the [`meta-private` scope](#private-cubes-and-members) |
+
+## Private cubes and members
+
+By default, the entity endpoints ([`GET /v1/entities`][ref-ref-entities],
+[`GET /v1/entities/{name}`][ref-ref-entity] and
+[`POST /v1/entities/all`][ref-ref-entities-all]) return only the cubes, views,
+and members that are public (see `public` for [cubes][ref-cubes-public], [views][ref-views-public],
+[measures][ref-measures-public], and [dimensions][ref-dimensions-public]).
+References to anything they don't return are omitted: every entry in
+`member_references`, `cube_references`, and `joins` names a cube, view, or
+member that the entity endpoints return, though not necessarily in the same
+response.
+
+Data catalogs and lineage tools can set the `include_private` query parameter to
+`true` to include private definitions that the token's access policies permit. Private cubes,
+views, and members are then returned with their full definitions and `public`
+set to `false`. A view's `table_references`, and the `column_references` of its
+members, then include the tables and columns it reads through private cubes; by
+default, these are left out.
+
+```bash
+curl \
+  -H "Authorization: Bearer TOKEN" \
+  "https://your-deployment.aws-us-east-1.cubecloudapp.dev/cubejs-api/v1/entities/customers?include_private=true"
+```
+
+`include_private` needs a token with the `meta-private` scope as well as
+`meta`. Without it, the request fails with `403`. Only metadata sync tokens
+carry `meta-private`: it isn't an [API scope][ref-api-scopes], so you can't grant
+it with `CUBEJS_DEFAULT_API_SCOPES` or `context_to_api_scopes`.
+
+To get such a token, add `--scope meta-private` to the [CLI command](#get-a-token), or
+`"scopes": ["meta-private"]` to the body of the
+[Create deployment environment token for meta sync][ref-cpa-meta-sync-token]
+request. The token always carries `meta` too.
+
+Cube grants `meta-private` to admins. On an account that [enforces roles and
+permissions][ref-cli-create-token], developers get it too, and so do users whose
+[custom role][ref-custom-roles] has the **View data model** permission on the
+deployment. For anyone else, it leaves the scope out of the token without an
+error, so check `data.scopes` in the response.
+
+Even with `include_private`, the entity endpoints never return what an
+[access policy][ref-dap] hides from the token's security context. It never
+appears in `member_references`, `cube_references`, or `joins`, and
+`table_references` and `column_references` are never traced through it.
+
+To get lineage through what access policies hide, use
+[model export][ref-ref-model-export]. Access policies still apply to queries.
+
+[ref-rest-api]: /reference/core-data-apis/rest-api
+[ref-cli-create-token]: /reference/cli/deployments#environments-create-token
+[ref-platform-api]: /api-reference/introduction
+[ref-cpa-meta-sync-token]: /api-reference/environments/create-deployment-environment-token-for-meta-sync
+[ref-cpa-deployments]: /api-reference/deployments/get-deployments
+[ref-cpa-environments]: /api-reference/environments/get-deployment-environments
+[ref-ref-entities]: /api-reference/data/list-entities
+[ref-endpoints]: /admin/deployment/environments#find-an-environments-endpoints
+[ref-ref-data-sources]: /api-reference/data/list-data-sources
+[ref-ref-entity]: /api-reference/data/get-an-entity
+[ref-ref-entities-all]: /api-reference/data/get-entities
+[ref-ref-model-export]: /api-reference/data/export-the-data-model
+[ref-cubes-public]: /reference/data-modeling/cube#public
+[ref-views-public]: /reference/data-modeling/view#public
+[ref-measures-public]: /reference/data-modeling/measures#public
+[ref-dimensions-public]: /reference/data-modeling/dimensions#public
+[ref-api-scopes]: /reference/core-data-apis/rest-api#api-scopes
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-dap]: /docs/data-modeling/data-access-policies

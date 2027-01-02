@@ -154,7 +154,7 @@ overlays:
       no members left, except in
       [development mode](/reference/configuration/environment-variables#cubejs_dev_mode) and to
       the Playground. In the Cube cloud platform, the
-      [Metadata API](/reference/core-data-apis/rest-api#metadata-api) returns the data model
+      [Metadata API](/reference/core-data-apis/rest-api/metadata-api) returns the data model
       with its data lineage. The endpoint needs the `meta`
       [API scope](/reference/core-data-apis/rest-api#api-scopes).
 
@@ -1474,7 +1474,7 @@ paths:
       description: |-
         Lists the data sources the token can see, with their database and schema. Use it to map
         the tables in `table_references` to the warehouse they live in. It's part of the
-        [Metadata API](/reference/core-data-apis/rest-api#metadata-api), available in Cube, not
+        [Metadata API](/reference/core-data-apis/rest-api/metadata-api), available in Cube, not
         in Cube Core.
 
         The keys in `properties` depend on `type`:
@@ -1561,7 +1561,7 @@ paths:
         Results are sorted by type (cubes first), then by name. Each item contains only `type`,
         `name`, and `public`; use [`/v1/entities/{name}`](/api-reference/data/get-an-entity) or
         [`/v1/entities/all`](/api-reference/data/get-entities) for detailed metadata. It's part
-        of the [Metadata API](/reference/core-data-apis/rest-api#metadata-api), available in
+        of the [Metadata API](/reference/core-data-apis/rest-api/metadata-api), available in
         Cube, not in Cube Core.
       security:
         - metadataToken: []
@@ -1617,7 +1617,7 @@ paths:
       description: |-
         Returns one cube or view with its members and lineage. Use it to import or refresh a
         single entity in a catalog. It's part of the
-        [Metadata API](/reference/core-data-apis/rest-api#metadata-api), available in Cube, not
+        [Metadata API](/reference/core-data-apis/rest-api/metadata-api), available in Cube, not
         in Cube Core.
 
         `sql` is the member's SQL expression as written in the data model, with any enclosing
@@ -1725,7 +1725,7 @@ paths:
         cubes and views are returned. Each entity has the same format as in
         [`/v1/entities/{name}`](/api-reference/data/get-an-entity), and `pagination` reports the
         total number of matching entities before `offset` and `limit` are applied. It's part of
-        the [Metadata API](/reference/core-data-apis/rest-api#metadata-api), available in Cube,
+        the [Metadata API](/reference/core-data-apis/rest-api/metadata-api), available in Cube,
         not in Cube Core.
       security:
         - metadataToken: []
@@ -1773,7 +1773,7 @@ paths:
                   default: false
                   description: >-
                     Set to `true` to include
-                    [private cubes, views, and members](/reference/core-data-apis/rest-api#private-cubes-and-members).
+                    [private cubes, views, and members](/reference/core-data-apis/rest-api/metadata-api#private-cubes-and-members).
                     Requires the `meta-private` scope.
       responses:
         '200':
@@ -1886,14 +1886,14 @@ paths:
         [access policies](/docs/data-modeling/data-access-policies) hide from metadata
         requests, with source-table and column lineage, member references, and join SQL. Access
         policies still apply to queries. It's part of the
-        [Metadata API](/reference/core-data-apis/rest-api#metadata-api), available in Cube, not
+        [Metadata API](/reference/core-data-apis/rest-api/metadata-api), available in Cube, not
         in Cube Core.
 
         Model export requires a token issued by
         [Create deployment environment token for meta sync](/api-reference/environments/create-deployment-environment-token-for-meta-sync)
         with both `meta` and `meta-private`. Request `"scopes": ["meta-private"]` when minting
         the token, as described in
-        [Private cubes and members](/reference/core-data-apis/rest-api#private-cubes-and-members).
+        [Private cubes and members](/reference/core-data-apis/rest-api/metadata-api#private-cubes-and-members).
         A JWT you sign with your `CUBEJS_API_SECRET`, or one from your identity provider, can't
         get export access by listing scopes in its claims: the request returns `403`.
 
@@ -2079,7 +2079,7 @@ components:
       required: false
       description: >-
         Set to `true` to include
-        [private cubes, views, and members](/reference/core-data-apis/rest-api#private-cubes-and-members).
+        [private cubes, views, and members](/reference/core-data-apis/rest-api/metadata-api#private-cubes-and-members).
         Requires the `meta-private` scope.
       schema:
         type: boolean
@@ -2591,7 +2591,7 @@ components:
           type: boolean
           description: >-
             Whether the member is public. Can only be `false` when
-            [private cubes and members](/reference/core-data-apis/rest-api#private-cubes-and-members)
+            [private cubes and members](/reference/core-data-apis/rest-api/metadata-api#private-cubes-and-members)
             are included, or in [model export](/api-reference/data/export-the-data-model).
         title:
           type: string
@@ -2641,7 +2641,7 @@ components:
           type: boolean
           description: >-
             Whether the cube or view is public. Can only be `false` when
-            [private cubes and members](/reference/core-data-apis/rest-api#private-cubes-and-members)
+            [private cubes and members](/reference/core-data-apis/rest-api/metadata-api#private-cubes-and-members)
             are included, or in [model export](/api-reference/data/export-the-data-model).
         title:
           type: string
