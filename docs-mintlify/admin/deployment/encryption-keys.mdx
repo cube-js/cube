@@ -93,8 +93,10 @@ Keep a copy of the key in your key management system, then add the key:
      <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/0fb88b74-0241-4ff2-81dc-b3bfaf56ae11/-/format/auto/-/quality/smart/create-encryption-key-dark.png" alt="Create encryption key dialog with the Name and Value fields" />
    </Frame>
 
-4. Wait a few minutes for the key to take effect, then
-   [rebuild all partitions](#rebuild-partitions).
+4. Wait a few minutes for the key to take effect. If your project
+   [loads CSV files][ref-csv-files] into Cube Store,
+   [load them again][ref-cube-store-limitations].
+5. [Rebuild all partitions](#rebuild-partitions).
 
 Each key you add or delete is recorded in [Audit Log][ref-audit-log], without
 its value.
@@ -175,10 +177,11 @@ Queries that need partitions encrypted with it fail. To fix them,
 
 </Warning>
 
-To stop using encryption, delete all keys, wait a few minutes, then
+To stop using encryption, delete all keys and wait a few minutes. If your
+project [loads CSV files][ref-csv-files] into Cube Store,
+[load them again][ref-cube-store-limitations]. Then
 [rebuild all partitions](#rebuild-partitions). Cube Store builds them without a
-key. Until then, queries that need the encrypted partitions fail. If your project [loads CSV files][ref-csv-files] into Cube Store,
-[load them again][ref-cube-store-limitations] too.
+key. Until then, queries that need the encrypted partitions fail.
 
 ## Troubleshooting
 

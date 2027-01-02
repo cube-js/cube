@@ -532,7 +532,8 @@ pre-aggregations that Cube builds from Cube Store tables.
 
 ## Pre-aggregation build strategies
 
-Cube Store builds pre-aggregations from its own tables and from Iceberg and Hive tables by itself.
+Cube Store builds pre-aggregations from its own tables and from Iceberg and Hive tables by itself,
+except in the cases under [Builds that load rows into Cube](#builds-that-load-rows-into-cube).
 In a cluster with at least two workers,
 [workers share the query](/docs/pre-aggregations/iceberg-query-performance#run-queries-on-workers),
 and each writes its part of the rows. Otherwise, the router does all the work. In both cases, no rows pass
@@ -562,8 +563,12 @@ for the disk limit.
 
 ### Builds that load rows into Cube
 
-If the tables are in [a separate Cube Store](#a-separate-cube-store), Cube builds pre-aggregations
-with the [simple][ref-build-strategies] strategy.
+Cube builds pre-aggregations with the [simple][ref-build-strategies] strategy if:
+
+- The tables are in [a separate Cube Store](#a-separate-cube-store).
+- In Cube, Iceberg tables aren't activated for your account, or the deployment has
+  [encryption keys](/admin/deployment/encryption-keys). This also applies to cubes on
+  [CSV files](#load-csv-files).
 
 Cube loads the whole result of the query into memory, and uploads it to the Cube Store with
 your pre-aggregations, so a large pre-aggregation needs a lot of memory on the Cube instance. The
@@ -574,7 +579,10 @@ Otherwise, the build fails with
 [Message size limits][ref-message-size]).
 
 Pre-aggregations with [`external: false`][ref-external], the default for `original_sql`, are built
-differently. They stay in the Cube Store that has the tables, which builds them by itself.
+differently. They stay in the Cube Store that has the tables, which builds them by itself. In Cube, their build
+fails with `Iceberg tables are not enabled for this deployment` if Iceberg tables aren't activated for
+your account, or if the deployment has encryption keys. Remove `external: false` from a rollup there,
+and don't use `original_sql` pre-aggregations.
 
 ## Limitations
 
@@ -591,9 +599,11 @@ differently. They stay in the Cube Store that has the tables, which builds them 
   - You deleted the key that the table was encrypted with.
   - The table was encrypted, and you switched the worker size to Standard.
 
-  Rebuilding pre-aggregations doesn't load these tables again. Once the change takes effect, give each
-  table a new name in `initSql` and in the cube, then [drop the old tables](#load-csv-files). When you
-  rotate a key, do both before you delete the old one.
+  Rebuilding pre-aggregations doesn't load these tables again, and fails if it has to read one. Once
+  the change takes effect, give each table a new name in `initSql` and in the cube. Then
+  [rebuild the pre-aggregations](/admin/deployment/encryption-keys#rebuild-partitions) that read it,
+  and [drop the old tables](#load-csv-files). When you rotate a key, do all of this before you delete
+  the old one.
 - A statement with more than about 4,000 operators such as `+`, `AND` or `OR` in a row fails. For how
   Cube Store counts them and what to do instead, see
   [Limitations of Iceberg queries](/docs/pre-aggregations/iceberg-queries#limits-of-statements).
