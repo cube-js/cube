@@ -4,6 +4,7 @@ use crate::iceberg::stages::{SharedRuns, StageTask};
 use crate::metastore::iceberg_stage::IcebergStage;
 use crate::metastore::{IdRow, MetaStore};
 use crate::remotefs::local_disk::ICEBERG_STAGES_DIR as DIRECTORY;
+use crate::remotefs::queue::with_query_priority;
 use crate::remotefs::RemoteFs;
 use crate::CubeError;
 use chrono::{DateTime, Utc};
@@ -300,7 +301,8 @@ impl StageStore {
         let finding_gone = self.finding_gone.clone();
         let (path, size) = (remote_path(&file.run_id), Some(file.size));
         let open = async move {
-            let local = match remote_fs.download_file(path.clone(), size).await {
+            let download = remote_fs.download_file(path.clone(), size);
+            let local = match with_query_priority(download).await {
                 Ok(local) => local,
                 // Other nodes may be able to read it, unless it is gone.
                 Err(e) => {

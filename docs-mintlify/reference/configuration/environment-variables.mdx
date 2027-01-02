@@ -4029,6 +4029,10 @@ runner for as long as it runs, and other jobs don't use these runners.
 
 The number of files a node downloads from remote storage at once.
 
+Files that queries wait for are downloaded first. A quarter of these downloads,
+and at least one, is kept for queries, so background work such as compaction,
+imports and warmup can't take them all. With a value of `1`, none is kept.
+
 | Possible values    | Default |
 | ------------------ | ------- |
 | A positive integer | `8`     |
