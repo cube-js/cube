@@ -3346,8 +3346,8 @@ starts, in the background, so later queries don't wait for downloads. If
 the files it needs that aren't downloaded yet.
 
 With [`CUBESTORE_LOCAL_FILES_EVICTION`](#cubestore_local_files_eviction), a worker
-downloads the newest partitions first and can
-[stop before it has all of them](/docs/pre-aggregations/cube-store-architecture#local-files-eviction).
+first downloads the partitions that Cube Store created last, whatever dates they hold, and can
+[stop before it has all of them](/docs/pre-aggregations/cube-store-storage-limits#local-files-eviction).
 
 | Possible values | Default |
 | --------------- | ------- |
@@ -3630,7 +3630,7 @@ If `true`, each node removes local copies of files that are also in remote stora
 its disk is nearly full, or when it nears its limit if you set one. It downloads them again
 when a query needs them. Use it when workers
 have less disk space than the pre-aggregations need. See
-[Keep only recently used files on disk](/docs/pre-aggregations/cube-store-architecture#local-files-eviction).
+[Keep only recently used files on disk](/docs/pre-aggregations/cube-store-storage-limits#local-files-eviction).
 
 If you set [`CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`](#cubestore_max_disk_space_per_worker_gb),
 it then limits what a node has in its data directory, and builds don't fail when more is
@@ -5248,7 +5248,7 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-cubestore-router-workers]: /docs/pre-aggregations/cube-store-architecture#router-and-workers
 [ref-cubestore-sql-connecting]: /reference/cubestore/sql-commands#connecting
 [ref-cubestore-sql-recovery]: /reference/cubestore/sql-commands#store-maintenance-and-recovery
-[ref-cubestore-storage-limits]: /docs/pre-aggregations/cube-store-architecture#storage-limits
+[ref-cubestore-storage-limits]: /docs/pre-aggregations/cube-store-storage-limits
 [ref-cubestore-streaming]: /docs/pre-aggregations/cube-store-architecture#streaming-data-and-unique-keys
 [ref-databricks-m2m-oauth]: https://docs.databricks.com/aws/en/dev-tools/auth/oauth-m2m
 [ref-dataviz-tools]: /admin/connect-to-data/visualization-tools
