@@ -438,10 +438,9 @@ jobs:
       # secrets as job-level environment variables, then referencing the environment variables
       # to conditionally run steps in the job.
       DRIVERS_TESTS_ATHENA_CUBEJS_AWS_KEY: ${{ secrets.DRIVERS_TESTS_ATHENA_CUBEJS_AWS_KEY }}
-      # Cube drops pre-aggregation tables it doesn't use, so the legacy planner job gets its own
-      # schema, and so does part 2 of a suite. BigQuery gets one per run: concurrent runs dropped
-      # each other's tables there.
-      # Empty means the fixture's default.
+      # Cube drops pre-aggregation tables it doesn't use, so each planner and each part of a suite
+      # has its own schema. BigQuery gets one per run: concurrent runs dropped each other's tables
+      # there. Empty means the fixture's default.
       DRIVERS_TESTS_CUBEJS_PRE_AGGREGATIONS_SCHEMA: >-
         ${{ matrix.database == 'bigquery-export-bucket-gcs'
         && format('drivers_tests_preaggs_{0}_{1}', github.run_id, matrix.use_tesseract_sql_planner)
