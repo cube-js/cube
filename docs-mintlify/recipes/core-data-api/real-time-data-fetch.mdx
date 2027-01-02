@@ -11,8 +11,8 @@ embedded analytics app.
 ## Use case
 
 Your app shows a chart of orders by minute over the last 24 hours. You want the
-chart to update a few seconds after new orders land in the database, without
-the user reloading the page.
+chart to show new orders soon after they land in the database, without the user
+reloading the page.
 
 ## Data modeling
 
@@ -82,10 +82,10 @@ cube(`orders`, {
 
 With this refresh key, Cube runs `SELECT MAX(created_at) FROM orders` at most
 every 5 seconds and drops the cached results of `orders` queries when the value
-changes. Choose an `every` that matches how fresh the chart must be: each check
-is a query to your database. A query served from a
-[pre-aggregation][ref-pre-aggregations] changes only when the pre-aggregation
-is refreshed.
+changes. Choose an `every` shorter than the delay the chart can have, because
+the [subscription adds to it](#result). Each check is a query to your database.
+A query served from a [pre-aggregation][ref-pre-aggregations] changes only when
+the pre-aggregation is refreshed.
 
 ## Enable WebSockets {#web-sockets}
 
@@ -186,22 +186,23 @@ each request, whether the result changed or not. `pollInterval` is an
 
 ## Result
 
-The chart gets a new result within seconds of new orders landing in the
-database. Over the WebSocket transport, Cube re-runs every subscribed query
-every [`process_subscriptions_interval`][ref-process-subscriptions-interval]
+With the `refresh_key` above and the default interval, the chart shows new
+orders within about 20 seconds when the queries are fast. Over the WebSocket
+transport, Cube re-runs every subscribed query every
+[`process_subscriptions_interval`][ref-process-subscriptions-interval]
 milliseconds, 5000 by default. Cube sends a result to the client only when it
-differs from the last one it sent, so your callback runs only on a change.
-While the query fails, your callback gets the error on every run.
+differs from the last one it sent, so your callback runs only on a change. While
+the query fails, your callback gets the error on every run.
 
 By default, the query goes through the regular cache, so an update can lag a
 data change by the refresh key's `every` plus about three subscription
 intervals, or more when the queries are slow. Cube refreshes the key on one run
 and the result on the next one, both in the background, and sends the new result
-on the run after that. To skip
-the in-memory cache on every run, pass [`cache: 'no-cache'`][ref-load-options] in
-the options of `subscribe()` or `useCubeQuery`. Each run then queries your
-database, unless a pre-aggregation serves the query. If the subscribed queries
-take longer than the interval to run, Cube skips the next run until they finish.
+on the run after that. To skip the in-memory cache on every run, pass [`cache:
+'no-cache'`][ref-load-options] in the options of `subscribe()` or
+`useCubeQuery`. Each run then queries your database, unless a pre-aggregation
+serves the query. If the subscribed queries take longer than the interval to
+run, Cube skips the next run until they finish.
 
 [ref-refresh-key]: /reference/data-modeling/cube#refresh_key
 [ref-cache-control]: /reference/core-data-apis/rest-api#cache-control
