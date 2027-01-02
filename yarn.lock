@@ -3303,7 +3303,7 @@ __metadata:
     jshs2: "npm:^0.4.4"
     sasl-plain: "npm:^0.1.0"
     saslmechanisms: "npm:^0.1.1"
-    thrift: "npm:^0.23.0"
+    thrift: "npm:^0.24.0"
   languageName: unknown
   linkType: soft
 
@@ -12196,13 +12196,6 @@ __metadata:
     estree-walker: "npm:^3.0.3"
     js-tokens: "npm:^10.0.0"
   checksum: 10c0/35e57b754ba63287358094d4f7ae8de2de27286fb4e76a1fbf28b2e67e3b670b59c3f511882473d0fd2cdbaa260062e3cd4f216b724c70032e2b09e5cebbd618
-  languageName: node
-  linkType: hard
-
-"async-limiter@npm:~1.0.0":
-  version: 1.0.1
-  resolution: "async-limiter@npm:1.0.1"
-  checksum: 10c0/0693d378cfe86842a70d4c849595a0bb50dc44c11649640ca982fa90cbfc74e3cc4753b5a0847e51933f2e9c65ce8e05576e75e5e1fd963a086e673735b35969
   languageName: node
   linkType: hard
 
@@ -22598,13 +22591,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"q@npm:^1.5.0":
-  version: 1.5.1
-  resolution: "q@npm:1.5.1"
-  checksum: 10c0/7855fbdba126cb7e92ef3a16b47ba998c0786ec7fface236e3eb0135b65df36429d91a86b1fff3ab0927b4ac4ee88a2c44527c7c3b8e2a37efbec9fe34803df4
-  languageName: node
-  linkType: hard
-
 "qqjs@npm:^0.3.10":
   version: 0.3.11
   resolution: "qqjs@npm:0.3.11"
@@ -25889,17 +25875,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"thrift@npm:0.23.0":
-  version: 0.23.0
-  resolution: "thrift@npm:0.23.0"
+"thrift@npm:0.24.0":
+  version: 0.24.0
+  resolution: "thrift@npm:0.24.0"
   dependencies:
     browser-or-node: "npm:^1.2.1"
     isomorphic-ws: "npm:^4.0.1"
     node-int64: "npm:^0.4.0"
-    q: "npm:^1.5.0"
-    uuid: "npm:^13.0.0"
-    ws: "npm:^5.2.3"
-  checksum: 10c0/746c043b8235fa03d86c3bf3737dd8a9e2223680524f745b8d659a83534893b467ae1346998a819a59506d7234a28ce9f9a75ff311964bf2cfbdcbda5e25ba76
+    uuid: "npm:^14.0.0"
+    ws: "npm:^8.21.0"
+  checksum: 10c0/79d15a1cc57f6ac6b94321da5602ab938019bfeed47d8f0898d98bee845987a6110cd40794dd997dd892425f5207824e464c5d4305bd51aadb644920089a7c14
   languageName: node
   linkType: hard
 
@@ -26689,12 +26674,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"uuid@npm:^13.0.0":
-  version: 13.0.2
-  resolution: "uuid@npm:13.0.2"
+"uuid@npm:^14.0.0":
+  version: 14.0.3
+  resolution: "uuid@npm:14.0.3"
   bin:
     uuid: dist-node/bin/uuid
-  checksum: 10c0/32c7ee84fa7c7966cc09b3a1514a752a8e2f609f15c00033fbaedc0255d577d1877b839f11ee537f37e587bbc620bbb98c3b3a1482931b8ed47d79497cd7a7cd
+  checksum: 10c0/e56e610ae3bd1ca099244e01ee5eff502675ede4601d971b80fff993ad97236c80197340113f759e6ead501ee6a8d52648f6deef1332ce9f192c4720f4891f62
   languageName: node
   linkType: hard
 
@@ -27475,15 +27460,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ws@npm:^5.2.3":
-  version: 5.2.10
-  resolution: "ws@npm:5.2.10"
-  dependencies:
-    async-limiter: "npm:~1.0.0"
-  checksum: 10c0/6aa07bedc18885999e0451247ab7fbd9e6b0c1dd1f550d18375de088587f51c4d2da44761498475f8cff3109e379a9903c18029cc785a80911311af4b3e60106
-  languageName: node
-  linkType: hard
-
 "ws@npm:^7.2.0, ws@npm:^7.5.3":
   version: 7.5.16
   resolution: "ws@npm:7.5.16"
@@ -27499,7 +27475,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ws@npm:^8.11.0, ws@npm:^8.18.0":
+"ws@npm:^8.11.0, ws@npm:^8.18.0, ws@npm:^8.21.0":
   version: 8.23.4
   resolution: "ws@npm:8.23.4"
   peerDependencies:
