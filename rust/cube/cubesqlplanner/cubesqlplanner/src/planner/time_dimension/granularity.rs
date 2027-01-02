@@ -287,13 +287,15 @@ impl Granularity {
         Ok(on_grain(start)? && on_grain(end)?)
     }
 
-    /// Whether the buckets that start within `[from, to]` stand for that range.
+    /// Whether the buckets that start within `[from, to]`, moved back by
+    /// `shift`, stand for that range.
     /// One that ends on the day of `now` or later may end inside a bucket,
     /// which is still open and holds nothing past it.
     pub fn bucket_starts_cover_range(
         &self,
         from: &str,
         to: &str,
+        shift: Option<&SqlInterval>,
         tz: Tz,
         now: &QueryDateTime,
     ) -> Result<bool, CubeError> {
@@ -316,8 +318,14 @@ impl Granularity {
         };
         let start =
             QueryDateTime::from_date_str(tz, &QueryDateTimeHelper::format_from_date(from, 3)?)?;
-        let last = QueryDateTime::from_date_str(tz, &QueryDateTimeHelper::format_to_date(to, 3)?)?;
-        let end = last.add_duration(Duration::milliseconds(1))?;
+        // Exclusive, as a month shift would clamp the last day of a month.
+        let end = QueryDateTime::from_date_str(tz, &QueryDateTimeHelper::format_to_date(to, 3)?)?
+            .add_duration(Duration::milliseconds(1))?;
+        let (start, end) = match shift {
+            Some(shift) => (start.sub_interval(shift)?, end.sub_interval(shift)?),
+            None => (start, end),
+        };
+        let last = end.add_duration(Duration::milliseconds(-1))?;
         let Some(first) = bucket_start_at(&start)? else {
             return Ok(false);
         };
@@ -388,7 +396,9 @@ mod tests {
     fn covers(grain: &Granularity, tz: &str, from: &str, to: &str, now: &str) -> bool {
         let tz = tz.parse::<Tz>().unwrap();
         let now = QueryDateTime::from_date_str(tz, now).unwrap();
-        grain.bucket_starts_cover_range(from, to, tz, &now).unwrap()
+        grain
+            .bucket_starts_cover_range(from, to, None, tz, &now)
+            .unwrap()
     }
 
     #[test]

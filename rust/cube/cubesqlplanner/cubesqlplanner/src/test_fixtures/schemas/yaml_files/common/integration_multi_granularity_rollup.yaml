@@ -66,6 +66,33 @@ cubes:
               operator: inDateRange
               values: ["2024-10-01", "2024-12-31"]
 
+      - name: amount_month_ago
+        type: number
+        multi_stage: true
+        sql: "{amount}"
+        time_shift:
+          - interval: 1 month
+            type: prior
+            time_dimension: activity.cohort_date
+
+      - name: amount_week_ago
+        type: number
+        multi_stage: true
+        sql: "{amount}"
+        time_shift:
+          - interval: 7 day
+            type: prior
+            time_dimension: activity.cohort_date
+
+      - name: amount_974_years_ago
+        type: number
+        multi_stage: true
+        sql: "{amount}"
+        time_shift:
+          - interval: 974 year
+            type: prior
+            time_dimension: activity.cohort_date
+
       - name: amount_early_january
         type: number
         multi_stage: true

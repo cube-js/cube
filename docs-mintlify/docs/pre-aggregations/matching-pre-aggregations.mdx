@@ -214,12 +214,12 @@ When results must match the range exactly, set
 `false`. The rollup then serves only a range that starts at the start of one of
 its periods and ends at the end of one:
 
-- A `month` rollup serves `2024-01-01` to `2024-01-31`, but not `2024-01-01` to
-  `2024-02-01`.
+- A `month` rollup serves `2024-01-01` to `2024-01-31`, but not a range from
+  `2024-01-01` that ends at 23:59:00 on January 31.
 - 10:00 on January 1 to 09:59:59.999 on January 31 needs an `hour` or finer
   rollup.
 - A rollup at a granularity defined with `sql` serves only queries without a
-  date range, because Cube can't tell where its periods start.
+  date range.
 
 `quarter` and `week` rollups have [exceptions](#limitations).
 

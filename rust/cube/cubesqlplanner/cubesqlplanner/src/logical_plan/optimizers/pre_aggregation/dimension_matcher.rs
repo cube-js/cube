@@ -1,5 +1,6 @@
 use super::{CompiledPreAggregation, PreAggregationSource};
 use crate::planner::filter::{BaseFilter, FilterGroupOperator, FilterItem};
+use crate::planner::planners::multi_stage::TimeShiftState;
 use crate::planner::query_tools::QueryTools;
 use crate::planner::DimensionSymbol;
 use crate::planner::GranularityHelper;
@@ -51,6 +52,8 @@ pub struct DimensionMatcher<'a> {
     // Set while matching the members a date-filtered member is computed from:
     // the filter renders their raw columns against database-timezone bounds.
     in_date_filter_dependencies: bool,
+    // Shifts of the matched query: it reads its date ranges moved by them.
+    time_shifts: TimeShiftState,
     result: MatchState,
 }
 
@@ -95,8 +98,14 @@ impl<'a> DimensionMatcher<'a> {
             projects_stored_dimension: false,
             truncated_join_keys,
             in_date_filter_dependencies: false,
+            time_shifts: TimeShiftState::default(),
             result: MatchState::Full,
         }
+    }
+
+    pub fn with_time_shifts(mut self, time_shifts: TimeShiftState) -> Self {
+        self.time_shifts = time_shifts;
+        self
     }
 
     pub fn try_match(
@@ -424,6 +433,10 @@ impl<'a> DimensionMatcher<'a> {
                 }
                 _ => None,
             };
+            let shift = self
+                .time_shifts
+                .get_for_symbol(&time_dimension.base_symbol())
+                .and_then(|shift| shift.interval.as_ref());
             let exact = entries.iter().position(|entry| is_exact(&entry.symbol));
             let mut serves = Vec::with_capacity(entries.len());
             for entry in entries.iter() {
@@ -452,7 +465,7 @@ impl<'a> DimensionMatcher<'a> {
                 };
                 let covers_range = match (&non_strict_range, td.granularity_obj()) {
                     (Some((from, to, now)), Some(grain)) => grain
-                        .bucket_starts_cover_range(from, to, tz, now)
+                        .bucket_starts_cover_range(from, to, shift, tz, now)
                         .unwrap_or(false),
                     _ => true,
                 };
