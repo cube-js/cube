@@ -10,9 +10,10 @@ the stored values give the same result as the source would. Knowing the rules
 lets you design rollups that your queries hit, and
 [find out why a query misses one](#finding-out-why-a-query-misses-a-rollup).
 
-If no rollup matches, Cube queries the data source, or an
-[`original_sql` pre-aggregation](#eligible-pre-aggregations) in place of the
-cube's table, unless the [rollup-only mode][ref-rollup-only-mode] is on.
+If no rollup matches, Cube can read an [`original_sql`
+pre-aggregation](#eligible-pre-aggregations) in place of a cube's table. If there
+is none to read, Cube queries the data source, or fails the query if [rollup-only
+mode][ref-rollup-only-mode] is on.
 
 ## Eligible pre-aggregations
 

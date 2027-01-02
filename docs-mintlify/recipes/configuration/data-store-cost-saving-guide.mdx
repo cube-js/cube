@@ -77,8 +77,10 @@ When a matching pre-aggregation isn't built yet, an instance that builds
 pre-aggregations, such as one in development mode, builds it first and then serves
 the query. On an API instance, the query fails until a [refresh
 worker][ref-deploy-refresh-wrkr] builds it. In Cube Core, [run
-one][ref-prod-refresh-wrkr]: without it, nothing builds pre-aggregations in
-production, and every query fails.
+one][ref-prod-refresh-wrkr]: in production, API instances don't build
+pre-aggregations by default, so without a refresh worker, queries fail until you
+build their pre-aggregations, for example through the [Orchestration
+API][ref-orchestration-api].
 
 If you turned on [streaming][ref-sql-api-streaming] in the SQL API, some queries
 fail in rollup-only mode even when a pre-aggregation matches them. See

@@ -262,9 +262,10 @@ To store less on each worker:
   several router ids.
 
 Cube drops the tables that a change leaves unused once the refresh worker hasn't
-touched them for a day. The space comes free a few minutes later.
-[Storage limits][ref-cubestore-storage-limits] explains the check in more
-detail.
+touched them for a day, at the end of the next successful build. The space comes
+free a few minutes later. If every build fails, Cube drops nothing, so add [Cube
+Store workers][ref-scalability-cube-store] first. [Storage
+limits][ref-cubestore-storage-limits] explains what counts toward the limit.
 
 A build can also fail with this error:
 
