@@ -167,9 +167,9 @@ together, such as the partitions of pre-aggregations and the temporary files of 
 - Cube Store never deletes partitions to make room for Iceberg files. When partitions or
   temporary files take more space, it deletes Iceberg files within about a minute. Set the limit higher
   than your pre-aggregations need, because builds
-  [fail when partitions go over it](/docs/pre-aggregations/cube-store-architecture#storage-limits),
+  [fail when partitions go over it](/docs/pre-aggregations/cube-store-storage-limits),
   unless you let Cube Store
-  [remove local copies of partitions](/docs/pre-aggregations/cube-store-architecture#local-files-eviction).
+  [remove local copies of partitions](/docs/pre-aggregations/cube-store-storage-limits#local-files-eviction).
 - When Iceberg files reach what is left of the limit, Cube Store deletes those that no
   query used for the longest time. On workers, what is left is divided into
   [equal parts](#limits-of-local-files): one for all writes, and one for each query that can run at the

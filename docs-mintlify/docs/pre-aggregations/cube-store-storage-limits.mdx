@@ -1,0 +1,209 @@
+---
+title: Cube Store storage limits
+description: Fix builds that fail at a storage limit of Cube Store, see what counts toward it, and run workers whose disks are smaller than your pre-aggregations.
+---
+
+Cube Store can limit how much data it stores for each worker and in total, so
+that pre-aggregations don't fill the disks. Use this page to fix a build that
+fails at a limit and to see what counts toward it. If you run Cube Store
+yourself, you can also set the limits, and use workers with smaller disks that
+[keep only recently used files](#local-files-eviction).
+
+For how Cube Store assigns partitions to workers, see
+[Cube Store architecture](/docs/pre-aggregations/cube-store-architecture#router-and-workers).
+
+## Fix a build that fails at a limit
+
+When too much is stored for a worker, every build that writes to that worker
+fails:
+
+```text
+Exceeded available storage space on worker <worker>: <used> GB out of <limit> GB allowed. Please consider changing pre-aggregations build range, reducing index count or pre-aggregations granularity.
+```
+
+The limit applies to everything stored for the worker, not to one
+pre-aggregation. So a small pre-aggregation can fail when other tables have
+filled its worker.
+
+To fix it, store less:
+
+- Narrow the build range with
+  [`build_range_start` and `build_range_end`](/reference/data-modeling/pre-aggregations#build_range_start-and-build_range_end).
+- Remove [indexes](/reference/data-modeling/pre-aggregations#indexes) that
+  queries don't use.
+- Use a coarser `granularity`, or fewer dimensions, so the rollup has fewer
+  rows.
+- Remove pre-aggregations that you no longer need from the data model.
+- Partition the pre-aggregation with
+  [`partition_granularity`](/reference/data-modeling/pre-aggregations#partition_granularity)
+  and refresh it incrementally. A rebuild writes a new table next to the old
+  one, so rebuilding only the recent partitions needs far less room than
+  rebuilding everything.
+
+In Cube, you can also
+[add Cube Store workers](/admin/deployment/scalability#sizing-cube-store-workers)
+to a Cluster or Multi-cluster deployment. For a Single-instance deployment, see
+[Limits](/admin/deployment/limits#pre-aggregation-storage).
+
+If you run Cube Store yourself, you can also:
+
+- Raise the limit, if the disks of the workers have room:
+  [`CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`](/reference/configuration/environment-variables#cubestore_max_disk_space_per_worker_gb).
+- Add workers, so that each one has fewer partitions. This moves most
+  partitions to other workers, which
+  [download them again](/docs/pre-aggregations/cube-store-architecture#router-and-workers).
+- [Keep only recently used files on disk](#local-files-eviction), so that
+  builds don't fail at this limit.
+
+The space comes free once Cube drops the old tables, which it does after a build
+succeeds. Tables of a pre-aggregation that you removed
+[can stay for a day](/reference/configuration/environment-variables#cubejs_drop_pre_agg_without_touch).
+If every build fails, no old tables are dropped, so add workers or raise the
+limit first. Cube Store recalculates what is stored at most every five minutes,
+so builds can keep failing for a few minutes after the tables are gone.
+
+If the error doesn't name a worker, all workers together are over the total
+limit:
+
+```text
+Exceeded available storage space: <used> GB out of <limit> GB allowed. Please consider changing pre-aggregations build range, reducing index count or pre-aggregations granularity.
+```
+
+Store less, or raise
+[`CUBESTORE_MAX_DISK_SPACE_GB`](/reference/configuration/environment-variables#cubestore_max_disk_space_gb)
+if you run Cube Store yourself.
+
+## What counts toward the limits
+
+Both limits count the files of partitions and chunks:
+
+- of every table, including old versions of pre-aggregations that Cube hasn't
+  dropped yet (see
+  [Garbage collection](/cube-core/running-in-production#garbage-collection));
+- of every index, since each regular index is a full copy of its table;
+- of partitions that compaction has replaced, until Cube Store cleans them up
+  (see also [Limitations](#limitations)).
+
+Streaming pre-aggregations count too, but they never fail at the limit for a
+worker, because Cube Store doesn't check it when it writes their rows. So a
+streaming table can fill a worker past the limit, and the next build that
+writes to that worker fails.
+
+Cube Store also checks the limit for a worker before it moves chunks into
+[split partitions](/docs/pre-aggregations/cube-store-architecture#partition-splits).
+Past the limit, it leaves the chunks where they are instead of failing a build.
+
+## Set the limits
+
+In Cube, the limit for each worker is
+[set for you](/admin/deployment/limits#pre-aggregation-storage). If you run Cube
+Store yourself, there are no limits by default. Set these variables on the router and
+every worker, in GiB:
+
+| Variable | Limits | Past the limit |
+| --- | --- | --- |
+| [`CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`](/reference/configuration/environment-variables#cubestore_max_disk_space_per_worker_gb) | What is stored for the partitions of one worker | Builds that write to that worker fail, unless workers [keep only recently used files](#local-files-eviction) |
+| [`CUBESTORE_MAX_DISK_SPACE_GB`](/reference/configuration/environment-variables#cubestore_max_disk_space_gb) | What is stored for all workers together | Cube Store creates no new tables, so every build fails |
+
+## Keep only recently used files on disk {#local-files-eviction}
+
+By default, a worker keeps a local copy of every file of its partitions, so its
+disk needs room for all of them. It also needs room for some files of other
+workers' partitions:
+
+- files that the worker writes, such as chunks of a build, until compaction
+  replaces them or their table is dropped;
+- files that the worker reads, such as for
+  [joins](/docs/pre-aggregations/cube-store-architecture#distributed-joins).
+
+If you run Cube Store yourself, you can use workers with smaller disks. Cube
+Store then removes the copies that were not used for the longest time. It
+downloads them from remote storage when a query needs them again, and that
+query takes longer.
+
+To turn this on, set
+[`CUBESTORE_LOCAL_FILES_EVICTION`](/reference/configuration/environment-variables#cubestore_local_files_eviction)
+to `true` on the router and every worker. It works only if Cube Store uploads
+its files to remote storage. The setting has no effect, and builds still fail at
+the limit:
+
+- without remote storage;
+- with
+  [`CUBESTORE_NO_UPLOAD`](/reference/configuration/environment-variables#cubestore_no_upload);
+- if
+  [`CUBESTORE_REMOTE_DIR`](/reference/configuration/environment-variables#cubestore_remote_dir)
+  is the data directory or contains it.
+
+The setting also changes the limits:
+
+- `CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB` limits the space that a node uses on
+  its disk, not what is stored for it, and builds don't fail at it. You can
+  leave it unset: Cube Store then removes copies only when the disk is nearly
+  full.
+- `CUBESTORE_MAX_DISK_SPACE_GB` still limits what is stored in total, and
+  builds fail past it.
+
+### Choose the disk size
+
+The disk can still fill up. Cube Store never removes temporary files, or copies
+of partitions and kept results that were used in the last 10 minutes, because a
+query or a build can still read them. So the disk needs room for everything that
+queries and builds use within about that time. If it's too small, builds and queries fail:
+
+```text
+No space left on device (os error 28)
+```
+
+To fix it, use larger disks or add workers.
+
+The 10 minutes are the longer of
+[`CUBESTORE_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubestore_query_timeout)
+and
+[`CUBESTORE_IMPORT_JOB_TIMEOUT`](/reference/configuration/environment-variables#cubestore_import_job_timeout),
+so they change if you change these variables. For the same reason, a node can go
+over `CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB` for a while, so set it lower than
+the size of the disk.
+
+### When copies are removed
+
+Files of Iceberg tables go first, and the others follow if that isn't enough:
+
+| What is removed | Starts when | Stops when |
+| --- | --- | --- |
+| [Files of Iceberg tables](/docs/pre-aggregations/iceberg-query-performance#keep-files-on-local-disks) | They take more than all other files leave of the limit. On workers, this space is divided between queries and writes | They fit into that space |
+| Files of Iceberg tables | Less than 20% of the disk is free | 20% is free |
+| Copies of partitions and [kept results of query stages](/docs/pre-aggregations/iceberg-query-performance#reuse-results-between-queries) | All files except those of Iceberg tables take more than 95% of the limit | They take 90% |
+| Copies of partitions and kept results | Less than 15% of the disk is free | 17% is free, and those files take at most 90% of the limit |
+
+The rows about the limit apply only if you set
+`CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`. Everything in
+[`CUBESTORE_DATA_DIR`](/reference/configuration/environment-variables#cubestore_data_dir)
+counts toward it.
+
+These files count too, but are never removed to make room:
+
+- temporary files of builds;
+- temporary files of Iceberg queries, unless
+  [`CUBESTORE_ICEBERG_SPILL_DIR`](/reference/configuration/environment-variables#cubestore_iceberg_spill_dir)
+  places them outside the data directory, where they don't count;
+- files that are being downloaded or uploaded;
+- on the router, the metastore and the cache and queue store.
+
+### After a restart
+
+A worker downloads its partitions again in the background if they are no longer
+on its disk. It starts with the partitions that Cube Store created last,
+whatever dates they hold: a partition of an old month that was just rebuilt
+comes first. It doesn't do this if
+[`CUBESTORE_STARTUP_WARMUP`](/reference/configuration/environment-variables#cubestore_startup_warmup)
+is `false`.
+
+The downloads stop when files other than those of Iceberg tables take more
+than 80% of the limit, or when less than 18% of the disk is free. Queries
+download the rest when they need it.
+
+## Limitations
+
+- When a partition is split, the original partition and the first version of
+  each new one keep counting toward the limits until their table is dropped. So
+  the total can be higher than the space the files take.
