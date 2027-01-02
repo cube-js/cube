@@ -1,6 +1,6 @@
 ---
 title: Maintenance window
-description: Apply platform updates during a scheduled weekly time slot instead of immediately as they are released.
+description: Choose when Cube updates your account's infrastructure, roll back an update, or get the latest one without waiting.
 hidden: true
 ---
 
@@ -12,140 +12,121 @@ add-on.
 
 </Note>
 
-Cube can apply platform updates to your infrastructure during a scheduled weekly
-time slot instead of immediately as they are released. This gives you control
-over **when** updates happen, reducing the risk of unexpected changes during
-peak hours.
+By default, Cube updates your account's infrastructure as soon as an update is
+released. Set a maintenance window to get updates once a week instead, at an hour
+that suits your team. It doesn't change the [Cube
+version](/admin/deployment/cube-version) of your deployments, which you manage
+separately.
 
-## How it works
+## Set the window {#configuration}
 
-Cube automatically takes daily snapshots of all current service versions. Each
-snapshot captures a consistent, known-good combination of service versions at
-that point in time.
-
-A snapshot must be at least **24 hours old** before it becomes eligible for
-deployment. This ensures that only versions confirmed stable in production are
-promoted to tenants with a maintenance window enabled.
-
-During the configured maintenance window, the system automatically advances your
-deployment to the latest eligible snapshot. Outside of the window, no updates
-are applied.
-
-<Info>
-
-You do not choose specific versions. The system manages version progression
-automatically — the maintenance window only controls **when** the update
-happens.
-
-</Info>
-
-## What gets updated
-
-The maintenance window applies to all services for your deployment, including:
-
-- **Control-plane services** — the infrastructure serving the Cube UI, API, and
-  orchestration.
-- **Data-plane services** — the infrastructure responsible for query execution,
-  builds, and worker lifecycle in single-tenant regions.
-
-Both control-plane and data-plane services are updated to the same snapshot
-during the window.
-
-## Configuration
-
-Go to **Admin → Settings → Maintenance window**:
+In **Admin → Settings**, under **Maintenance window**, turn on **Enable scheduled
+maintenance window**. The window starts out as Sunday at 02:00 UTC. To change it,
+select another **Day of week** and **Time (UTC)**. Changes are saved
+automatically.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/402033c5-7dd0-4fa4-8693-d051abcc7db0/-/format/auto/-/quality/smart/maintenance-window-light.png" alt="Maintenance window card in Admin → Settings with the scheduled maintenance window toggle, the Day of week and Time (UTC) drop-downs, the Active version drop-down and the Upgrade now button" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/a857efea-67b8-4f0c-a460-b8cc60a44e47/-/format/auto/-/quality/smart/maintenance-window-dark.png" alt="Maintenance window card in Admin → Settings with the scheduled maintenance window toggle, the Day of week and Time (UTC) drop-downs, the Active version drop-down and the Upgrade now button" />
 </Frame>
 
-1. Toggle **Enable scheduled maintenance window** to on.
-2. Select the **Day of week** (e.g., Sunday).
-3. Select the **Time (UTC)** — the hour when the update window opens (e.g.,
-   02:00 UTC).
+The window lasts one hour from the time you select: with **02:00 UTC**, an update
+starts between 02:00 and 02:59 UTC.
 
-Settings are saved automatically.
+Turning the window on or off also changes the version your account runs, right
+away:
 
-<Warning>
+- **On:** your account moves to the latest version that's at least 24 hours old.
+  It can be one to two days older than the one you ran before. If you need a more
+  recent fix, [upgrade now](#upgrade-now).
+- **Off:** your account moves to the newest version and gets updates as they're
+  released.
 
-The maintenance window spans **one hour** starting from the selected time. For
-example, selecting 02:00 means updates may be applied between 02:00 and 02:59
-UTC on the selected day.
+Admins can also set the window from the CLI or the API. Write the day as a
+lowercase English name and the time as a full hour in UTC, from `00:00` to
+`23:00`. Send all three fields when you turn the window on:
 
-</Warning>
+<Tabs>
+<Tab title="CLI">
 
-When you enable the maintenance window for the first time, the day defaults to
-**Sunday** and the time defaults to **02:00 UTC**. Your deployment is
-immediately assigned the latest eligible snapshot so that it starts from a
-known, stable version.
+```bash
+cube tenant update --data '{
+  "maintenanceWindowEnabled": true,
+  "maintenanceWindowDay": "sunday",
+  "maintenanceWindowTime": "02:00"
+}'
+```
 
-## Active version
+</Tab>
+<Tab title="API">
 
-When the maintenance window is enabled and your deployment has been updated at
-least once, an **Active version** section appears below the schedule settings.
+Send `PUT /api/v1/tenant/settings` ([Update tenant
+settings](/api-reference/tenant-settings/update-tenant-settings)) with an
+admin's [API key](/admin/account-billing/api-keys):
 
-The **Active version** dropdown shows all snapshots that were active for your
-deployment within the last 7 days. The currently active snapshot is pre-selected
-and marked with `(current)`. To switch to a different version, select it from
-the dropdown. The change takes effect on the next reconciliation cycle.
+```json
+{
+  "maintenanceWindowEnabled": true,
+  "maintenanceWindowDay": "sunday",
+  "maintenanceWindowTime": "02:00"
+}
+```
 
-<Warning>
+</Tab>
+</Tabs>
 
-Only snapshots from the last 7 days are available. If you need to revert to an
-older version, contact [support](/admin/account-billing/support).
+## What gets updated
 
-</Warning>
+An update moves all of these services to the same version:
+
+- **Control plane:** the services behind the Cube UI and APIs.
+- **Data plane:** the services in your single-tenant regions that run queries,
+  builds and the AI Engineer.
+
+Services in multi-tenant regions are updated as updates are released, whatever
+window you set.
+
+## How it works
+
+Every day, Cube saves the set of service releases that run in production. Each
+saved set is one version. During your window, your account moves to the latest
+version that's at least 24 hours old. The delay leaves time to find problems in a
+version before it reaches you. If your account already runs that version or a
+newer one, nothing changes.
+
+An update usually takes less than 5 minutes. The Cube UI and APIs stay on the
+current version until the new one is ready.
+
+Just before a window opens, your account is 8 to 9 days behind the latest release:
+a week since the last window, plus the one to two days since that version was
+saved.
+
+## Roll back an update {#active-version}
+
+If an update causes a problem, go back to an earlier version. In **Admin →
+Settings**, under **Maintenance window**, select it in the **Active version**
+drop-down, which is there when **Enable scheduled maintenance window** is on. It
+lists the versions your account ran in the last 7 days, with the time each one was
+activated. Like an update, the switch usually takes less than 5 minutes.
+
+Roll back after the window's hour has ended (see [Limitations](#limitations)). The
+next window moves your account forward again, so report the problem to
+[support](/admin/account-billing/support) before then. Also contact support to
+return to a version your account last ran more than 7 days ago.
 
 ## Upgrade now
 
-If a critical fix has been released and you don't want to wait for the next
-scheduled maintenance window, you can upgrade to the current production versions
-immediately.
+To get a fix before the next window, go to **Admin → Settings** and click **Upgrade
+now** under **Maintenance window**. The button is there when **Enable scheduled
+maintenance window** is on. Your account moves to the service releases that run in
+production at that moment, with no 24-hour wait. If it already runs them, nothing
+changes. To undo the upgrade, [roll it back](#active-version).
 
-When the maintenance window is enabled, an **Upgrade now** section appears at
-the bottom of the settings page. Click **Upgrade now** to create a snapshot from
-the service versions currently running in production and switch your deployment
-to it right away. The button is disabled while the upgrade is in progress. Once
-complete, the new version will appear in the **Active version** dropdown.
+## Limitations
 
-<Info>
-
-Unlike the scheduled maintenance window, **Upgrade now** does not require a
-24-hour eligibility buffer — it always uses the versions running in production
-at the time you click the button. If your deployment is already running those
-versions, the button will return an error.
-
-</Info>
-
-## FAQ
-
-### What happens if I disable the maintenance window?
-
-Your deployment returns to the default behavior — receiving updates immediately
-as they are released.
-
-### What if no new snapshot is available during my maintenance window?
-
-Nothing happens. The system only advances your deployment if a newer eligible
-snapshot exists. If you are already on the latest eligible snapshot, the
-maintenance window is a no-op.
-
-### How far behind the latest release will my services be?
-
-At most, your services will be behind by the interval between your maintenance
-windows (typically one week) plus the 24-hour eligibility buffer. For example,
-with a Sunday 02:00 UTC window, your services could be up to ~8 days behind the
-latest release in the worst case.
-
-### Can I roll back to a previous version?
-
-Yes. When the maintenance window is enabled, the settings page shows an **Active
-version** dropdown listing all snapshots from the last 7 days. Select any of
-them to switch back. See [Active version](#active-version) above for details.
-
-### Can I trigger an immediate upgrade without waiting for the window?
-
-Yes. Use the **Upgrade now** button on the settings page to upgrade to the
-current production versions immediately, without waiting for the 24-hour
-eligibility buffer. See [Upgrade now](#upgrade-now) above for details.
+- If you roll back while the window is open, your account moves forward again
+  within a minute or so. Roll back after the window's hour has ended.
+- The CLI and the API don't check the day and the time. If one is missing or in
+  another format, such as `Sunday` instead of `sunday`, the window may never open,
+  and then your account gets no scheduled updates. Send both in the format shown
+  in [Set the window](#configuration).
