@@ -516,10 +516,9 @@ class CubeApi {
 
       isFirstResponse = false;
 
-      // An abort with a reason comes as a network error, and a retry would fail with it again.
-      // A 502 is retried even then: the next request reports the abort, which its unread body can't
-      if ((('status' in response && response.status === 502) ||
-        ('error' in response && response.error?.toLowerCase() === 'network error' && !signal?.aborted)) &&
+      // A retry with an aborted signal can't succeed
+      if (!signal?.aborted && (('status' in response && response.status === 502) ||
+        ('error' in response && response.error?.toLowerCase() === 'network error')) &&
         --networkRetries >= 0
       ) {
         await checkMutex();
@@ -561,7 +560,9 @@ class CubeApi {
       let result;
       let error: Error | null = null;
       if (response.status !== 200) {
-        error = new RequestError(body.error || (response as any).error || '', body, response.status);
+        // An abort fails the body of an error response, so there is no other message
+        const abortMessage = signal?.aborted ? unreadable : null;
+        error = new RequestError(body.error || (response as any).error || abortMessage || '', body, response.status);
       } else if (unreadable) {
         error = new RequestError(unreadable, body, response.status);
       } else {

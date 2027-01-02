@@ -955,9 +955,10 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
   `networkErrorRetries` applies to it, but the retries fail without reaching Cube. They
   only delay the error by `pollInterval` seconds each.
 - Over HTTP, [`subscribe`](#subscribe) has one timeout for all its polls. Once
-  `fetchTimeout` runs out, every later poll fails with `network Error`. Once an
-  `AbortSignal.timeout()` in its `signal` runs out, the subscription stops. Subscribe
-  with a client that has no `fetchTimeout`, and don't pass a timeout in the `signal`.
+  `fetchTimeout` runs out, every later poll fails with `network Error`, so subscribe
+  with a client that has no `fetchTimeout`. An `AbortSignal.timeout()` in the `signal`
+  stops the whole subscription when it runs out, so pass one only to limit how long the
+  subscription runs.
 - Over HTTP, `callback` can run once more after you call `unsubscribe()`, with the
   result of the request in progress or of the next poll. Set a flag when you
   unsubscribe, and ignore later calls.

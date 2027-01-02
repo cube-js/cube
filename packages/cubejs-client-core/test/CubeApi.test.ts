@@ -1728,11 +1728,15 @@ describe('CubeApi subscribe with a signal over HTTP', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  test('an abort after a 502 response is reported as aborted', async () => {
+  test.each([
+    [502, 0],
+    [502, 1],
+    [500, 0],
+  ])('an abort before the body of a %i response is read is reported as aborted (%i retries)', async (status, networkErrorRetries) => {
     mockFetch().mockImplementationOnce(async (_url, init) => new Response(new ReadableStream({
       // Like `fetch`: an abort fails a body that isn't read yet
       start: (body) => init!.signal!.addEventListener('abort', () => body.error(init!.signal!.reason)),
-    }), { status: 502 }));
+    }), { status }));
     const controller = new AbortController();
     let tokenCalls = 0;
     const token = async () => {
@@ -1743,7 +1747,7 @@ describe('CubeApi subscribe with a signal over HTTP', () => {
       return 'token';
     };
     const callback = vi.fn();
-    createApi({ networkErrorRetries: 1 }, token).subscribe(query, { signal: controller.signal }, callback);
+    createApi({ networkErrorRetries }, token).subscribe(query, { signal: controller.signal }, callback);
 
     await vi.waitFor(() => expect(callback).toHaveBeenCalled());
     await waitForPolls();
