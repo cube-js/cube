@@ -1,6 +1,6 @@
 ---
 title: Maintain Iceberg tables in Cube Store
-description: Merge small files of Iceberg tables, delete old snapshots and unused files, find the files of a table, and get lost tables and views of the built-in catalog back.
+description: Merge small files of Iceberg tables, and delete old snapshots and files that a table no longer needs.
 ---
 
 <Warning>
@@ -11,9 +11,10 @@ to activate them for your account. In Cube Core, they need no activation.
 
 </Warning>
 
-Use this page to look after the files of Iceberg tables: merge small ones, delete those that a table no longer
-needs, find where a table has them, and get back tables and views
-that the built-in catalog lost.
+Use this page to look after the files of Iceberg tables: merge small ones, and delete those that a
+table no longer needs. To delete what a dropped table left in storage, or to get back tables and views
+that the built-in catalog lost, see
+[Recover Iceberg tables and delete leftover files](/docs/pre-aggregations/iceberg-table-recovery).
 
 To connect a catalog and query its tables, start with
 [Connect a catalog and query Iceberg tables](/docs/pre-aggregations/iceberg-tables). To create and fill tables, see
@@ -21,7 +22,8 @@ To connect a catalog and query its tables, start with
 
 Run the statements on this page against Cube Store, as described in
 [Connecting][ref-connecting]. In a [Source SQL tab][ref-source-sql], every statement on this
-page except `SELECT` needs **Enable DDL operations in SQL** to be on.
+page except `SELECT` needs **Enable DDL operations in SQL** to be on in the deployment's
+**Settings → Configuration**.
 
 Amazon S3 Tables merges small files and deletes unused files itself. It also deletes old snapshots,
 with an [exception for tables with branches or tags](/docs/pre-aggregations/iceberg-branches#limitations).
@@ -93,36 +95,48 @@ have them, so both statements need more storage at first.
 
 ## Delete old snapshots
 
-Every insert and every change of rows adds a snapshot, and storage keeps the files of all snapshots until you
-delete them. Expire old snapshots regularly to keep the metadata of the table small. The
-statement also deletes the files that only these snapshots used. Inserts into the main branch
-only add data files, so on a table that gets nothing else, these are metadata files. Expiring old
-snapshots also frees the storage of data files and delete files that were replaced or removed, for
-example because you merged small files or another engine compacted the table. The same goes for the
-files of a [branch](/docs/pre-aggregations/iceberg-branches) that you dropped or started over without
-publishing it, with an [exception](#limitations).
+Every insert and every change of rows adds a snapshot, and storage keeps the files of all snapshots
+until you delete them. Expire old snapshots regularly to free storage and to keep the metadata of the
+table small.
 
-If you ran `ANALYZE` on the table, expiring snapshots can remove
-[the numbers that it added](/docs/pre-aggregations/iceberg-query-performance#limits-of-analyze). Run
-`ANALYZE` again after that.
-
-You can't undo the statement, and queries that read an older version than it keeps can fail
-while it runs. If two catalogs have the table, read
+You can't undo the statement. You can no longer query the versions that it removes, and queries that
+already read them can fail. If two catalogs have the table, read
 [Tables in two catalogs](#tables-in-two-catalogs) before you run it:
 
 ```sql
 ALTER TABLE lake.reports.orders EXECUTE expire_snapshots(retention_threshold => '7d');
 ```
 
-It returns what it did as rows with a `metric_name` and a `metric_value`. It doesn't delete
+The statement also deletes the files that only the expired snapshots used:
+
+- data files and delete files that were replaced or removed, for example because you merged small files
+  or another engine compacted the table
+- files of a [branch](/docs/pre-aggregations/iceberg-branches) that you dropped or started over without
+  publishing it, with an [exception](#limitations)
+- manifests, lists of manifests and statistics files. On a table that gets only inserts into the main
+  branch, it deletes no other files
+
+If you ran `ANALYZE` on the table, expiring snapshots can remove
+[the numbers that it added](/docs/pre-aggregations/iceberg-query-performance#limits-of-analyze). Run
+`ANALYZE` again after that.
+
+`expire_snapshots` returns what it did as rows with a `metric_name` and a `metric_value`. It doesn't delete
 files outside of the location of the table, or
 [some files in Azure Data Lake Storage](/docs/pre-aggregations/iceberg-tables#limits-of-azure).
 `skipped_files_count` is the number of those that the table doesn't need anymore.
 
 | Argument | Description |
 | --- | --- |
-| `retention_threshold` | How far back you need to [query the table](/docs/pre-aggregations/iceberg-queries#query-an-earlier-version-of-a-table), as a number with the unit `d`, `h`, `m`, `s` or `ms`. All snapshots that were the current one at some time in this period stay, with [exceptions for branches and tags](#limitations). If a branch has its own [`max_snapshot_age`](/docs/pre-aggregations/iceberg-branches#choose-how-long-branches-and-tags-stay), that age applies to it instead, and the statement can [fail because of it](#expire_snapshots-fails-because-of-a-branch). [`CUBESTORE_ICEBERG_MIN_RETENTION_SECS`][ref-min-retention] sets the shortest value, seven days by default. The default is `7d`, or the shortest value if that is longer |
+| `retention_threshold` | How far back you need to [query the table](/docs/pre-aggregations/iceberg-queries#query-an-earlier-version-of-a-table), as a number with the unit `d`, `h`, `m`, `s` or `ms`. Snapshots that were the current one at some time in this period stay, except for some of branches and tags. The default is `7d`. [`CUBESTORE_ICEBERG_MIN_RETENTION_SECS`][ref-min-retention] sets the shortest value, seven days by default. If it's longer than `7d`, it's also the default |
 | `retain_last` | How many of the latest snapshots of each branch to keep whatever their age. If a branch has its own `min_snapshots_to_keep`, that number applies to it instead. By default, the table property `history.expire.min-snapshots-to-keep`, or 1 |
+
+Branches and tags can change what `retention_threshold` keeps:
+
+- If a branch has its own [`max_snapshot_age`](/docs/pre-aggregations/iceberg-branches#choose-how-long-branches-and-tags-stay),
+  that age applies to the branch instead. The statement can
+  [fail because of it](#expire_snapshots-fails-because-of-a-branch).
+- Snapshots of branches and tags that expired, or that were moved or removed, can go earlier. See
+  [Limitations](#limitations).
 
 The statement stops after [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by
 default. If it runs out of time, raise that value on the router and run the statement again. If Cube
@@ -214,134 +228,21 @@ catalog.
 
 ## Find the files of a table
 
-Find the directory of a table to delete what a dropped table or view, or a
-failed `CREATE TABLE ... AS`, left in storage, or to
-[get a lost table back](#tables-of-the-built-in-catalog-are-gone).
-
-The built-in catalog puts the files of a new table in
-`<warehouse>/<namespace>/<table>-<random id>`, with a directory for every level of
-the namespace. For a new table in Glue or a Hive Metastore, Cube Store uses
-`<location of the database>/<table>-<random id>`. If the database has no location, it uses
-`<warehouse>/<namespace>.db/<table>-<random id>`. In a Hive Metastore, it also does so if the
-location of the database isn't in object storage or HDFS. In `<table>`, and in the `<namespace>` of
-the built-in catalog and of a Hive Metastore, characters other than ASCII letters, digits, `-`
-and `_` become `_`.
-
-A REST catalog and S3 Tables choose the directory themselves. A table created with `location`
-has its files in that location instead, and a table added by its metadata file keeps them where
-they were. A [renamed table](/docs/pre-aggregations/iceberg-table-changes#rename-a-table) keeps its directory.
-
-Several directories can start with the name of the same table. A table dropped without `PURGE`
-and a failed `CREATE TABLE ... AS` leave theirs behind, and a renamed table still uses the one
-with the name it was created with. To find the one that a table uses now, look at the path of its current metadata file:
-
-```sql
-SELECT file FROM lake.sales."orders$metadata_log_entries" ORDER BY "timestamp" DESC, file DESC LIMIT 1;
-```
-
-Before you delete a directory, make sure that no table uses it. Sources with the same
-`warehouse` put their tables next to each other, so check the tables of every such
-source. To [list the tables](/docs/pre-aggregations/iceberg-tables#list-tables-and-columns) of a
-source, run `SELECT table_schema, table_name, table_type FROM lake.information_schema.tables` with
-the name of that source instead of `lake`. Then run the query above for each row with the
-`table_type` `BASE TABLE`. The rows with `VIEW` are [views](/docs/pre-aggregations/iceberg-views). In
-the built-in catalog and Hive Metastores, a view has a directory of the same form as a table, so keep
-every directory that starts with the name of a view. In a Hive Metastore, the list also has the
-[Hive tables](/docs/pre-aggregations/iceberg-hive-and-hdfs#query-hive-tables) that Cube Store can read. For
-these, the query fails with an error that says that the table is a Hive table. Keep their directories,
-which `DESCRIBE FORMATTED` shows in Hive. In AWS Glue, the list also has tables and views in other
-formats, and the query fails for them too. Keep the directories of these tables, which AWS Glue shows
-as their location.
-
-The list [leaves out some tables](/docs/pre-aggregations/iceberg-tables#limits-of-lists), such as ORC
-tables in a Hive Metastore and tables that the credentials of the source have no access to. If no
-table in the list uses a directory, check in the catalog itself that no other table does. Also keep
-every directory whose table you can't identify.
-
-The directory `iceberg-tables` in the storage of Cube Store has the files of
-[external tables](/docs/pre-aggregations/iceberg-external-tables) and of the views in their schemas.
-Before you delete anything there, also check the tables and views of the source `cubestore`, which
-`system.sources` doesn't list.
+To find the directory of a table in storage, see
+[Find the files of a table](/docs/pre-aggregations/iceberg-table-recovery#find-the-files-of-a-table). To delete the
+directory that a dropped table or a failed `CREATE TABLE ... AS` left, follow
+[Delete a leftover directory](/docs/pre-aggregations/iceberg-table-recovery#delete-a-leftover-directory).
 
 ## Troubleshooting
 
-### Tables of the built-in catalog are gone
+### Tables or views of the built-in catalog are gone
 
-`SYS METASTORE TRUNCATE` erases the sources, and the namespaces, tables and views of the
-built-in catalog. They are also gone if Cube Store starts without its local data
-directory and can't restore the metastore from
-[persistent storage](/cube-core/running-in-production#persistent-storage), for example
-because none is set up, or because Cube Store now uses another bucket.
-[`SYS METASTORE SET_CURRENT`][ref-metastore] removes the sources, namespaces, tables and views
-that were created after the state it restores. Older tables and views stay, but go back
-to that state: later inserts, updates, deletes and renames are undone, and a view that was replaced later has
-its earlier query again. If you renamed a table after that state, look for it under the name it had
-in that state before you follow the steps below. Neither statement deletes the files of the tables and views.
+<span id="tables-of-the-built-in-catalog-are-gone" />
+<span id="views-of-the-built-in-catalog-are-gone" />
 
-`SYS METASTORE SET_CURRENT` also brings back tables that were dropped after that
-state. If their files were deleted, for example by `PURGE`, queries to these
-tables fail. Drop them again without `PURGE`. Queries also fail if `expire_snapshots` or
-`remove_orphan_files` deleted files that the restored version of a table needs.
-
-For [external tables](/docs/pre-aggregations/iceberg-external-tables), follow
-[other steps](/docs/pre-aggregations/iceberg-external-tables#get-lost-rows-back), because
-`DROP TABLE` deletes their files.
-
-If a table is still there but lacks rows, has old ones, or needs files that `expire_snapshots` or
-`remove_orphan_files` deleted, start at step 3, and drop the table without `PURGE` before
-step 4. To get a table back:
-
-1. [Create the source](/docs/pre-aggregations/iceberg-tables#connect-a-catalog) again with the same `warehouse`.
-2. Create the namespace, for example
-   `CREATE SCHEMA IF NOT EXISTS lake.sales`.
-3. Find the [directory of the table](#find-the-files-of-a-table) in storage. If
-   several start with its name, compare the dates and the columns in their metadata
-   files. If the table was renamed, look for the name and namespace it was created with.
-4. In the `metadata` directory of the table, find the files that end with
-   `.metadata.json`. Take the one whose name has the highest number, and add the table:
-
-   ```sql
-   CREATE TABLE lake.sales.orders
-   WITH (metadata_location = 's3://my-bucket/warehouse/sales/orders-<random id>/metadata/<file>.metadata.json');
-   ```
-
-5. Check the rows of the table. If it has rows it shouldn't have, or lacks some, drop
-   it without `PURGE` and add it from another file. Try the other files with the same
-   number first, then those with the next lower number.
-
-The file with the highest number isn't always the right one. A statement that failed can
-leave its file behind, and one that was undone by
-[`SYS METASTORE SET_CURRENT`][ref-metastore] does too. A later statement can then write
-another file with the same number.
-
-### Views of the built-in catalog are gone
-
-Views are lost in the same cases as [tables](#tables-of-the-built-in-catalog-are-gone).
-You can't add a view from its metadata file. Once the tables that they read are back, create lost
-views again, and replace views that have an earlier query. If a view reads other views, start with
-those:
-
-1. If the source or the namespace of the view is gone, create it again, as in
-   [steps 1 and 2 for a table](#tables-of-the-built-in-catalog-are-gone).
-2. Find the [directory of the view](#find-the-files-of-a-table) in storage. It has the same form as
-   that of a table. If several directories start with the name of the view, compare the dates and the
-   SQL in their metadata files.
-3. In its `metadata` directory, open the file that ends with `.metadata.json` and has the highest
-   number. The version with the id `current-version-id` has the SQL, and its schema in `schemas` has
-   the names and comments of the columns. The comment of the view is in `properties`
-   as `comment`, next to the properties that were set in `WITH`. Check that the SQL is the one you
-   want, because a statement that failed or was undone can leave its file behind. If it isn't, try the
-   other files with the same number first, then those with the next lower number.
-4. In the SQL, undo the escapes of JSON, such as `\"` and `\\`. Then
-   [double the backslashes that are left](/docs/pre-aggregations/iceberg-tables#list-tables-and-columns).
-5. Add the source to the table names that have none, as in `lake.sales.orders` for `sales.orders`,
-   and [create the view](/docs/pre-aggregations/iceberg-views#create-a-view). If the view is still
-   there with an earlier query, use `CREATE OR REPLACE VIEW`.
-
-`SYS METASTORE SET_CURRENT` also brings back views that were dropped after the state it
-restores. `DROP VIEW` deleted their files, so queries on them fail. They can also
-[keep the source from being listed](/docs/pre-aggregations/iceberg-tables#tables-cant-be-listed).
-Drop these views again.
+You can get [tables](/docs/pre-aggregations/iceberg-table-recovery#tables-of-the-built-in-catalog-are-gone)
+and [views](/docs/pre-aggregations/iceberg-table-recovery#views-of-the-built-in-catalog-are-gone) back as
+long as their files are still in storage.
 
 ### `expire_snapshots` fails because of a branch
 
@@ -405,12 +306,13 @@ its `committed_at` in [`$snapshots`](/docs/pre-aggregations/iceberg-queries#insp
   queries may still read them. To delete them,
   [run `remove_orphan_files`](#delete-files-that-no-snapshot-has) once `retention_threshold`
   has passed since the branch or tag was removed.
-- If a branch or tag was moved or removed, `expire_snapshots` can remove the snapshot
-  that it pointed to, also if the change was less than `retention_threshold` ago. If the branch
-  or tag already pointed to that snapshot `retention_threshold` ago, the files of the snapshot
-  stay in storage. To delete them, [run `remove_orphan_files`](#delete-files-that-no-snapshot-has)
-  once `retention_threshold` has passed since the change. If it didn't point to the snapshot
-  then, queries that still read the snapshot can fail.
+- Queries that still read a snapshot of a moved or removed branch or tag can fail.
+  `expire_snapshots` can remove the snapshot even if the change was less than `retention_threshold`
+  ago. It also deletes the files of the snapshot if the branch or tag started to point to it less than
+  `retention_threshold` ago. If it already pointed to the snapshot at that time, the files stay in
+  storage. To delete them,
+  [run `remove_orphan_files`](#delete-files-that-no-snapshot-has) once `retention_threshold` has
+  passed since the change.
 - If the table property `write.metadata.delete-after-commit.enabled` is `true`, the catalog
   deletes old metadata files. `expire_snapshots` and `remove_orphan_files` then can't find out
   about branches and tags that were removed before the oldest remaining metadata file was written. Queries that still read
@@ -428,6 +330,5 @@ its `committed_at` in [`$snapshots`](/docs/pre-aggregations/iceberg-queries#insp
 
 [ref-connecting]: /reference/cubestore/sql-commands#connecting
 [ref-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout
-[ref-metastore]: /reference/cubestore/sql-commands#sys-metastore
 [ref-min-retention]: /reference/configuration/environment-variables#cubestore_iceberg_min_retention_secs
 [ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries

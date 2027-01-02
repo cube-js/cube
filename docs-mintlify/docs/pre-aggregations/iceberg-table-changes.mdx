@@ -73,7 +73,7 @@ If a rename fails with an error about the main node of Cube Store or its metasto
 [Changes fail during an update of Cube Store](/docs/pre-aggregations/iceberg-table-writes#changes-fail-during-an-update). After any other error,
 check which of the two names exists. If it's only the old one, run the statement
 again. If it keeps failing, the catalog may not be able to [rename tables](#limits-of-changes). If it's only the new one, the table was renamed. If both exist, compare their
-[directories](/docs/pre-aggregations/iceberg-table-maintenance#find-the-files-of-a-table):
+[directories](/docs/pre-aggregations/iceberg-table-recovery#find-the-files-of-a-table):
 
 - Different directories mean that the new name belongs to another table. Choose another name.
 - The same directory means that a rename in AWS Glue stopped halfway. Drop the old name without
@@ -263,7 +263,7 @@ table lacks the rows added after it, and has the rows deleted or updated after i
 were before. The file has to be where its table has its metadata:
 in the `metadata` directory of its location, or in the one that the table property
 `write.metadata.path` names. If the metastore was erased, see
-[Tables of the built-in catalog are gone](/docs/pre-aggregations/iceberg-table-maintenance#tables-of-the-built-in-catalog-are-gone).
+[Tables of the built-in catalog are gone](/docs/pre-aggregations/iceberg-table-recovery#tables-of-the-built-in-catalog-are-gone).
 
 Once you have added a table, you may need to [change it](#change-a-table) before Cube Store can
 work with it well:

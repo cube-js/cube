@@ -96,7 +96,7 @@ Properties that you set in `WITH` stay unless the new statement sets them to ano
 To see the current SQL and column names of a view, query `views` and `columns` in the
 [`information_schema`][ref-list] of its source. Comments aren't in these listings. In the built-in
 catalog and a Hive Metastore, you find them in the
-[metadata file of the view](/docs/pre-aggregations/iceberg-table-maintenance#views-of-the-built-in-catalog-are-gone). With a REST catalog, the catalog
+[metadata file of the view](/docs/pre-aggregations/iceberg-table-recovery#views-of-the-built-in-catalog-are-gone). With a REST catalog, the catalog
 chooses where that file is. If you can't open the files, for example because Cube runs Cube Store for
 you, keep the statement that creates the view.
 
@@ -122,8 +122,8 @@ takes `s3:ListBucket` on the bucket and `s3:DeleteObject` on the files. Otherwis
 fails and the view stays.
 
 A REST catalog decides itself what happens to the files of the view. In a Hive Metastore,
-`DROP VIEW` leaves them in storage. To delete them,
-[find the directory of the view](/docs/pre-aggregations/iceberg-table-maintenance#find-the-files-of-a-table).
+`DROP VIEW` leaves them in storage. To delete them, follow
+[Delete a leftover directory](/docs/pre-aggregations/iceberg-table-recovery#delete-a-leftover-directory).
 
 ## Query views of other engines
 

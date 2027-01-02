@@ -1,0 +1,202 @@
+---
+title: Recover Iceberg tables and delete leftover files
+description: Find the directory of an Iceberg table, check what you can delete from storage, and get lost tables and views of the built-in catalog back.
+---
+
+<Warning>
+
+Iceberg tables in Cube Store are currently in preview, and the SQL may still
+change. In Cube, reach out to the [Cube support team](/admin/account-billing/support)
+to activate them for your account. In Cube Core, they need no activation.
+
+</Warning>
+
+Use this page when the files and the catalog don't match: to delete the files that a dropped table
+or view, or a failed `CREATE TABLE ... AS`, left in storage, and to get back tables and views that
+the built-in catalog lost.
+
+To delete old snapshots and unused files of a table that you still have, see
+[Maintain Iceberg tables in Cube Store](/docs/pre-aggregations/iceberg-table-maintenance).
+
+You need access to the storage that has the files. Run the statements on this page against Cube
+Store, as described in [Connecting][ref-connecting]. In a [Source SQL tab][ref-source-sql], every
+statement on this page except `SELECT` needs **Enable DDL operations in SQL** to be on in the
+deployment's **Settings → Configuration**.
+
+## Find the files of a table
+
+To find the directory that a table uses, look at the path of its current metadata file:
+
+```sql
+SELECT file FROM lake.sales."orders$metadata_log_entries" ORDER BY "timestamp" DESC, file DESC LIMIT 1;
+```
+
+The file is usually in the `metadata` directory of the table. If the catalog doesn't have the table
+anymore, look for a directory with its name. The catalog decides where the directory of a new table
+goes:
+
+| Catalog | Directory |
+| --- | --- |
+| Built-in catalog | `<warehouse>/<namespace>/<table>-<random id>`, with a directory for every level of the namespace |
+| AWS Glue | `<location of the database>/<table>-<random id>`, or `<warehouse>/<namespace>.db/<table>-<random id>` if the database has no location |
+| Hive Metastore | The same as for AWS Glue. The second form also applies if the location of the database isn't in object storage or HDFS |
+| REST catalog, Amazon S3 Tables | The catalog chooses it |
+| [External tables](/docs/pre-aggregations/iceberg-external-tables) | `iceberg-tables/<schema>/<table>-<random id>` in the storage of Cube Store |
+
+In `<table>`, characters other than ASCII letters, digits, `-` and `_` become `_`. The same goes for
+`<namespace>`, except in AWS Glue. In the built-in catalog, a Hive Metastore and the storage of Cube
+Store, a view has a directory of the same form, with the name of the view.
+
+Some tables have their files elsewhere:
+
+- A table created with `location` has them in that location.
+- A table [added by its metadata file](/docs/pre-aggregations/iceberg-table-changes#add-a-table-that-already-exists)
+  keeps them where they were.
+- A [renamed table](/docs/pre-aggregations/iceberg-table-changes#rename-a-table) keeps the directory
+  with the name it was created with.
+- A table with the property `write.metadata.path` or `write.data.path` has files in these directories
+  too.
+
+### Delete a leftover directory
+
+Several directories can start with the name of the same table. A table dropped without `PURGE` and a
+failed `CREATE TABLE ... AS` leave theirs behind. Check each directory before you delete it.
+
+<Warning>
+
+If you delete files that a table still uses, its rows are lost. If the built-in catalog lost tables or
+views, [get them back](#tables-of-the-built-in-catalog-are-gone) first, because until then their
+directories look like leftover ones.
+
+</Warning>
+
+1. List the tables and views of every source, not only of the one that had the table. Sources with the
+   same `warehouse` put their tables next to each other, and a source with another `warehouse` can
+   have a table that was added by its metadata file. To see the names of the sources, run
+   `SELECT name FROM system.sources WHERE type = 'iceberg'`. Then run this for each of them:
+
+   ```sql
+   SELECT table_schema, table_name, table_type FROM lake.information_schema.tables;
+   ```
+
+   If the directory is in `iceberg-tables` in the storage of Cube Store, do the same for the source
+   `cubestore`, which `system.sources` doesn't list.
+2. For each row with the `table_type` `BASE TABLE`, count the files that the table has in the
+   directory, here `orders-<random id>`. Keep the directory if the result isn't `0`:
+
+   ```sql
+   SELECT count(*) FROM (
+     SELECT file FROM lake.sales."orders$metadata_log_entries"
+     UNION ALL
+     SELECT manifest_list FROM lake.sales."orders$snapshots"
+     UNION ALL
+     SELECT path FROM lake.sales."orders$manifests"
+     UNION ALL
+     SELECT data_file['file_path'] FROM lake.sales."orders$all_entries"
+   ) AS files
+   WHERE file LIKE '%/orders-<random id>/%';
+   ```
+
+3. If this query fails because the table isn't an Iceberg table, look up the location of the table in
+   Hive with `DESCRIBE FORMATTED`, or in AWS Glue. The partitions of a Hive table can have locations
+   of their own. Keep all of these directories. If the query fails for another reason, delete nothing
+   until you know which directories the table uses.
+4. For each row with the `table_type` `VIEW`, keep the directory of the
+   [view](/docs/pre-aggregations/iceberg-views):
+   - In the built-in catalog and the source `cubestore`, keep every directory that starts with the name
+     of the view, written as in the table above.
+   - In a Hive Metastore, keep the directory that has the file in the `metadata_location` parameter of
+     the view.
+   - In a REST catalog, look up the location of the view in the catalog.
+5. Check in the catalog itself for tables and views that the list leaves out, and keep their directories:
+   - [Hive tables that Cube Store can't read](/docs/pre-aggregations/iceberg-hive-and-hdfs#limits-of-hive-tables),
+     such as ORC tables
+   - tables in [namespaces with names that Cube Store can't use](/docs/pre-aggregations/iceberg-tables#limits-of-tables)
+   - tables and views that the [source has no access to](/docs/pre-aggregations/iceberg-tables#limits-of-lists)
+6. If other catalogs, or other deployments of Cube Store, have tables in the same storage, check these
+   too.
+7. Keep a directory with files from the last seven days, because a statement can still be creating its
+   table.
+8. Delete the directory only if none of these steps told you to keep it, and you know which table or
+   view it's from.
+
+## Tables of the built-in catalog are gone
+
+If the built-in catalog lost a table, you can add it again from its metadata file, as long as its
+files are still in storage. The same steps help if a table is still there but went back to an
+earlier state, or needs files that `expire_snapshots` or `remove_orphan_files` deleted. In these
+cases, start at step 3, and drop the table without `PURGE` before step 4. To see what happened, read
+[Why tables and views get lost](#why-tables-and-views-get-lost).
+
+If a table is gone after `SYS METASTORE SET_CURRENT`, first look for it under the name and
+namespace it had in the state that you restored.
+
+For [external tables](/docs/pre-aggregations/iceberg-external-tables), follow
+[other steps](/docs/pre-aggregations/iceberg-external-tables#get-lost-rows-back), because
+`DROP TABLE` deletes their files.
+
+1. [Create the source](/docs/pre-aggregations/iceberg-tables#connect-a-catalog) again with the same
+   `warehouse`.
+2. Create the namespace, for example `CREATE SCHEMA IF NOT EXISTS lake.sales`.
+3. Find the [directory of the table](#find-the-files-of-a-table) in storage. If the table was renamed,
+   look for the name and namespace it was created with. If several directories start with its name,
+   compare the dates and the columns in their metadata files.
+4. In the `metadata` directory of the table, find the files that end with `.metadata.json`. If the
+   table had the property `write.metadata.path`, look in that directory too. Take the file whose name
+   has the highest number, and add the table:
+
+   ```sql
+   CREATE TABLE lake.sales.orders
+   WITH (metadata_location = 's3://my-bucket/warehouse/sales/orders-<random id>/metadata/<file>.metadata.json');
+   ```
+
+5. Check the rows of the table, because the file with the highest number isn't always the right one.
+   A statement that failed or was undone can leave its file behind, and a later statement can write
+   another file with the same number. If the rows aren't the right ones, drop the table without
+   `PURGE`, and add it from another file. Try the other files with the same number first, then those
+   with the next lower number.
+
+## Views of the built-in catalog are gone
+
+You can't add a view from its metadata file, but the file has the SQL to create the view again.
+[Get the tables back](#tables-of-the-built-in-catalog-are-gone) that the view reads first. If a view
+reads other views, start with those.
+
+1. If the source or the namespace of the view is gone, create it again, as in steps 1 and 2 for a
+   table.
+2. Find the [directory of the view](#find-the-files-of-a-table) in storage. If several directories start with the name of the view, compare the dates and the
+   SQL in their metadata files.
+3. In its `metadata` directory, open the file that ends with `.metadata.json` and has the highest
+   number. In `versions`, the version with the ID `current-version-id` has the SQL. Check that it's the
+   SQL you want. If it isn't, try the other files as in step 5 for a table.
+4. In the SQL, undo the escapes of JSON, such as `\"` and `\\`. Then
+   [double the backslashes that are left](/docs/pre-aggregations/iceberg-tables#list-tables-and-columns),
+   and add the source to the table names that have none, as in `lake.sales.orders` for `sales.orders`.
+5. [Create the view](/docs/pre-aggregations/iceberg-views#create-a-view) with this SQL. If the view is
+   still there with an earlier query, use `CREATE OR REPLACE VIEW`. In the metadata file, the entry
+   in `schemas` with the same `schema-id` as the version from step 3 has the names and comments of the
+   columns. `properties` has the comment of the view as `comment`, next to the properties that were set
+   in `WITH`.
+
+## Why tables and views get lost
+
+- [`SYS METASTORE TRUNCATE`][ref-metastore] erases the sources, and the namespaces, tables and views
+  of the built-in catalog.
+- Cube Store loses them too if it starts without its local data directory and can't restore the
+  metastore from [persistent storage](/cube-core/running-in-production#persistent-storage). This
+  happens if none is set up, or if Cube Store now uses another bucket.
+- [`SYS METASTORE SET_CURRENT`][ref-metastore] takes them back to an earlier state:
+  - Sources, namespaces, tables and views that were created after that state are gone.
+  - In older tables, later inserts, updates and deletes are undone. Queries fail if
+    `expire_snapshots` or `remove_orphan_files` deleted files that the earlier state needs.
+  - A table that was renamed after that state has its earlier name again, and a view that was replaced
+    has its earlier query.
+  - Tables and views that were dropped after that state are back. If their files were deleted, as by
+    `PURGE` or `DROP VIEW`, queries on them fail. Drop them again, tables without `PURGE`. Until you
+    do, they can also [keep the source from being listed](/docs/pre-aggregations/iceberg-tables#tables-cant-be-listed).
+
+The two `SYS METASTORE` statements don't delete the files of tables and views.
+
+[ref-connecting]: /reference/cubestore/sql-commands#connecting
+[ref-metastore]: /reference/cubestore/sql-commands#sys-metastore
+[ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries

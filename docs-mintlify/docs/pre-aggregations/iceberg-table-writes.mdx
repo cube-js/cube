@@ -285,8 +285,8 @@ storage, first restore the access to it, or contact support.
   if the table isn't in the catalog. If the error says that the location has files already,
   the statement didn't write those files. Delete them only if they are from an earlier
   attempt, and choose another location otherwise. Without `location`, the built-in catalog,
-  Glue and Hive Metastore use a new directory for each attempt. To delete an old one, look for the
-  [directory of the table](/docs/pre-aggregations/iceberg-table-maintenance#find-the-files-of-a-table).
+  Glue and Hive Metastore use a new directory for each attempt. To delete an old one, follow
+  [Delete a leftover directory](/docs/pre-aggregations/iceberg-table-recovery#delete-a-leftover-directory).
 - Files that an insert, a change of rows or `optimize` wrote can stay in storage if the
   statement fails, or if it loses a worker and the router [runs it again][ref-workers]. A `CREATE TABLE ... AS` that runs
   again and succeeds can leave files of its earlier attempts too. S3 Tables removes
