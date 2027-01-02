@@ -119,6 +119,17 @@ impl GranularityHelper {
         Self::standard_granularity_hierarchy().contains_key(granularity)
     }
 
+    /// The name planning uses for a requested granularity: predefined names are
+    /// case-insensitive (`Week` is `week`), custom names are kept as written.
+    pub fn canonical_granularity_name(granularity: &str) -> String {
+        let lowercase = granularity.to_lowercase();
+        if Self::is_predefined_granularity(&lowercase) {
+            lowercase
+        } else {
+            granularity.to_string()
+        }
+    }
+
     pub fn standard_granularity_hierarchy() -> &'static HashMap<String, Vec<String>> {
         lazy_static! {
             static ref STANDARD_GRANULARITY_HIERARCHIES: HashMap<String, Vec<String>> = {
@@ -219,6 +230,7 @@ impl GranularityHelper {
         granularity: Option<String>,
     ) -> Result<Option<Granularity>, CubeError> {
         let timezone = compiler.timezone();
+        let granularity = granularity.map(|g| Self::canonical_granularity_name(&g));
         let granularity_obj = if let Some(granularity) = &granularity {
             let owner = Self::granularity_owner(base_symbol);
             let cube_id = owner.cube_id();
