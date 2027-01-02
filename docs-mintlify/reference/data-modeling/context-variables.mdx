@@ -301,6 +301,15 @@ interval (see [Limitations](#limitations)). For any other member, pass a column
 to `filter()`: Cube then renders the condition with the query's operator and all
 of its values.
 
+When Cube builds a [partition][ref-partition-granularity] of a pre-aggregation
+or runs its refresh key query, the upper bound has microseconds in some data
+sources, so that the partition includes the rows in its last millisecond. In
+Postgres, for example, the bound is `2018-12-31T23:59:59.999999Z` in these two
+cases and `2018-12-31T23:59:59.999Z` in any other query. If your function parses
+the bound with a fixed format, make sure the format accepts both. In Postgres, a
+cast such as `::timestamptz` does. A format with `MS` doesn't, and the build
+fails.
+
 ### Example with a join alias
 
 A fact table often joins one [calendar cube][ref-calendar-cubes] several times
