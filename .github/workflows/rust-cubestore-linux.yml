@@ -4,6 +4,11 @@ name: Cube Store for Linux
 # reuse the dependencies that master compiled, and a change of this job is tested before it's merged.
 on:
   workflow_call:
+    inputs:
+      opt-level:
+        description: 'Optimization level of the crates of this repository, except for x86_64-unknown-linux-gnu. Dependencies always get the full one.'
+        type: number
+        default: 3
 
 env:
   CARGO_INCREMENTAL: 0
@@ -64,7 +69,7 @@ jobs:
           rustflags: ""
           components: rustfmt
           cache: false
-      # Compiling the dependencies is most of the build. They are reused until a Cargo.toml, the Cargo configuration or this file changes.
+      # Compiling the dependencies is most of the build. They are reused until a setting that matters for them changes: see settings_of in cubestore-deps.sh.
       # Artifacts and no cargo cache: at 2 GB, the cache is usually evicted before the next run can use it.
       # Cargo checks what is restored and compiles what doesn't match, like a crate with a new version. If a step fails, it compiles everything.
       - name: Hash dependencies
@@ -74,7 +79,7 @@ jobs:
         run: |
           # The checkout belongs to another user, and the git of the older images ignores this setting in `-c`
           git config --global --add safe.directory "$PWD"
-          JOB="$(git rev-parse HEAD:.github/workflows/rust-cubestore-linux.yml)"
+          JOB="$(git show HEAD:.github/workflows/rust-cubestore-linux.yml)"
           DEPS="$(./.github/actions/cubestore-deps.sh key "$TARGET" "$JOB")"
           echo "artifact=$DEPS" >> "$GITHUB_OUTPUT"
       - name: Find dependencies of an earlier build
@@ -106,15 +111,21 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: ./.github/actions/cubestore-deps.sh restore "$TARGET"
       - name: Build with Cargo
+        env:
+          TARGET: ${{ matrix.target }}
+          # One target is always built like a release
+          OPT_LEVEL: ${{ matrix.target == 'x86_64-unknown-linux-gnu' && 3 || inputs.opt-level }}
         run: |
           # jemalloc bakes the page size in at build time. This runner has 4 KiB
           # pages, but arm64 hosts can use up to 64 KiB (Raspberry Pi, Ubuntu
           # arm64-largemem, Asahi), so build for the largest one there.
           # TODO: drop once we are on jemalloc 5.3.1+, where this is the default.
-          case "${{ matrix.target }}" in
+          case "$TARGET" in
             aarch64-*) export JEMALLOC_SYS_WITH_LG_PAGE=16 ;;
           esac
-          cd rust/cubestore && cargo build --release --target=${{ matrix.target }} -p cubestore
+          CONFIG="$(./.github/actions/cubestore-opt-level.sh "$OPT_LEVEL")"
+          # shellcheck disable=SC2086 # one argument per word
+          cd rust/cubestore && cargo build --release --target="$TARGET" -p cubestore $CONFIG
       - name: Compress binaries
         uses: svenstaro/upx-action@v3
         if: ${{ matrix.compress }}

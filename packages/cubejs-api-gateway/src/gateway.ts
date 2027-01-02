@@ -2606,6 +2606,9 @@ class ApiGateway {
     response.total = normalizedQuery.total
       ? Number(total.data[0][QueryAlias.TOTAL_COUNT])
       : undefined;
+    // The total is a part of the result, so a total served stale because its query
+    // was too slow makes the whole result slow
+    response.slowQuery = Boolean(response.slowQuery || total?.slowQuery);
 
     return this.wrapAdapterQueryResultIfNeeded(response);
   }
@@ -2805,13 +2808,8 @@ class ApiGateway {
 
       const sqlQueries = await this.getSqlQueriesInternal(context, normalizedQueries);
 
-      let slowQuery = false;
-
       const results = await Promise.all(
         normalizedQueries.map(async (normalizedQuery, index) => {
-          slowQuery = slowQuery ||
-            Boolean(sqlQueries[index].slowQuery);
-
           const response = await this.getSqlResponseInternal(
             context,
             normalizedQuery,
@@ -2833,6 +2831,10 @@ class ApiGateway {
           );
         })
       );
+
+      // The orchestrator flags a result served stale because its query was too
+      // slow on the response, never on the compiled SQL
+      const slowQuery = results.some(r => r.getRootResultObject()[0].slowQuery);
 
       // A request may consist of several queries; the oldest refresh time
       // defines the freshness of the whole result
@@ -2922,8 +2924,6 @@ class ApiGateway {
         );
 
       let results: any[];
-
-      let slowQuery = false;
 
       const streamResponse = async (sqlQuery) => {
         const q: QueryBody = {
@@ -3030,9 +3030,6 @@ class ApiGateway {
       } else {
         results = await Promise.all(
           normalizedQueries.map(async (normalizedQuery, index) => {
-            slowQuery = slowQuery ||
-              Boolean(sqlQueries[index].slowQuery);
-
             const annotation = prepareAnnotation(
               metaConfigResult, normalizedQuery, memberTarget
             );

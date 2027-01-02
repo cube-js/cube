@@ -150,7 +150,7 @@ function parseNumber(value: any): number {
 export type FormatValueMember = {
   type: TCubeMemberType;
   format?: DimensionFormat | MeasureFormat;
-  /** ISO 4217 currency code (e.g. 'USD', 'EUR'). Used when format is 'currency'. */
+  /** ISO 4217 currency code (e.g. 'USD', 'EUR'). Used by currency formats and by custom numeric formats with a '$'. */
   currency?: string;
   /** Time dimension granularity (e.g. 'day', 'month', 'year'). Used for time formatting when no explicit format is set. */
   granularity?: string;
@@ -209,7 +209,7 @@ export function getFormat(
     if (format.type === 'custom-numeric') {
       return {
         formatString: format.value,
-        formatFunc: (value) => d3Format(format.value)(parseNumber(value)),
+        formatFunc: (value) => getD3NumericLocale(locale, currency).format(format.value)(parseNumber(value)),
       };
     }
 

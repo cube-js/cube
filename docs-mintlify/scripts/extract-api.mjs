@@ -435,6 +435,8 @@ const DROPPED_PROPS = {
   Dashboard: ['useBoardDashboards', 'useCustomTimeGranularities', 'certifiedAt', 'certifiedByName'],
   DashboardAppManifest: ['template'],
   DashboardAppManifestInput: ['template'],
+  // When a published Python analysis last ran; Python analysis is in preview.
+  ReportSnapshot: ['pythonLastRunAt'],
   UserSettingsInput: ['notificationEmail'],
   // Apps are flag-gated: the dashboard kind only tells a classic dashboard from an app.
   EmbedDashboardBySlugResponse: ['kind'],
@@ -647,6 +649,13 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       'With `false`, ad-hoc'],
     ['EmbedSessionSettings', 'allowChatWorkspaceAuthoring', /outside\s+creator\s+mode\s+the\s+agent\s+never\s+saves\s+workspace\s+content\./,
       'outside creator mode the agent never saves workspace content. The Chat API agent never saves workspace content, whatever this setting says.'],
+    // A listed preset can still change its filter: it sets the values that are allowed, or empties
+    // the filter when none is.
+    ...['JsonConfigFile', 'WorkbookDashboard'].flatMap((name) => [
+      [name, 'strandedPresets', /left\s+applying\s+nothing:\s+the\s+child\s+control\s+no\s+longer\s+allows\s+the\s+value,\s+ranking\s+measure,\s+granularity\s+or\s+member\s+the\s+preset\s+sets\./,
+        "left setting something the child control doesn't allow: a filter value, ranking measure, granularity or member."],
+      [name, 'strandedPresetsHasMore', /left\s+more\s+presets\s+applying\s+nothing\s+than/, 'left more such presets than'],
+    ]),
     // The zone covers dashboards too, not only the agent, and a zone the dashboard's author pinned
     // comes before the account-wide default.
     ['EmbedSessionSettings', 'timezone', /^IANA\s+time\s+zone\s+the\s+agent\s+runs\s+its\s+queries\s+in\s+for\s+the\s+embed\s+opened\s+with\s+this\s+session[\s\S]*$/,
@@ -739,6 +748,8 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       "Only the automation's owner, admins, and roles granting `AutomationsManage` on the deployment can read the run;"],
     ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/measurements', 'get', /how\s+many\s+rows\s+they\s+returned,\s+how\s+its\s+evaluations\s+scored,\s+and\s+how\s+many/,
       'how many rows they returned, and how many'],
+    ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/measurements', 'get', /Set\s+`historyRuns`\s+to\s+also\s+list\s+the\s+values\s+of\s+the\s+runs\s+before\s+it\./,
+      "Set `historyRuns` to also list the values of the automation's earlier runs."],
     ...[['/files', 'can list them'], ['/files/{fileUuid}', 'can download it'], ['/measurements', 'can read them']].map(([suffix, verb]) => [
       `/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}${suffix}`, 'get',
       /granting\s+`AutomationsManage`\s+on\s+the\s+deployment;\s+others\s+get\s+`404`\./,
@@ -873,8 +884,8 @@ const OFFSET_PARAMS = ['offset', 'limit'];
     ...['', '/{id}'].map((s) => [`/api/v1/deployments/{deploymentId}/query-history/requests${s}`, 'get', /in\s+Cube\s+Cloud\s+shows/, 'in Cube shows']),
     ['/api/v1/roles/', 'post', /sign\s+in\s+to\s+Cube\s+Platform\.\s+List\s+`UIChatUse`\s+to\s+show/, 'sign in to Cube. List `UIChatUse` there as well to show'],
     ['/api/v1/roles/{roleId}', 'put', /signing\s+in\s+to\s+Cube\s+Platform,\s+and\s+without\s+`UIChatUse`\s+hide/, 'signing in to Cube, and without a `Global` `UIChatUse` hide'],
-    ['/api/v1/deployments/{deploymentId}/queryable-branches', 'get', /^The\s+caller's\s+own\s+dev\s+branch\s+and\s+the\s+shared\s+branches\s+that\s+are\s+active\s+now,\s+without\s+the\s+deploy\s+branch\.\s+Each\s+is\s+served\s+at\s+`<deploymentUrl>\/dev-mode\/\{name\}\/cubejs-api\/v1`,\s+with\s+the\s+name\s+not\s+URL-encoded\.\s+Requires\s+the\s+\*\*Edit\s+data\s+model\*\*\s+permission,\s+on\s+dev\s+branches\s+at\s+least\.$/,
-      "Lists the branches you can query now, for example to test a branch through the [REST (JSON) API](/reference/core-data-apis/rest-api) before you merge it: your own dev branch and the shared branches, without the deploy branch. Your dev branch is listed while you're in [development mode](/docs/data-modeling/dev-mode). A shared branch is listed while someone has it selected in Cube, or at any time once its [staging environment](/admin/deployment/environments#keep-a-staging-environment-available) is enabled.\n\nQuery a branch at `<deploymentUrl>/dev-mode/{name}/cubejs-api/v1`, with the name not URL-encoded. Take `deploymentUrl` from [Get deployment](/api-reference/deployments/get-deployment).\n\nRequires **Edit data model** or **Edit data model on dev branches** on the deployment."],
+    ['/api/v1/deployments/{deploymentId}/queryable-branches', 'get', /^The\s+caller's\s+own\s+dev\s+branch\s+and\s+the\s+shared\s+branches\s+that\s+are\s+active\s+now,\s+without\s+the\s+deploy\s+branch\.\s+Each\s+is\s+served\s+at\s+`<deploymentUrl>\/dev-mode\/\{name\}\/cubejs-api\/v1`,\s+with\s+`#`\s+and\s+`%`\s+in\s+the\s+name\s+percent-encoded\s+and\s+`\/`\s+left\s+as\s+is\.\s+Requires\s+the\s+\*\*Edit\s+data\s+model\*\*\s+permission,\s+on\s+dev\s+branches\s+at\s+least\.$/,
+      "Lists the branches you can query now, for example to test a branch through the [REST (JSON) API](/reference/core-data-apis/rest-api) before you merge it: your own dev branch and the shared branches, without the deploy branch. Your dev branch is listed while you're in [development mode](/docs/data-modeling/dev-mode). A shared branch is listed while someone has it selected in Cube, or at any time once its [staging environment](/admin/deployment/environments#keep-a-staging-environment-available) is enabled.\n\nQuery a branch at `<deploymentUrl>/dev-mode/{name}/cubejs-api/v1`, with any `/` in the name left as is. Take `deploymentUrl` from [Get deployment](/api-reference/deployments/get-deployment).\n\nRequires **Edit data model** or **Edit data model on dev branches** on the deployment."],
     ['/api/v1/deployments/{deploymentId}/env-vars', 'get', /TOKEN,\s+KEY,\s+CREDENTIAL,\s+or\s+PRESTO_HEADERS\)/,
       'TOKEN, KEY, CREDENTIAL, PRESTO_HEADERS, or PAT as a separate word, such as `GITHUB_PAT`)'],
     // The exceptions are listed once, on the custom roles page.

@@ -9,6 +9,9 @@ on:
       - '.github/workflows/latest-tag-sha.yml'
       - '.github/actions/find-artifact/**'
       - '.github/actions/native-artifact.sh'
+      - '.github/actions/native-deps.sh'
+      - '.github/actions/native-deps/**'
+      - '.github/actions/deps-archive.sh'
       - 'packages/cubejs-docker/testing-drivers.Dockerfile'
       - 'tsconfig.json'
 
@@ -46,6 +49,9 @@ on:
       - '.github/workflows/latest-tag-sha.yml'
       - '.github/actions/find-artifact/**'
       - '.github/actions/native-artifact.sh'
+      - '.github/actions/native-deps.sh'
+      - '.github/actions/native-deps/**'
+      - '.github/actions/deps-archive.sh'
       - 'packages/cubejs-docker/testing-drivers.Dockerfile'
       - 'tsconfig.json'
 
@@ -167,12 +173,27 @@ jobs:
       - name: Install cargo-cp-artifact
         if: steps.reuse.outcome != 'success'
         run: npm install -g cargo-cp-artifact@0.1
-      - uses: Swatinem/rust-cache@v2
+      # Only used to keep dependencies, the module can be built without it
+      - name: Install zstd
         if: steps.reuse.outcome != 'success'
+        continue-on-error: true
+        timeout-minutes: 3
+        run: apt-get update && apt-get install -y --no-install-recommends zstd
+      - name: Restore dependencies
+        id: deps
+        if: steps.reuse.outcome != 'success'
+        continue-on-error: true
+        timeout-minutes: 15
+        uses: ./.github/actions/native-deps
         with:
-          workspaces: ./packages/cubejs-backend-native
-          key: native-${{ runner.OS }}-${{ matrix.target }}
-          shared-key: native-${{ runner.OS }}-${{ matrix.target }}
+          command: restore
+          name: release-${{ matrix.target }}-python-${{ matrix.python-version }}
+          workflow: .github/workflows/drivers-tests.yml
+      # The time limit above can stop the action before it deletes a part of the archive itself
+      - name: Delete partly restored dependencies
+        if: steps.reuse.outcome != 'success' && steps.deps.outputs.restored != 'true'
+        shell: bash
+        run: ./.github/actions/native-deps.sh clean
       - name: Build native (fallback)
         if: steps.reuse.outcome != 'success' && matrix.python-version == 'fallback'
         env:
@@ -194,9 +215,22 @@ jobs:
           path: packages/cubejs-backend-native/index.node
           retention-days: 5
           overwrite: true
+      - name: Keep dependencies
+        if: steps.reuse.outcome != 'success' && steps.deps.outputs.restored != 'true'
+        continue-on-error: true
+        timeout-minutes: 15
+        uses: ./.github/actions/native-deps
+        with:
+          command: save
+          name: release-${{ matrix.target }}-python-${{ matrix.python-version }}
+          workflow: .github/workflows/drivers-tests.yml
+          target: ${{ matrix.target }}
+          profile: release
 
   build:
-    needs: [latest-tag-sha, native_linux]
+    # Without the native module, so that it doesn't wait for it. The jobs that use the image add it.
+    # Above `build:`, this comment would be part of native_linux for native-artifact.sh.
+    needs: [latest-tag-sha]
     if: (needs['latest-tag-sha'].outputs.sha != github.sha)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -213,28 +247,18 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
         if: (env.DOCKERHUB_USERNAME != '')
-      - name: Download native build
-        uses: actions/download-artifact@v8
-        with:
-          name: ${{ needs.native_linux.outputs.artifact }}
-          path: packages/cubejs-backend-native
-      # current .dockerignore prevents use of native build
-      - name: Unignore native from .dockerignore
-        run: |
-          grep -v -E "packages/cubejs-backend-native/((native)|(index.node))" .dockerignore > .dockerignore.tmp
-          mv .dockerignore.tmp .dockerignore
-      - name: Build and push
+      - name: Build image
         uses: docker/build-push-action@v7
         with:
           context: .
           file: ./packages/cubejs-docker/testing-drivers.Dockerfile
-          tags: cubejs/cube:testing-drivers
-          # The tests load the image from the artifact. Docker Hub has the one of master, for local runs.
-          push: ${{ github.event_name == 'push' && env.DOCKERHUB_USERNAME != '' }}
+          tags: cubejs/cube:testing-drivers-without-native
+          build-args: |
+            NATIVE_MODULE=none
       - name: Verify JDBC runtime
         timeout-minutes: 1
         run: |
-          docker run --rm --network none --workdir /cubejs --entrypoint node cubejs/cube:testing-drivers -e '
+          docker run --rm --network none --workdir /cubejs --entrypoint node cubejs/cube:testing-drivers-without-native -e '
             const java = require("java");
             console.log("Java version:", java.callStaticMethodSync("java.lang.System", "getProperty", "java.version"));
             // JVM threads keep Node alive after the check.
@@ -243,7 +267,7 @@ jobs:
       - name: Save Docker image as artifact
         run: |
           set -o pipefail
-          docker save cubejs/cube:testing-drivers | zstd -T0 -3 -o image.tar.zst
+          docker save cubejs/cube:testing-drivers-without-native | zstd -T0 -3 -o image.tar.zst
         continue-on-error: true
       - name: Upload Docker image artifact
         uses: actions/upload-artifact@v7
@@ -253,6 +277,125 @@ jobs:
           # Already zstd-compressed; re-zipping it only burns CPU.
           compression-level: 0
 
+  # The tests load the image from the artifact. Docker Hub has the one of master, for local runs.
+  # PRs run everything but the push.
+  push-image:
+    needs: [latest-tag-sha, native_linux, build]
+    if: (needs['latest-tag-sha'].outputs.sha != github.sha)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      IMAGE: cubejs/cube:testing-drivers
+    steps:
+      # A stalled download hangs until the job times out
+      - name: Download native module and Docker image
+        id: download
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: actions/download-artifact@v8
+        with:
+          pattern: '{docker-image,${{ needs.native_linux.outputs.artifact }}}'
+          path: image
+          merge-multiple: true
+      - name: Download native module and Docker image (retry)
+        if: steps.download.outcome != 'success'
+        # Some runners download at less than 1 MB/s
+        timeout-minutes: 15
+        uses: actions/download-artifact@v8
+        with:
+          pattern: '{docker-image,${{ needs.native_linux.outputs.artifact }}}'
+          path: image
+          merge-multiple: true
+      - name: Load the Docker image
+        run: |
+          set -o pipefail
+          zstd -dc image/image.tar.zst | docker load
+          rm image/image.tar.zst
+      - name: Add the native module to the image
+        run: |
+          docker build -t "$IMAGE" -f - image <<EOF
+          FROM cubejs/cube:testing-drivers-without-native
+          COPY index.node /cubejs/packages/cubejs-backend-native/index.node
+          EOF
+      - name: Verify the native module
+        timeout-minutes: 1
+        run: |
+          docker run --rm --network none --entrypoint node "$IMAGE" -e '
+            require("/cubejs/packages/cubejs-backend-native/index.node");
+            process.exit(0);
+          '
+      - name: Login to DockerHub
+        if: github.event_name == 'push' && env.DOCKERHUB_USERNAME != ''
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Push the image
+        if: github.event_name == 'push' && env.DOCKERHUB_USERNAME != ''
+        run: docker push "$IMAGE"
+
+  # The test jobs unpack this instead of installing and compiling the same packages each.
+  compile-tests:
+    needs: [latest-tag-sha]
+    if: (needs['latest-tag-sha'].outputs.sha != github.sha)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Get yarn cache directory path
+        id: yarn-cache-dir-path
+        run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
+        shell: bash
+      # Never saved here: the install below is partial, and other workflows share this key
+      - name: Restore yarn cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
+          key: ${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-yarn4-
+
+      - name: Install dependencies
+        uses: nick-fields/retry@v4
+        env:
+          CUBESTORE_SKIP_POST_INSTALL: true
+        with:
+          max_attempts: 3
+          retry_on: any
+          retry_wait_seconds: 15
+          timeout_minutes: 10
+          command: yarn workspaces focus cubejs @cubejs-backend/testing-drivers
+
+      # Compiles what the tests reference, too. They load the client as CommonJS, which rollup builds.
+      - name: Compile the tests
+        run: |
+          yarn tsc packages/cubejs-testing-drivers
+          yarn rollup -c
+
+      - name: Pack everything that isn't in the repository
+        run: |
+          set -o pipefail
+          git ls-files -z --others --directory > "$RUNNER_TEMP/files"
+          tar --null -T "$RUNNER_TEMP/files" -cf - | zstd -T0 -3 -o "$RUNNER_TEMP/compiled-tests.tar.zst"
+
+      - name: Upload compiled tests
+        uses: actions/upload-artifact@v7
+        with:
+          name: compiled-tests
+          path: ${{ runner.temp }}/compiled-tests.tar.zst
+          # Already zstd-compressed
+          compression-level: 0
+          retention-days: 5
+          overwrite: true
+
   tests:
     runs-on: ubuntu-24.04
     permissions:
@@ -260,7 +403,7 @@ jobs:
       contents: read
 
     timeout-minutes: 40
-    needs: [latest-tag-sha, build]
+    needs: [latest-tag-sha, native_linux, build, compile-tests]
     if: (needs['latest-tag-sha'].outputs.sha != github.sha)
     env:
       CLOUD_DATABASES: >
@@ -376,61 +519,67 @@ jobs:
         with:
           node-version-file: '.nvmrc'
 
-      - name: Get yarn cache directory path
-        id: yarn-cache-dir-path
-        run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
-        shell: bash
-      - name: Restore yarn cache
-        # We don't want to save it on finish, restore only!
-        uses: actions/cache/restore@v6
-        with:
-          path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
-          key: ${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-yarn4-
-
-      - name: Install dependencies
-        uses: nick-fields/retry@v4
-        env:
-          CUBESTORE_SKIP_POST_INSTALL: true
-        with:
-          max_attempts: 3
-          retry_on: any
-          retry_wait_seconds: 15
-          timeout_minutes: 10
-          command: yarn install --immutable
-
-      - name: Build client
-        run: yarn build
-
-      - name: Build packages
-        run: yarn tsc
-
-      - name: Build tests
-        run: |
-          cd packages/cubejs-testing-drivers
-          yarn tsc
-
-      # It takes less than a minute, but a stalled download hangs until the job times out
-      - name: Download Docker image artifact
-        id: download-image
+      # It takes less than half a minute, but some connections get less than 1 MB/s. A new one can be faster,
+      # so the first two attempts are short. The last one has the time to finish on a slow connection.
+      - name: Download compiled tests, native module and Docker image
+        id: download
         continue-on-error: true
-        timeout-minutes: 3
+        timeout-minutes: 1
         uses: actions/download-artifact@v8
         with:
-          name: docker-image
+          pattern: '{compiled-tests,docker-image,${{ needs.native_linux.outputs.artifact }}}'
+          merge-multiple: true
 
-      - name: Download Docker image artifact (retry)
-        if: steps.download-image.outcome != 'success'
-        timeout-minutes: 10
+      - name: Download compiled tests, native module and Docker image (second attempt)
+        id: download-again
+        if: steps.download.outcome != 'success'
+        continue-on-error: true
+        timeout-minutes: 1
         uses: actions/download-artifact@v8
         with:
-          name: docker-image
+          pattern: '{compiled-tests,docker-image,${{ needs.native_linux.outputs.artifact }}}'
+          merge-multiple: true
 
-      - name: Load Docker image into Docker Daemon
+      - name: Download compiled tests, native module and Docker image (last attempt)
+        if: steps.download.outcome != 'success' && steps.download-again.outcome != 'success'
+        timeout-minutes: 15
+        uses: actions/download-artifact@v8
+        with:
+          pattern: '{compiled-tests,docker-image,${{ needs.native_linux.outputs.artifact }}}'
+          merge-multiple: true
+
+      - name: Unpack compiled tests, load the Docker image and pull the other ones
+        env:
+          DATABASE: ${{ matrix.database }}
         run: |
           set -o pipefail
+          # Docker Compose pulls what is missing here, so a failed pull doesn't fail the job
+          pull_images() {
+            local fixture images
+            images=(cubejs/cubestore:latest)
+            for fixture in packages/cubejs-testing-drivers/fixtures/[!_]*.json; do
+              if [[ "$DATABASE" == "$(basename "$fixture" .json)"* ]]; then
+                mapfile -t -O "${#images[@]}" images < <(jq -r '[.data, .services[]?] | map(.image // empty) | unique[]' "$fixture")
+              fi
+            done
+            printf '%s\n' "${images[@]}" | xargs -P 4 -n 1 timeout 180 docker pull -q || true
+          }
+          pull_images &
+          PULL=$!
+          zstd -dc compiled-tests.tar.zst | tar -xf - &
+          UNPACK=$!
           zstd -dc image.tar.zst | docker load
+          wait "$UNPACK"
+          wait "$PULL"
+
+      - name: Add the native module to the image
+        run: |
+          mkdir "$RUNNER_TEMP/native"
+          mv index.node "$RUNNER_TEMP/native/"
+          docker build -t cubejs/cube:testing-drivers -f - "$RUNNER_TEMP/native" <<EOF
+          FROM cubejs/cube:testing-drivers-without-native
+          COPY index.node /cubejs/packages/cubejs-backend-native/index.node
+          EOF
 
       - name: Configure AWS credentials via IRSA
         uses: aws-actions/configure-aws-credentials@v6

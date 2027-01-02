@@ -29,7 +29,8 @@ const cubeApi = cube(CUBE_API_TOKEN, {
 
 When your token can expire, pass an async function that returns a fresh one
 instead of a string. The client gets a token from it at the start of each method
-call, except [`cubeSqlStream`](#cubesqlstream). Retries and the wait for a slow query
+call, except [`cubeSqlStream`](#cubesqlstream) (see
+[Requests and subscriptions](#requests-and-subscriptions)). Retries and the wait for a slow query
 reuse that token, so return one that stays valid longer than your slowest query takes.
 A [`subscribe`](#subscribe) also gets a token between requests (see
 [Requests and subscriptions](#requests-and-subscriptions)):
@@ -65,8 +66,7 @@ The client that [`cube`](#cube) returns.
 Each method that takes `options`, except [`cubeSqlStream`](#cubesqlstream), also
 takes a callback after it: `(error, result) => void`. With a callback, the method
 returns an object with an `unsubscribe()` method instead of a promise.
-[`subscribe`](#subscribe) works this way only. With [`cubeSql`](#cubesql), use the
-promise: the callback misses some errors (see [Requests and subscriptions](#requests-and-subscriptions)).
+[`subscribe`](#subscribe) works this way only.
 
 ### `load`
 
@@ -127,6 +127,12 @@ const subscription = cubeApi.subscribe(
 // Stop receiving updates
 await subscription.unsubscribe()
 ```
+
+If the token function throws an error, `callback` gets it, and the subscription goes
+on. Before the first request, the client calls the function again after `pollInterval`
+seconds, with any transport. Later, it keeps the previous token and calls the function
+again after the next response. If a result has just arrived, `callback` gets it after
+the error.
 
 Over HTTP, `callback` can run once more after you unsubscribe (see
 [Requests and subscriptions](#requests-and-subscriptions)).
@@ -240,7 +246,8 @@ array of rows. When Cube can't run the query, you get `{ type: 'error', error }`
 Wrap the loop in `try`, because `cubeSqlStream` throws an error when:
 
 - Cube responds with an HTTP error. The `message` starts with the status, such as
-  `HTTP 403`.
+  `HTTP 403`. If your token is a function, a stream can fail with this status: see
+  [Requests and subscriptions](#requests-and-subscriptions).
 - `timeout` or `fetchTimeout` runs out. Either one covers the whole stream, so it
   can end a stream that is still sending rows. The `message` is `aborted`.
 - You abort its `signal`, or an `AbortSignal.timeout()` in it runs out. After an
@@ -312,9 +319,10 @@ or a chart needs.
 
 In [`chartPivot`](#chartpivot) and [`series`](#series), the values of numeric
 measures are numbers. In [`tablePivot`](#tablepivot) and [`rawData`](#rawdata),
-they're strings with most data sources, unless you set `castNumerics`. A `tablePivot`
-cell that `fillWithValue` fills holds that value as is, which is the number `0` by
-default.
+numeric values are strings with most data sources, unless you set `castNumerics`.
+All four methods return the values of `string` measures unchanged.
+
+For what empty cells hold, see `fillWithValue` in [`PivotConfig`](#pivotconfig).
 
 The examples below use the result of this query:
 
@@ -371,7 +379,8 @@ resultSet.tableColumns()
 When the `y` axis has more than one member, counting `measures`, its columns are
 nested: a column per value of the first member, with `children`. Among these columns,
 only the innermost ones have a `dataIndex`. A compare date range query has nested
-columns by default, with a column per date range that has data. See
+columns by default, with a column per date range. A date range with no rows can remove
+these columns: see [Tables and charts](#tables-and-charts). To change the axes, see
 [`PivotConfig`](#pivotconfig).
 
 In a data blending query, the time column, such as `time.day`, has no `title` or
@@ -502,8 +511,8 @@ query's filters and the clicked values. It keeps the original query's segments. 
 clicked time value becomes the `dateRange` of its time dimension, such as February
 for a `month`, cut to fit the date range that the original query has for that time
 dimension. The original query's time dimensions without a `granularity` keep their
-date range. If the clicked date is empty, see [Drilldowns](#drilldowns). Without a
-drill query, the query is `null` when the measure has no drill members.
+date range. A `null` value, such as an empty date, becomes a `notSet` filter. Without
+a drill query, the query is `null` when the measure has no drill members.
 
 ```javascript
 const resultSet = await cubeApi.load({
@@ -529,12 +538,10 @@ const rows = await cubeApi.load({ ...query, limit: 30 })
 ```
 
 To build the query of one of the measure's [drill queries][ref-drill-queries],
-first [add the drill queries to the result set][ref-drilldowns-limitations],
-because a query result doesn't include them. Then pass the drill query's name:
-`{ drillQuery: '<name>' }`. The query has the drill query's members, `order` and
-`limit`. Its filters are the drill query's own `filters`, followed by the same
-filters as above. When the result set has no drill query with that name for the
-measure, `drillDown` throws an error.
+pass the drill query's name: `{ drillQuery: '<name>' }`. The query has the drill
+query's members, `order` and `limit`. Its filters are the drill query's own
+`filters`, followed by the same filters as above. When the result set has no drill
+query with that name for the measure, `drillDown` throws an error.
 
 `drillDown` throws an error on a data blending or a compare date range query.
 
@@ -617,7 +624,7 @@ values of a dimension into columns of a table or series of a chart.
 | `x` | `string[]` | Members on the `x` axis: the rows of a table, or the points of a chart. |
 | `y` | `string[]` | Members on the `y` axis: the columns of a table, or the series of a chart. |
 | `fillMissingDates` | `boolean` | Add the dates with no data when the `x` axis holds only the query's time dimension with a granularity, so a chart has no gaps. That time dimension must be the first one in the query's `timeDimensions`. `true` by default. While it applies, rows come in ascending date order, whatever the query's `order`. Set it to `false` to keep the query's order. Filling dates can lose rows: see [Tables and charts](#tables-and-charts). |
-| `fillWithValue` | `string \| number` | Value of every empty cell: on the added dates, for dimension values with no data, and where a measure is `null`. `0` by default, so a `null` measure shows as `0`. It has no effect when a query returns no rows: see [Tables and charts](#tables-and-charts). |
+| `fillWithValue` | `string \| number` | Value of every empty cell: on the added dates, for dimension values with no data, and where a measure is `null`. The number `0` by default, so a `null` measure shows as `0` even where the other values are strings. It can have no effect when a query returns no rows: see [Tables and charts](#tables-and-charts). |
 | `aliasSeries` | `string[]` | Prefixes of the series, one per series in order, such as `['all', 'completed']`. Use it to tell apart the same measure from different queries of a data blending query in [`chartPivot`](#chartpivot), [`series`](#series) and [`seriesNames`](#seriesnames). [`tablePivot`](#tablepivot) and [`tableColumns`](#tablecolumns) ignore it: see [Tables and charts](#tables-and-charts). |
 
 To place the measures, add `measures` to either axis, as its last item. Elsewhere
@@ -774,16 +781,13 @@ and `granularity`, the granularity name, such as `month`. A `tableColumns`
 column has that name, and so does `granularity.name` in
 [`annotation`](#annotation).
 
-The API returns most named formats, such as `currency_2`, as an object with the name in
-`alias`. Pass the name, because `currency` and `locale` have no effect with the object.
-For example, for a measure in euros:
+For example, for a measure in euros with the `currency_2` format:
 
 ```javascript
 const column = resultSet.tableColumns().find(({ key }) => key === 'orders.amount')
 
 formatValue(1234.5, {
   ...column,
-  format: column.format?.alias ?? column.format,
   locale: 'de-DE'
 })
 // '1.234,5€'
@@ -954,17 +958,9 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
 - Over HTTP, `callback` can run once more after you call `unsubscribe()`, with the
   result of the request in progress or of the next poll. Set a flag when you
   unsubscribe, and ignore later calls.
-- With a callback, [`cubeSql`](#cubesql) doesn't pass it the errors of the SQL API,
-  such as an unknown column. They become unhandled promise rejections, which stop a
-  Node.js process by default. Use the promise instead.
-- When the token function throws an error, no method passes it to its callback. The
-  error becomes an unhandled promise rejection, and a [`subscribe`](#subscribe) stops.
-  Use the promise, which rejects with the error. With `subscribe`, catch errors in the
-  token function and return the previous token.
-- Over HTTP, the second request of a [`subscribe`](#subscribe) reuses the token of the
-  first one. If the token has expired by then, `callback` gets an error, and the next
-  poll uses a new token. Return a token that stays valid longer than `pollInterval`
-  and the first request together.
+- Over HTTP, [`subscribe`](#subscribe) gets the token of each poll when the previous
+  response arrives, `pollInterval` before the poll. Return a token that stays valid
+  longer than `pollInterval` and a request together.
 - With [`WebSocketTransport`][ref-ws-transport], a token function that returns a new
   token on every call makes a [`subscribe`](#subscribe) reconnect in a loop. Return the
   same token until it's about to expire.
@@ -975,9 +971,6 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
 - With [`WebSocketTransport`][ref-ws-transport], `networkErrorRetries` has no effect.
   While Cube is unreachable, the transport keeps reconnecting, and calls stay pending
   until it succeeds.
-- With [`WebSocketTransport`][ref-ws-transport], [`load`](#load) of a slow query can take
-  up to one `heartBeatInterval` longer, 60 seconds by default. Load slow queries with a
-  second client over HTTP.
 - `stage()` and `timeElapsed()` of [`ProgressResult`](#progressresult) return
   `undefined`, because Cube doesn't send the progress of the query. To show the elapsed
   time, measure it from when you call [`load`](#load).
@@ -985,17 +978,12 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
   serves the data model only to `GET` requests.
 - With `castNumerics` and a `compact` or `columnar` `responseFormat`,
   [`load`](#load) rejects with `result.data.map is not a function`.
-  [`subscribe`](#subscribe) never passes a result to `callback`, and the error
-  becomes an unhandled promise rejection. Use the default `responseFormat` with
-  `castNumerics`.
+  [`subscribe`](#subscribe) passes this error to `callback` in place of each result.
+  Use the default `responseFormat` with `castNumerics`.
 - With an array of queries and a `compact` or `columnar` `responseFormat`,
-  [`load`](#load) rejects with a `TypeError`. [`subscribe`](#subscribe) never passes
-  a result to `callback`, and the error becomes an unhandled promise rejection. Use
-  the default `responseFormat` with an array of queries.
-- In Node.js, the `timeout` or `fetchTimeout` of a
-  [`cubeSqlStream`](#cubesqlstream) keeps the process running until the time runs
-  out, even when the stream ended earlier. In a script, pass
-  `signal: AbortSignal.timeout(ms)` instead.
+  [`load`](#load) rejects with a `TypeError`. [`subscribe`](#subscribe) passes this
+  error to `callback` in place of each result. Use the default `responseFormat` with
+  an array of queries.
 - With a token function, [`cubeSqlStream`](#cubesqlstream) doesn't call it, and
   sends the token of the last other request, or none. A stream sent first, or
   after that token expired, throws an `HTTP 403` error. Make another request,
@@ -1003,16 +991,23 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
 
 ### Tables and charts
 
-- In [`chartPivot`](#chartpivot) and [`series`](#series), a value of a `string` measure
-  that starts with a number is cut to that number, such as `2nd` to `2`. Use
-  [`tablePivot`](#tablepivot), which keeps the value.
-- When a query with a `dateRange` returns no rows, `fillMissingDates` of
-  [`PivotConfig`](#pivotconfig) adds the dates without values, even if you set
-  `fillWithValue`. [`tablePivot`](#tablepivot) rows hold only the date,
+- In [`chartPivot`](#chartpivot) and [`series`](#series), a value of a `min` or `max`
+  measure over a text column is cut to the number it starts with, such as `2nd` to
+  `2`. With `castNumerics`, a value such as `2nd` is `NaN` in every method. To keep the
+  text, define the measure with the `string` type instead, and put the aggregate in its
+  `sql`, such as `MAX({CUBE}.level)`. The measure is then no longer
+  [additive][ref-additivity], so rollups can serve fewer of its queries. If you only
+  need a table, you can keep the measure as it is and use [`tablePivot`](#tablepivot)
+  without `castNumerics`.
+- When `y` holds a dimension and a query returns no rows, `fillMissingDates` of
+  [`PivotConfig`](#pivotconfig) adds only the dates of the query's `dateRange`, even if
+  you set `fillWithValue`, as there is no value of that dimension to make a column or a
+  series of. [`tablePivot`](#tablepivot) rows hold only the date,
   [`tableColumns`](#tablecolumns) has no measures, and [`series`](#series) returns an
-  empty array. Check that [`rawData`](#rawdata) isn't empty before you show the result.
-  In a data blending or a compare date range query, check it for each result set of
-  [`decompose`](#decompose).
+  empty array. The chart methods put the query's dimensions on `y` when you pass no
+  `pivotConfig`. Check that [`rawData`](#rawdata) isn't empty before you show the result.
+  In a data blending or a compare date range query, each query that returns no rows is
+  missing its columns and series, so check each result set of [`decompose`](#decompose).
 - `fillMissingDates` can't tell a date with no data from a date that the
   [row limit][ref-row-limit] cut off, so both show `0` or your `fillWithValue`. Set a
   `limit` that fits every row.
@@ -1042,12 +1037,12 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
   [`chartPivot`](#chartpivot) and [`series`](#series) merge the rows with the same
   dimension values, and keep the measures of the last one. Use [`rawData`](#rawdata) to
   get all rows.
-- [`formatValue`](#formatvalue) and [`getFormat`](#getformat) ignore `currency` and
-  `locale` with a custom [d3-format][link-d3-format]. Separators are always in the US
-  style, and a `$` in the format stays a `$`.
 - In a data blending or a compare date range query, the client joins the rows of the
   queries by position, and drops the rows that the shortest result doesn't have. For
   example, comparing the days of January and February drops the last days of January.
+  If one of the queries returns no rows and `fillMissingDates` adds no dates, such as
+  when `x` has dimensions, no rows are left. [`tableColumns`](#tablecolumns) then has
+  only the members on `x` and the measures of the first query.
   A value can also end up on the wrong date or, when `x` has dimensions, in the row of
   another dimension value. To keep values on the right dates, put only the time
   dimension on `x` and the other dimensions on `y`, and keep `fillMissingDates` of
@@ -1066,13 +1061,6 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
 - When a compare date range query has no granularity, [`chartPivot`](#chartpivot) and
   [`series`](#series) put `compareDateRange` on `x` by default, and return the values
   of only one date range. Use [`decompose`](#decompose) here too.
-
-### Drilldowns
-
-- When the clicked date is empty, [`drillDown`](#drilldown) returns `Invalid Date` in
-  the `dateRange`. Remove that time dimension from `timeDimensions` of the returned
-  query, and add a filter to its `filters`, such as
-  `{ member: 'orders.created_at', operator: 'notSet' }`.
 
 ### TypeScript types
 
@@ -1104,7 +1092,6 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
 [ref-real-time]: /recipes/core-data-api/real-time-data-fetch
 [ref-ws-transport]: /reference/javascript-sdk/reference/cubejs-client-ws-transport
 [ref-drill-members]: /reference/data-modeling/measures#drill_members
-[ref-drilldowns-limitations]: /recipes/core-data-api/drilldowns#limitations
 [ref-drill-queries]: /reference/data-modeling/measures#drill_queries
 [ref-format]: /reference/data-modeling/measures#format
 [ref-view-groups]: /reference/data-modeling/view-group
@@ -1112,3 +1099,4 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
 [ref-default-order]: /reference/core-data-apis/queries#order
 [ref-ungrouped-query]: /reference/core-data-apis/queries#ungrouped-query
 [ref-row-limit]: /reference/core-data-apis/queries#row-limit
+[ref-additivity]: /docs/data-modeling/measures#additivity

@@ -1,5 +1,6 @@
 use super::{IndexId, RocksSecondaryIndex, TableId};
 use crate::base_rocks_secondary_index;
+use crate::iceberg::IcebergConnections;
 use crate::metastore::table::Table;
 use crate::metastore::{RocksEntity, RowKey};
 use crate::rocks_table_impl;
@@ -27,6 +28,8 @@ pub enum JobType {
     // that extends the trailing range dedups on the start instead of spawning a
     // second job for the same start.
     RepartitionRange(/*end_chunk_id*/ u64),
+    /// Runs the parts of an Iceberg query that writes, on the node that scheduled the job.
+    IcebergWrite(IcebergConnections),
     /// Fallback for job types written by a newer binary that this binary does
     /// not know about. Lets the read path decode such rows instead of failing
     /// the whole job scan; the worker ignores `Unknown` jobs.
@@ -48,6 +51,7 @@ fn get_job_type_index(j: &JobType) -> u32 {
         JobType::NodeInMemoryChunksCompaction(_) => 10,
         JobType::Unknown => 11,
         JobType::RepartitionRange(_) => 12,
+        JobType::IcebergWrite(_) => 13,
     }
 }
 
@@ -63,6 +67,8 @@ fn get_job_type_priority(j: &JobType) -> u32 {
         JobType::FinishMultiSplit => 1000,
         JobType::RepartitionChunk => 1000,
         JobType::RepartitionRange(_) => 1000,
+        // The parts on other nodes wait for this one.
+        JobType::IcebergWrite(_) => 5000,
         JobType::InMemoryChunksCompaction => 10000,
         JobType::NodeInMemoryChunksCompaction(_) => 10000,
         JobType::Unknown => 0,
@@ -156,6 +162,7 @@ impl JobType {
             JobType::InMemoryChunksCompaction => "InMemoryChunksCompaction",
             JobType::NodeInMemoryChunksCompaction(_) => "NodeInMemoryChunksCompaction",
             JobType::RepartitionRange(_) => "RepartitionRange",
+            JobType::IcebergWrite(_) => "IcebergWrite",
             JobType::Unknown => "Unknown",
         }
     }
@@ -282,6 +289,11 @@ impl RocksSecondaryIndex<Job, JobIndexKey> for JobRocksIndex {
                     JobType::TableImportCSV(l) | JobType::NodeInMemoryChunksCompaction(l) => {
                         buf.write_u64::<BigEndian>(l.len() as u64).unwrap();
                         buf.write(l.as_bytes()).unwrap();
+                    }
+                    JobType::IcebergWrite(connections) => {
+                        let socket = connections.socket.as_os_str().as_encoded_bytes();
+                        buf.write_u64::<BigEndian>(socket.len() as u64).unwrap();
+                        buf.write_all(socket).unwrap();
                     }
                     _ => {}
                 }

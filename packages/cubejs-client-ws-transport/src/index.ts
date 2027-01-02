@@ -17,6 +17,11 @@ class WebSocketTransportResult {
     return this.result;
   }
 
+  public isContinueWait(): boolean {
+    const error = (this.result as { error?: unknown } | undefined)?.error;
+    return typeof error === 'string' && error.includes('Continue wait');
+  }
+
   public clone() {
     // no need to actually clone it
     return this;
@@ -45,6 +50,8 @@ type Message = {
 type Subscription = {
   message: Message,
   callback: (result: WebSocketTransportResult) => void,
+  // Sent, and the server hasn't responded yet
+  inFlight: boolean,
 };
 
 class WebSocketTransport implements ITransport<WebSocketTransportResult> {
@@ -108,6 +115,11 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
       if (!message.messageId || message.messageId && !ws.messageIdSent[message.messageId]) {
         ws.send(JSON.stringify(message));
         ws.messageIdSent[message.messageId] = true;
+
+        const subscription = this.messageIdToSubscription[message.messageId];
+        if (subscription) {
+          subscription.inFlight = true;
+        }
       }
     };
 
@@ -141,7 +153,15 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
         if (message.handshake) {
           ws.reconcile();
           ws.reconcileTimer = setInterval(() => {
-            ws.messageIdSent = {};
+            // Repeating a request the server still works on would bring a second response to it.
+            // Subscriptions need the refresh anyway
+            const messageIdSent: Record<number, boolean> = {};
+            Object.values(this.messageIdToSubscription).forEach(({ inFlight, message: { messageId, method } }) => {
+              if (method !== 'subscribe' && inFlight && ws.messageIdSent[messageId]) {
+                messageIdSent[messageId] = true;
+              }
+            });
+            ws.messageIdSent = messageIdSent;
             ws.reconcile();
           }, this.heartBeatInterval * 1000);
           resolve();
@@ -235,13 +255,16 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
       }
     };
 
-    this.messageIdToSubscription[message.messageId] = {
+    const subscription: Subscription = {
       message,
+      inFlight: false,
       callback: (result) => {
+        subscription.inFlight = false;
         pendingResults.push(result);
         runNextMessage();
       }
     };
+    this.messageIdToSubscription[message.messageId] = subscription;
 
     const transport = this;
 
@@ -256,7 +279,16 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
           }
         });
 
-        return callback(result, () => this.subscribe(callback));
+        return callback(result, () => {
+          // The server runs a subscription again by itself, and any other method once per message,
+          // so a retry after `Continue wait` has to send the message again, unless the heartbeat
+          // already did. After a result, the next heartbeat does
+          if (method !== 'subscribe' && result.isContinueWait() && !subscription.inFlight && transport.ws) {
+            delete transport.ws.messageIdSent[message.messageId];
+          }
+
+          return this.subscribe(callback);
+        });
       },
       async unsubscribe() {
         // TODO: Switch to `{ method: 'unsubscribe', messageId }` once servers without this method are out of support,

@@ -401,6 +401,116 @@ describe('ResultSet', () => {
   });
 
   describe('chartPivot', () => {
+    describe('string measure', () => {
+      const resultSet = new ResultSet({
+        query: {
+          measures: ['Foo.label', 'Foo.count'],
+          dimensions: ['Foo.name'],
+          filters: [],
+          timezone: 'UTC',
+          timeDimensions: []
+        },
+        data: [
+          { 'Foo.name': 'A', 'Foo.label': '2nd', 'Foo.count': '10' },
+          { 'Foo.name': 'B', 'Foo.label': '-5 kg', 'Foo.count': '20.5' },
+          { 'Foo.name': 'C', 'Foo.label': 'abc', 'Foo.count': '30' },
+          { 'Foo.name': 'D', 'Foo.label': '007', 'Foo.count': '40' },
+        ],
+        lastRefreshTime: '2020-03-18T13:41:04.436Z',
+        usedPreAggregations: {},
+        annotation: {
+          measures: {
+            'Foo.label': { title: 'Foo Label', shortTitle: 'Label', type: 'string' },
+            'Foo.count': { title: 'Foo Count', shortTitle: 'Count', type: 'number' },
+          },
+          dimensions: {
+            'Foo.name': { title: 'Foo Name', shortTitle: 'Name', type: 'string' },
+          },
+          segments: {},
+          timeDimensions: {}
+        }
+      } as any);
+
+      test('keeps the values of a string measure as is', () => {
+        expect(resultSet.chartPivot().map(row => [row['Foo.label'], row['Foo.count']])).toEqual([
+          ['2nd', 10],
+          ['-5 kg', 20.5],
+          ['abc', 30],
+          ['007', 40],
+        ]);
+      });
+
+      test('keeps them in series', () => {
+        const label = resultSet.series().find(s => s.key === 'Foo.label');
+        expect(label?.series.map(p => p.value)).toEqual(['2nd', '-5 kg', 'abc', '007']);
+      });
+
+      test('keeps them with measures on the x axis', () => {
+        const rows = resultSet.chartPivot({ x: ['measures'], y: ['Foo.name'] });
+        expect(rows.map(row => [row.x, row.A, row.B, row.C, row.D])).toEqual([
+          ['Foo.label', '2nd', '-5 kg', 'abc', '007'],
+          ['Foo.count', 10, 20.5, 30, 40],
+        ]);
+      });
+
+      test('keeps an ISO timestamp of a string measure as is with parseDateMeasures', () => {
+        const withDates = new ResultSet({
+          query: { measures: ['Foo.label'], dimensions: ['Foo.name'], filters: [], timezone: 'UTC', timeDimensions: [] },
+          data: [{ 'Foo.name': 'A', 'Foo.label': '2020-03-11T18:06:09.403' }],
+          lastRefreshTime: '2020-03-18T13:41:04.436Z',
+          usedPreAggregations: {},
+          annotation: {
+            measures: { 'Foo.label': { title: 'Foo Label', shortTitle: 'Label', type: 'string' } },
+            dimensions: { 'Foo.name': { title: 'Foo Name', shortTitle: 'Name', type: 'string' } },
+            segments: {},
+            timeDimensions: {}
+          }
+        } as any, { parseDateMeasures: true });
+
+        expect(withDates.chartPivot()[0]['Foo.label']).toBe('2020-03-11T18:06:09.403');
+      });
+
+      test('keeps them in a compare date range query with measures on x and joinDateRange', () => {
+        const result = (dateRange: string[], data: Record<string, string>[]) => ({
+          query: {
+            measures: ['Foo.label'],
+            dimensions: ['Foo.name'],
+            timeDimensions: [{ dimension: 'Foo.ts', dateRange }],
+            filters: [],
+            timezone: 'UTC',
+          },
+          data,
+          lastRefreshTime: '2020-03-18T13:41:04.436Z',
+          usedPreAggregations: {},
+          annotation: {
+            measures: { 'Foo.label': { title: 'Foo Label', shortTitle: 'Label', type: 'string' } },
+            dimensions: { 'Foo.name': { title: 'Foo Name', shortTitle: 'Name', type: 'string' } },
+            segments: {},
+            timeDimensions: {},
+          },
+        });
+        const compare = new ResultSet({
+          queryType: 'compareDateRangeQuery',
+          results: [
+            result(['2020-01-01', '2020-01-31'], [{ compareDateRange: '2020-01-01 - 2020-01-31', 'Foo.name': 'A', 'Foo.label': '2nd' }]),
+            result(['2020-02-01', '2020-02-29'], [{ compareDateRange: '2020-02-01 - 2020-02-29', 'Foo.name': 'A', 'Foo.label': '-5 kg' }]),
+          ],
+          pivotQuery: {
+            measures: ['Foo.label'],
+            dimensions: ['compareDateRange', 'Foo.name'],
+            timeDimensions: [{ dimension: 'Foo.ts', dateRange: ['2020-01-01', '2020-01-31'] }],
+            filters: [],
+            timezone: 'UTC',
+            queryType: 'compareDateRangeQuery',
+          },
+        } as any);
+
+        const [row] = compare.chartPivot({ x: ['measures'], y: ['compareDateRange', 'Foo.name'], joinDateRange: true as any });
+        const values = Object.entries(row).filter(([key]) => !['x', 'xValues'].includes(key)).map(([, value]) => value);
+        expect(values).toEqual(['2nd', '-5 kg']);
+      });
+    });
+
     test('String field', () => {
       const resultSet = new ResultSet({
         query: {

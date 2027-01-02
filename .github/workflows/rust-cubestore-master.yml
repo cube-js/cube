@@ -9,6 +9,7 @@ on:
       - '.github/workflows/rust-cubestore-tests.yml'
       - '.github/actions/find-artifact/**'
       - '.github/actions/cubestore-deps.sh'
+      - '.github/actions/cubestore-opt-level.sh'
       - '.github/actions/cubestore-image-deps/**'
       - '.github/actions/deps-archive.sh'
       - '.github/actions/cubestore-windows-tools/**'
@@ -56,7 +57,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ./rust/cubestore -> target
-          shared-key: cubestore
+          # Change this key with the profiles in rust/cubestore/Cargo.toml, which the action doesn't notice: an exact
+          # match is never saved again, so every run would compile the dependencies again
+          shared-key: cubestore-opt
           key: ubuntu-22.04
       - name: Run cargo fmt
         run: cargo fmt --check

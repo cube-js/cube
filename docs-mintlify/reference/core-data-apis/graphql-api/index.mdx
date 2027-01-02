@@ -236,9 +236,10 @@ several at once:
 }
 ```
 
-Time values are in UTC. If you set `timezone`, periods start at midnight in that
-time zone: with `America/Los_Angeles`, the day of January 2 is
-`2025-01-02T08:00:00.000Z`.
+Time values are in UTC. Periods follow the query's time zone: with
+`America/Los_Angeles`, the day of January 2 starts at `2025-01-02T08:00:00.000Z`.
+Without `timezone`, a query uses the [default time zone][ref-time-zone] of your
+deployment.
 
 If some rows have no time, the query fails. Leave them out with
 `where: { created_at: { set: true } }` (see [Limitations](#limitations)).
@@ -246,7 +247,7 @@ If some rows have no time, the query fails. Leave them out with
 ### Filter, sort and limit the result
 
 Set filters and the sort order on a cube, and the limit, the offset and the time
-zone on the whole query:
+zone on the whole query (see [all its arguments][ref-cube-query-args]):
 
 ```graphql
 {
@@ -270,9 +271,9 @@ zone on the whole query:
 Select every dimension you sort by: Cube leaves the others out of the sort order.
 Sorting by a time dimension sorts by the granularity you select.
 
-All conditions in `where` have to match, but Cube can ignore some of them, such as
-a date range on a second time dimension (see [Limitations](#limitations)). To match
-any of several conditions, list them in `OR`, each in its own object:
+All conditions in `where` have to match, but Cube can ignore a condition whose
+variable isn't set (see [Limitations](#limitations)). To match any of several
+conditions, list them in `OR`, each in its own object:
 
 ```graphql
 {
@@ -381,6 +382,32 @@ query Orders($byStatus: Boolean!) {
 }
 ```
 
+Put the directive on fields, not on a fragment. To leave out a time dimension,
+put the directive on the dimension, not on its granularity. See
+[Limitations](#limitations).
+
+To leave out a whole cube, with its filters, put the directive on the cube:
+
+```graphql
+query Orders($byCity: Boolean!) {
+  cube {
+    orders {
+      count
+    }
+    customers @include(if: $byCity) {
+      city
+    }
+  }
+}
+```
+
+Without `customers`, the rows have no `customers` key, and the filters in its
+`where` don't apply, which can change the order count.
+
+To keep the filters, put the directive on each field of `customers` instead. The
+value of `customers` is then an object without members, `{}`. This fails in Cube
+v1.8.50 and earlier: see [Limitations](#limitations).
+
 ## Control access
 
 The GraphQL API is on by default. To turn it off for everyone, leave `graphql`
@@ -403,9 +430,15 @@ out of a view, leave it out of the view's [`includes`][ref-view-includes].
 
 ## Limitations
 
-These features need the [REST (JSON) API][ref-rest-api]:
+The GraphQL API doesn't support these features. Use the
+[REST (JSON) API][ref-rest-api] instead:
 
 - [Segments][ref-segments] and [custom granularities][ref-custom-granularities].
+- [Join hints][ref-join-hints]. To choose the join path in GraphQL, query a
+  [view][ref-views] that sets it.
+- Members reached through a [join alias][ref-join-alias], such as
+  `orders.manager.city`. To get them in GraphQL, query a view that includes them.
+- The [`measureFilter`][ref-measure-filter] operator.
 - [Compare date range queries][ref-compare-date-range] and
   [total queries][ref-total-query].
 - [WebSocket][ref-websockets] and its subscriptions to changes.
@@ -417,10 +450,37 @@ These features need the [REST (JSON) API][ref-rest-api]:
 
 These queries return a wrong result without an error:
 
-- An `inDateRange` filter outside `AND` and `OR` can be ignored when the query has
-  another `inDateRange` filter, or a granularity of another time dimension. Put the
-  filter in `AND`, even if it's the only one:
-  `where: { AND: [{ completed_at: { inDateRange: ["2025-01-01", "2025-01-31"] } }] }`.
+- A [rolling window][ref-rolling-window] measure can be wrong if the date filter for
+  the window is in `AND` or `OR`. The same goes for operators other than
+  `inDateRange`, such as `afterDate`. Use one `inDateRange` filter outside `AND` and
+  `OR`.
+- In a `where` on `cube`, a rolling window measure can also be wrong if its
+  `inDateRange` filter is next to `AND` or `OR` under the name of a cube or view.
+  Set `where` on the cube or view instead.
+- If a query selects no granularity, Cube applies the window of a rolling window
+  measure to the `inDateRange` filters of all time dimensions. Put the filters that
+  aren't for the window in `AND`. For example, if `orders` also has a `completed_at`
+  dimension and a `revenue_7d` measure with a 7-day window, this gets the revenue of
+  the last 7 days of February from orders completed by March 15:
+
+  ```graphql
+  {
+    cube {
+      orders(
+        where: {
+          created_at: { inDateRange: ["2025-02-01", "2025-02-28"] }
+          AND: [{ completed_at: { inDateRange: ["2025-02-01", "2025-03-15"] } }]
+        }
+      ) {
+        revenue_7d
+      }
+    }
+  }
+  ```
+
+- Selecting the `value` of the window's time dimension together with a rolling
+  window measure returns wrong values or extra rows, even next to a granularity.
+  Select one granularity instead.
 - Several conditions in one object of `OR` match when any of them does, not when
   all of them do. Put them in `AND` instead.
 - A filter can be ignored if its variable isn't set or is `null`. Set every
@@ -429,27 +489,43 @@ These queries return a wrong result without an error:
   follows the data model instead, with the measures of a cube or view before its
   dimensions. To choose the order, write `orderBy` in the query, on the cube or
   view. To sort by several cubes, select them in the order to sort by.
-- `limit: 0` is ignored, and the default row limit applies.
+- If `@include` or `@skip` leaves out every field of a time dimension, Cube still
+  groups the result by the original time. Put the directive on the time dimension
+  instead: `created_at @include(if: $byDay) { day }`.
+- If you select members of a cube or view both in a fragment and outside it, those in
+  the fragment aren't queried and come back as `null`. List the fields in the query
+  instead
+  ([#8717](https://github.com/cube-js/cube/issues/8717)).
 
 These queries fail:
 
 - `orderBy` on `cube` fails with `Cannot resolve` if the name of the cube or view
   starts with a lowercase letter. Set `orderBy` on the cube or view instead
   ([#11700](https://github.com/cube-js/cube/issues/11700)).
-- Members in a fragment inside `cube` aren't queried: they come back as `null`, or the query
-  fails. List the fields in the query instead
-  ([#8717](https://github.com/cube-js/cube/issues/8717)).
 - A time dimension with empty values: `Cannot return null for non-nullable field`.
   The status is `200`, with the message in `errors`. Filter the empty values out
   with `set: true` ([#6972](https://github.com/cube-js/cube/issues/6972)).
-- A measure that returns a time, such as `max` over a time column. The status is
-  `200`, with the message in `errors`. Use the REST (JSON) API instead
+- A granularity in a fragment inside a time dimension:
+  `Cannot return null for non-nullable field`. The status is `200`, with the message
+  in `errors`. List the granularity in the query instead
+  ([#8717](https://github.com/cube-js/cube/issues/8717)).
+- Selecting a measure that returns a time, such as `max` over a time column. The
+  status is `200`, with the message in `errors`. Use the REST (JSON) API instead
   ([#8153](https://github.com/cube-js/cube/issues/8153)).
-- A [relative date range][ref-relative-date-range], such as `"last week"`, in
-  `notInDateRange`, or in `inDateRange` inside `OR` or `AND`. Pass the first and
-  the last date instead.
-- `@include` and `@skip` with a literal `true` or `false` return `500`. Pass a
-  variable instead.
+- Selecting members of a cube or view only in fragments, including a fragment with
+  the whole cube or view. The same goes for a fragment inside a cube or view if
+  `@include` or `@skip` leaves out all the members outside it. The status is `500`.
+  List the fields in the query instead
+  ([#8717](https://github.com/cube-js/cube/issues/8717)).
+- In Cube v1.8.50 and earlier, if `@include` or `@skip` leaves out every field of one
+  cube or view, but not of the others, a query whose result has any rows returns
+  `500`. Put the directive on the cube or view instead, with a variable in `if`. To
+  keep its filters, set them in `where` on the outer
+  [`cube`](#query-several-cubes) field.
+- If `@include` or `@skip` leaves out everything inside the outer `cube` field, the
+  query returns `500` with the message
+  `Query should contain either measures, dimensions or timeDimensions`. To skip the
+  whole query, put the directive on the outer `cube` field instead.
 - A filter whose variable isn't set or is `null` can return `500`, even if the
   variable is optional. Set every variable that a filter uses.
 - A query that takes too long returns `500` with the message `Continue wait`.
@@ -464,20 +540,26 @@ These queries fail:
 [ref-cors]: /reference/core-data-apis/rest-api#cors
 [ref-websockets]: /reference/core-data-apis/rest-api#websocket-transport
 [ref-response-extensions]: /reference/core-data-apis/graphql-api/reference#response-extensions
+[ref-cube-query-args]: /reference/core-data-apis/graphql-api/reference#cubequeryargs
 [ref-filter]: /reference/core-data-apis/graphql-api/reference#filter
 [ref-no-queries-available]: /reference/core-data-apis/graphql-api/reference#no_queries_available
 [ref-api-credentials]: /admin/deployment/environments#what-each-tab-shows
 [ref-dev-mode]: /reference/configuration/environment-variables#cubejs_dev_mode
 [ref-default-api-scopes]: /reference/configuration/environment-variables#cubejs_default_api_scopes
 [ref-rest-filters]: /reference/core-data-apis/rest-api/query-format#filters-format
-[ref-relative-date-range]: /reference/core-data-apis/rest-api/query-format#relative-date-range
+[ref-rolling-window]: /reference/data-modeling/measures#rolling_window
 [ref-joins]: /docs/data-modeling/joins
+[ref-join-hints]: /docs/data-modeling/joins#join-hints
+[ref-join-alias]: /reference/data-modeling/joins#querying-members-through-an-alias
+[ref-views]: /docs/data-modeling/views
+[ref-measure-filter]: /reference/core-data-apis/rest-api/query-format#measurefilter
 [ref-mls]: /docs/data-modeling/access-control/member-level-security
 [ref-public]: /reference/data-modeling/dimensions#public
 [ref-view-includes]: /reference/data-modeling/view#includes-and-excludes
 [ref-segments]: /reference/data-modeling/segments
 [ref-custom-granularities]: /reference/data-modeling/dimensions#granularities
 [ref-default-order]: /reference/core-data-apis/queries#order
+[ref-time-zone]: /reference/core-data-apis/queries#time-zone
 [ref-compare-date-range]: /reference/core-data-apis/queries#compare-date-range-query
 [ref-total-query]: /reference/core-data-apis/queries#total-query
 [ref-metadata]: /api-reference/data/load-metadata

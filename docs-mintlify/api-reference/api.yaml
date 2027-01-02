@@ -775,18 +775,25 @@ paths:
             type: string
             format: uuid
         - in: query
+          name: historyRuns
+          schema:
+            description: >-
+              How many of the automation's earlier runs to list in each measure's `history`, up to
+              30. None by default.
+            oneOf:
+              - maximum: 30
+                type: integer
+                minimum: 0
+              - type: 'null'
+        - in: query
           name: after
           schema:
-            oneOf:
-              - type: string
-              - type: 'null'
+            type: string
         - in: query
           name: first
           schema:
-            oneOf:
-              - minimum: 1
-                type: integer
-              - type: 'null'
+            minimum: 1
+            type: integer
       responses:
         '200':
           content:
@@ -802,9 +809,10 @@ paths:
           See whether a run made something better or worse: how long its queries took and how many
           rows they returned, and how many partitions its pre-aggregations have. Each item is one
           thing the run measured, in the order it was first measured, next to the automation's
-          latest earlier run that measured the same thing. A run still in progress lists what it has
-          measured so far. Only the automation's owner, admins and roles granting
-          `AutomationsManage` on the deployment can read them; others get `404`.
+          latest earlier run that measured the same thing. Set `historyRuns` to also list the values
+          of the automation's earlier runs. A run still in progress lists what it has measured so
+          far. Only the automation's owner, admins and roles granting `AutomationsManage` on the
+          deployment can read them; others get `404`.
   /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/result:
     get:
       operationId: getAutomationRunResult
@@ -3341,9 +3349,9 @@ paths:
 
 
           The `security_context` selects the compiled data model under your multi-tenancy
-          configuration, and [access policies](/docs/data-modeling/data-access-policies)
-          evaluate it to decide which members are visible. The token carries it only if you can edit
-          the deployment, as [Query an environment from a
+          configuration, and [access policies](/docs/data-modeling/data-access-policies) evaluate it
+          to decide which members are visible. The token carries it only if you can edit the
+          deployment, as [Query an environment from a
           script](/admin/deployment/environments#query-an-environment-from-a-script) explains.
 
 
@@ -3358,9 +3366,9 @@ paths:
 
           With an [API key](/admin/account-billing/api-keys), the token is issued for the key's
           owner. So a personal key gets `meta-private` only if its owner has **View data model** on
-          the deployment, and access policies hide from the token whatever they hide from that
-          user. The key must be scoped to this deployment or to all deployments. A dedicated user
-          for the integration keeps what the catalog sees independent of any one person's access.
+          the deployment, and access policies hide from the token whatever they hide from that user.
+          The key must be scoped to this deployment or to all deployments. A dedicated user for the
+          integration keeps what the catalog sees independent of any one person's access.
   /api/v1/deployments/{deploymentId}/folders:
     get:
       operationId: getFolders
@@ -4595,8 +4603,8 @@ paths:
           enabled.
 
 
-          Query a branch at `<deploymentUrl>/dev-mode/{name}/cubejs-api/v1`, with the name not
-          URL-encoded. Take `deploymentUrl` from [Get
+          Query a branch at `<deploymentUrl>/dev-mode/{name}/cubejs-api/v1`, with any `/` in the
+          name left as is. Take `deploymentUrl` from [Get
           deployment](/api-reference/deployments/get-deployment).
 
 
@@ -5104,8 +5112,8 @@ paths:
         - Reports
       x-mint:
         content: >-
-          Idempotent create-or-update ("upsert") of a report keyed by its `publicId`, so a
-          CI/CD pipeline can re-apply the same definition to a deployment on every run.
+          Idempotent create-or-update ("upsert") of a report keyed by its `publicId`, so a CI/CD
+          pipeline can re-apply the same definition to a deployment on every run.
 
 
           If a report with this `publicId` exists in the deployment, it is updated with the fields
@@ -12478,6 +12486,27 @@ components:
         - maxDurationSec
         - maxCostMicrodollars
       type: object
+    AutomationRunMeasureHistoryItemResponse:
+      properties:
+        isComparable:
+          description: >-
+            Whether it was measured the same way as this run's value. Don't plot the two together
+            when `false`.
+          type: boolean
+        recordedAt:
+          format: date-time
+          type: string
+        runUuid:
+          format: uuid
+          type: string
+        value:
+          $ref: '#/components/schemas/AutomationRunMeasuredValueResponse'
+      required:
+        - runUuid
+        - recordedAt
+        - value
+        - isComparable
+      type: object
     AutomationRunMeasureResponse:
       properties:
         baseline:
@@ -12491,6 +12520,15 @@ components:
             different ways.
           oneOf:
             - type: number
+            - type: 'null'
+        history:
+          description: >-
+            The last value of each earlier run that measured it, oldest first. Empty unless
+            `historyRuns` is set.
+          oneOf:
+            - items:
+                $ref: '#/components/schemas/AutomationRunMeasureHistoryItemResponse'
+              type: array
             - type: 'null'
         key:
           description: What was measured, such as `query.duration_ms`.
@@ -12572,6 +12610,13 @@ components:
           description: The automation's latest earlier run that measured it; `null` when this is the first.
           oneOf:
             - $ref: '#/components/schemas/AutomationRunMeasurementsBaselineResponse'
+            - type: 'null'
+        hasMoreHistory:
+          description: >-
+            Whether runs older than the last `historyRuns` measured it too. `false` when
+            `historyRuns` is not set.
+          oneOf:
+            - type: boolean
             - type: 'null'
         kind:
           description: What kind of thing was measured, such as `query_result` or `pre_aggregation`.
@@ -20477,16 +20522,16 @@ components:
           type: string
         strandedPresets:
           description: >-
-            Parent control presets this write left applying nothing: the child control no longer
-            allows the value, ranking measure, granularity or member the preset sets. Present only
-            when the write left at least one that the stored draft did not.
+            Parent control presets this write left setting something the child control doesn't
+            allow: a filter value, ranking measure, granularity or member. Present only when the
+            write left at least one that the stored draft did not.
           oneOf:
             - items:
                 $ref: '#/components/schemas/StrandedPreset'
               type: array
             - type: 'null'
         strandedPresetsHasMore:
-          description: True when the write left more presets applying nothing than `strandedPresets` lists.
+          description: True when the write left more such presets than `strandedPresets` lists.
           oneOf:
             - type: boolean
             - type: 'null'
@@ -26329,16 +26374,16 @@ components:
             - type: 'null'
         strandedPresets:
           description: >-
-            Parent control presets this write left applying nothing: the child control no longer
-            allows the value, ranking measure, granularity or member the preset sets. Present only
-            when the write left at least one that the stored draft did not.
+            Parent control presets this write left setting something the child control doesn't
+            allow: a filter value, ranking measure, granularity or member. Present only when the
+            write left at least one that the stored draft did not.
           oneOf:
             - items:
                 $ref: '#/components/schemas/StrandedPreset'
               type: array
             - type: 'null'
         strandedPresetsHasMore:
-          description: True when the write left more presets applying nothing than `strandedPresets` lists.
+          description: True when the write left more such presets than `strandedPresets` lists.
           oneOf:
             - type: boolean
             - type: 'null'

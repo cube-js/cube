@@ -9,6 +9,24 @@ rss: true
 
 Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client-libraries) lists the Platform API changes it ships.
 
+<Update label="2026-12-31" description="v0.46.0" tags={["Added","Changed","Fixed"]}>
+  ### Added
+
+  - `historyRuns` on [`GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/measurements`](/api-reference/automations/compare-what-an-automation-run-measured-with-earlier-runs): how many of the automation's earlier runs to list for each measure, from 0 to 30. Without it, or with 0, the response has no history.
+    - `history` on `AutomationRunMeasureResponse`: the last value of each earlier run that measured it, oldest first. New schema: `AutomationRunMeasureHistoryItemResponse`. Don't plot an item next to this run's value when its `isComparable` is `false`: the two were measured in different ways.
+    - `hasMoreHistory` on `AutomationRunMeasurementsResponse`: whether runs older than the last `historyRuns` measured it too.
+
+  ### Changed
+
+  - [`GET /api/v1/deployments/{deploymentId}/env-vars`](/api-reference/env-variables/list-environment-variables-including-the-database-connection-settings) returns `[ENCRYPTED]` for variables whose name contains `PRESTO_HEADERS`, such as `CUBEJS_DB_PRESTO_HEADERS`. Before, it returned their values, which can include gateway credentials.
+  - **BREAKING (TypeScript):** `first` and `after` on `GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/measurements` no longer accept `null`. Leave them out instead.
+
+  ### Fixed
+
+  - [`GET /api/v1/deployments/{deploymentId}/environments`](/api-reference/environments/get-deployment-environments) returns the REST URL of a branch environment with any `/` in the branch name left as is. Before, it was encoded as `%2F`.
+  - The description of [`GET /api/v1/deployments/{deploymentId}/queryable-branches`](/api-reference/environments/list-the-branches-the-caller-can-query-now) now says to leave `/` in a branch name as is in the URL.
+</Update>
+
 <Update label="2026-12-28" description="v0.45.0" tags={["Added","Fixed"]}>
   ### Added
 
@@ -127,7 +145,7 @@ Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client
   - `rowTotalsSort` on `PivotItems` / `PivotItemsInput`: orders a pivot's rows by one measure's row total, with `measure` and `direction` (`ASC` or `DESC`). With several row dimensions, only the innermost one is sorted, inside its parent. Rows without a total go last. It's ignored while `showRowTotals` is off, `columns` or `rows` is empty, or the measure isn't in the pivot. New schemas: `RowTotalsSort`, `RowTotalsSortInput`.
   - `in_week` and `not_in_week` dashboard filter operators, next to the month, quarter and year ones.
   - `canDownloadData` on `Deployment`: whether the caller may download data from the deployment. Only [`GET /api/v1/deployments/{deploymentId}`](/api-reference/deployments/get-deployment) returns it, and never to an embed session.
-  - `strandedPresets` and `strandedPresetsHasMore` on `WorkbookDashboard` and `JsonConfigFile`, returned by [`PUT /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard`](/api-reference/workbooks/save-the-dashboard-draft) and [`PATCH …/dashboard/file`](/api-reference/workbooks/replace-text-in-the-dashboard-draft): the Parent control presets that the write left applying nothing, because the child control no longer allows what the preset sets. The write still succeeds. New schema: `StrandedPreset`.
+  - `strandedPresets` and `strandedPresetsHasMore` on `WorkbookDashboard` and `JsonConfigFile`, returned by [`PUT /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard`](/api-reference/workbooks/save-the-dashboard-draft) and [`PATCH …/dashboard/file`](/api-reference/workbooks/replace-text-in-the-dashboard-draft): the Parent control presets that the write left setting something the child control doesn't allow. The write still succeeds. New schema: `StrandedPreset`.
 
   ### Changed
 

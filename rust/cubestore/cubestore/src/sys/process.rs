@@ -37,6 +37,21 @@ pub fn die_with_parent(parent_pid: u64) {
     }
 }
 
+/// Sets the nice level of the calling thread alone: Linux has one for each thread.
+#[cfg(target_os = "linux")]
+pub fn renice_thread(level: i32) {
+    // SAFETY: takes numbers only, and 0 stands for the calling thread.
+    if unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, level) } != 0 {
+        let error = std::io::Error::last_os_error();
+        log::warn!("Can't set the nice level of a thread: {}", error);
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn renice_thread(_level: i32) {
+    // nop
+}
+
 #[cfg(any(not(feature = "process-cleanup"), not(target_os = "linux")))]
 pub fn die_with_parent(_parent_pid: u64) {
     // nop

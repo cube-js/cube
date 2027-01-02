@@ -665,6 +665,32 @@ describe('CubeApi cubeSql', () => {
     ).rejects.toThrow('Post-Processing Error: Cast error: Error parsing \'2026-05-01\' as timestamp');
   });
 
+  // The SQL API sends its errors with status 200, so they are found while the body is parsed
+  test.each([
+    ['a planning error', 'Error during planning: Invalid identifier \'nope\'', 'Error during planning: Invalid identifier \'nope\''],
+    ['an error chunk after the schema', cubeSqlResponseBodyWithError, 'Post-Processing Error: Cast error: Error parsing \'2026-05-01\' as timestamp'],
+  ])('should pass %s to the callback', async (_name, body, message) => {
+    vi.spyOn(HttpTransport.prototype, 'request').mockImplementation(() => ({
+      subscribe: (cb) => Promise.resolve(cb({
+        status: 200,
+        text: () => Promise.resolve(JSON.stringify({ error: body })),
+      } as any,
+      async () => undefined as any))
+    }));
+
+    const cubeApi = new CubeApi('token', {
+      apiUrl: 'http://localhost:4000/cubejs-api/v1',
+    });
+
+    const callback = vi.fn();
+    cubeApi.cubeSql('SELECT nope FROM orders', {}, callback);
+
+    await vi.waitFor(() => expect(callback).toHaveBeenCalled());
+    expect(callback).toHaveBeenCalledTimes(1);
+    expect(callback.mock.calls[0][0]).toBeInstanceOf(Error);
+    expect(callback.mock.calls[0][0].message).toBe(message);
+  });
+
   // Regression: a large result returned in a single data chunk must not be spread
   // into `rows.push(...)` — beyond ~123k elements that overflows V8's argument-count
   // limit with "RangeError: Maximum call stack size exceeded".
@@ -1317,6 +1343,173 @@ describe('CubeApi meta onlyViews', () => {
   });
 });
 
+describe('CubeApi with a token function that throws', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const query: Query = { measures: ['Orders.count'] };
+  const tokenError = new Error('no token');
+
+  const mockRequest = () => vi.spyOn(HttpTransport.prototype, 'request').mockImplementation(() => ({
+    subscribe(cb) {
+      return Promise.resolve(cb({
+        status: 200,
+        text: () => Promise.resolve(JSON.stringify(DescriptiveQueryResponse)),
+      } as any, () => this.subscribe(cb)));
+    }
+  }));
+
+  const createApi = (token: () => Promise<string>, pollInterval = 0.01) => new CubeApi(token, {
+    apiUrl: 'http://localhost:4000/cubejs-api/v1',
+    pollInterval,
+  });
+
+  test.each<[string, (api: CubeApi, callback: any) => any]>([
+    ['load', (api, callback) => api.load(query, {}, callback)],
+    ['sql', (api, callback) => api.sql(query, {}, callback)],
+    ['meta', (api, callback) => api.meta({}, callback)],
+    ['dryRun', (api, callback) => api.dryRun(query, {}, callback)],
+    ['cubeSql', (api, callback) => api.cubeSql('SELECT 1', {}, callback)],
+  ])('%s passes the error to the callback once and sends no request', async (_name, run) => {
+    const request = mockRequest();
+    const callback = vi.fn();
+    const { unsubscribe } = run(createApi(async () => { throw tokenError; }), callback);
+
+    await vi.waitFor(() => expect(callback).toHaveBeenCalled());
+    await unsubscribe();
+    expect(callback.mock.calls).toEqual([[tokenError]]);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  test('load without a callback rejects with the error', async () => {
+    mockRequest();
+    await expect(createApi(async () => { throw tokenError; }).load(query)).rejects.toBe(tokenError);
+  });
+
+  test('load does not report the error of a superseded request', async () => {
+    mockRequest();
+    const mutexObj = {};
+    const superseded = vi.fn();
+    const callback = vi.fn();
+    const api = createApi(async () => { throw tokenError; });
+    api.load(query, { mutexObj, mutexKey: 'query' }, superseded);
+    api.load(query, { mutexObj, mutexKey: 'query' }, callback);
+
+    await vi.waitFor(() => expect(callback).toHaveBeenCalledWith(tokenError));
+    expect(superseded).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['rejects', () => vi.fn(async () => 'token').mockRejectedValueOnce(tokenError)],
+    ['throws synchronously', () => vi.fn(async () => 'token').mockImplementationOnce(() => { throw tokenError; })],
+  ])('subscribe tries again on the next poll when the first call %s', async (_name, createToken) => {
+    mockRequest();
+    const token = createToken();
+    const callback = vi.fn();
+    const subscription = createApi(token).subscribe(query, {}, callback);
+
+    await vi.waitFor(() => expect(callback.mock.calls.length).toBeGreaterThanOrEqual(2));
+    await subscription.unsubscribe();
+    expect(callback.mock.calls[0]).toEqual([tokenError]);
+    expect(callback.mock.calls[1]).toEqual([null, expect.any(ResultSet)]);
+  });
+
+  test('subscribe reports the error of a later call, keeps the result and goes on polling', async () => {
+    mockRequest();
+    const token = vi.fn(async () => 'token')
+      .mockResolvedValueOnce('token')
+      .mockResolvedValueOnce('token')
+      .mockRejectedValueOnce(tokenError);
+    const callback = vi.fn();
+    const subscription = createApi(token).subscribe(query, {}, callback);
+
+    await vi.waitFor(() => expect(callback.mock.calls.length).toBeGreaterThanOrEqual(4));
+    await subscription.unsubscribe();
+    expect(callback.mock.calls.slice(0, 4)).toEqual([
+      [null, expect.any(ResultSet)],
+      [tokenError],
+      [null, expect.any(ResultSet)],
+      [null, expect.any(ResultSet)],
+    ]);
+  });
+
+  test('unsubscribe during the first call of the token function stops the subscription', async () => {
+    const request = mockRequest();
+    let failToken: (e: Error) => void = () => undefined;
+    const token = vi.fn(() => new Promise<string>((_resolve, reject) => { failToken = reject; }));
+    const callback = vi.fn();
+    const unsubscribed = createApi(token).subscribe(query, {}, callback).unsubscribe();
+
+    failToken(tokenError);
+    await unsubscribed;
+    expect(callback).not.toHaveBeenCalled();
+    expect(token).toHaveBeenCalledTimes(1);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  test('unsubscribe in the callback of a later token error stops further calls', async () => {
+    mockRequest();
+    const token = vi.fn(async () => 'token')
+      .mockResolvedValueOnce('token')
+      .mockResolvedValueOnce('token')
+      .mockRejectedValueOnce(tokenError);
+    const calls: unknown[] = [];
+    let unsubscribed: Promise<void> | undefined;
+    const subscription = createApi(token).subscribe(query, {}, (error) => {
+      calls.push(error);
+      if (error) {
+        unsubscribed = subscription.unsubscribe();
+      }
+    });
+
+    await vi.waitFor(() => expect(unsubscribed).toBeDefined());
+    await unsubscribed;
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(calls).toEqual([null, tokenError]);
+  });
+
+  test('a subscription superseded while it waits to retry sends no request', async () => {
+    const request = mockRequest();
+    const mutexObj: Record<string, unknown> = {};
+    const token = vi.fn(async () => 'token').mockRejectedValueOnce(tokenError);
+    const callback = vi.fn(() => { mutexObj.query = 'newer'; });
+    // Superseded right after the callback, so the wait has to start first
+    createApi(token).subscribe(query, { mutexObj, mutexKey: 'query' }, () => { setTimeout(callback, 0); });
+
+    await vi.waitFor(() => expect(callback).toHaveBeenCalledTimes(1), { interval: 1 });
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(token).toHaveBeenCalledTimes(1);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  test('unsubscribe while the token is pending sends no request once it arrives', async () => {
+    const request = mockRequest();
+    let resolveToken: (token: string) => void = () => undefined;
+    const callback = vi.fn();
+    const unsubscribed = createApi(() => new Promise<string>(resolve => { resolveToken = resolve; }))
+      .subscribe(query, {}, callback)
+      .unsubscribe();
+
+    resolveToken('token');
+    await unsubscribed;
+    expect(callback).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  test('unsubscribe stops the retries without waiting for the next poll', async () => {
+    const request = mockRequest();
+    const token = vi.fn(async () => { throw tokenError; });
+    const callback = vi.fn();
+    const subscription = createApi(token, 60).subscribe(query, {}, callback);
+
+    await vi.waitFor(() => expect(callback).toHaveBeenCalledTimes(1));
+    await subscription.unsubscribe();
+    expect(token).toHaveBeenCalledTimes(1);
+    expect(request).not.toHaveBeenCalled();
+  });
+});
+
 describe('CubeApi Mutex Cancellation', () => {
   afterEach(() => {
     vi.clearAllMocks();
@@ -1394,5 +1587,66 @@ describe('CubeApi Mutex Cancellation', () => {
     await expect(
       cubeApi.load(DescriptiveQueryRequest as Query, { mutexObj, mutexKey: 'key' })
     ).rejects.toThrow(RequestError);
+  });
+});
+
+describe('CubeApi subscribe with a token function', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const query: Query = { measures: ['Orders.count'] };
+
+  const createTokenFunction = () => {
+    let calls = 0;
+    return vi.fn(async () => `T${++calls}`);
+  };
+
+  test('every request over HTTP carries a new token', async () => {
+    const tokens: (string | undefined)[] = [];
+    vi.spyOn(HttpTransport.prototype, 'request').mockImplementation(function request(this: HttpTransport) {
+      const send = (cb: any): Promise<any> => {
+        tokens.push(this.authorization);
+        return Promise.resolve(cb({
+          status: 200,
+          text: () => Promise.resolve(JSON.stringify(DescriptiveQueryResponse)),
+        }, () => send(cb)));
+      };
+      return { subscribe: send };
+    });
+
+    const subscription = new CubeApi(createTokenFunction(), {
+      apiUrl: 'http://localhost:4000/cubejs-api/v1',
+      pollInterval: 0.01,
+    }).subscribe(query, {}, vi.fn());
+
+    await vi.waitFor(() => expect(tokens.length).toBeGreaterThanOrEqual(4));
+    await subscription.unsubscribe();
+    expect(tokens.slice(0, 4)).toEqual(['T1', 'T2', 'T3', 'T4']);
+  });
+
+  test('the first result over a persistent connection does not change its token', async () => {
+    const token = createTokenFunction();
+    const transport = {
+      authorization: undefined,
+      request: () => ({
+        // Sends one result, then waits for the next one
+        subscribe: (cb: any) => Promise.resolve(cb({
+          status: 200,
+          text: () => Promise.resolve(JSON.stringify(DescriptiveQueryResponse)),
+        }, () => new Promise(() => undefined))),
+        unsubscribe: async () => undefined,
+      }),
+    };
+    const callback = vi.fn();
+    const subscription = new CubeApi(token, {
+      apiUrl: 'ws://localhost:4000',
+      transport: transport as any,
+    }).subscribe(query, {}, callback);
+
+    await vi.waitFor(() => expect(callback).toHaveBeenCalledWith(null, expect.any(ResultSet)));
+    await subscription.unsubscribe();
+    expect(token).toHaveBeenCalledTimes(1);
+    expect(transport.authorization).toBe('T1');
   });
 });

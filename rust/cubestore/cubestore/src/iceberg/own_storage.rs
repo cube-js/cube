@@ -1,14 +1,14 @@
 //! Iceberg tables in the storage that Cube Store keeps its own files in.
 
 use crate::iceberg::client_storage::ClientStorage;
+use crate::iceberg::storage::open_client;
 use crate::metastore::source::IcebergCatalogSettings;
 use crate::remotefs::{ExtendedRemoteFs, IcebergAccess, IcebergLocation};
 use crate::CubeError;
 use async_trait::async_trait;
 use bytes::Bytes;
-use iceberg::io::{FileRead, Storage, StorageConfig, StorageFactory};
+use iceberg::io::{FileRead, Storage};
 use iceberg::{Error, ErrorKind, Result};
-use iceberg_storage_opendal::OpenDalResolvingStorageFactory;
 use parking_lot::Mutex;
 use std::fmt;
 use std::ops::Range;
@@ -83,10 +83,7 @@ impl OwnStorage {
             return Ok(storage.clone());
         }
         let storage: Arc<dyn Storage> = match &location.access {
-            IcebergAccess::Properties(properties) => {
-                let config = StorageConfig::from_props(properties.clone());
-                OpenDalResolvingStorageFactory::new().build(&config)?
-            }
+            IcebergAccess::Properties(properties) => open_client(properties.clone())?,
             IcebergAccess::Client(client) => Arc::new(ClientStorage::new(client.clone())),
         };
         *opened = Some((location, storage.clone()));

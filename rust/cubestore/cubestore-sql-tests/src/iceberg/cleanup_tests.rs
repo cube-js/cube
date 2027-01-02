@@ -950,14 +950,11 @@ async fn execute_while(
     call: &str,
     others: impl Future<Output = ()>,
 ) -> Vec<(String, i64)> {
-    let commits = lake.server.delayed_commits();
-    lake.server.delay_commits(Duration::from_secs(3));
-    let others = async {
-        while lake.server.delayed_commits() == commits {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-        lake.server.delay_commits(Duration::ZERO);
+    let mut held = lake.server.hold_commit();
+    let others = async move {
+        held.arrived().await;
         others.await;
+        drop(held);
     };
     tokio::join!(execute(service, table, call), others).0
 }
@@ -1273,19 +1270,18 @@ pub async fn iceberg_optimize_busy_table(service: Box<dyn SqlClient>) -> TestRes
         for n in 0..8 {
             files.extend(lake.append(name, vec![longs(n * 10..n * 10 + 10)]).await);
         }
+        let mut held = Some(lake.server.hold_commit());
         let others = async {
             for position in 0..commits {
-                let before = lake.server.delayed_commits();
-                lake.server.delay_commits(Duration::from_secs(2));
-                while lake.server.delayed_commits() == before {
-                    tokio::time::sleep(Duration::from_millis(10)).await;
-                }
-                lake.server.delay_commits(Duration::ZERO);
+                held.as_mut().unwrap().arrived().await;
                 if of_all {
                     lake.delete_position_of_all(name, position).await;
                 } else {
                     lake.delete_positions(name, &files[0], vec![position]).await;
                 }
+                // Holds the next commit before this one goes on.
+                let is_last = position + 1 == commits;
+                held = (!is_last).then(|| lake.server.hold_commit());
             }
         };
         let (merged, _) = tokio::join!(execute(service, &table, "optimize"), others);

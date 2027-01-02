@@ -113,6 +113,8 @@ export class WebSocketConnection {
 
   protected readonly maxMessageSize: number;
 
+  protected readonly heartBeatInterval: number = 5000;
+
   protected currentConnectionTry: number;
 
   protected webSocket: CubeStoreWebSocket | null = null;
@@ -212,7 +214,7 @@ export class WebSocketConnection {
               }
             });
           }
-        }, 5000);
+        }, this.heartBeatInterval);
 
         webSocket.teardown = () => clearInterval(pingInterval);
 
@@ -524,7 +526,7 @@ export class WebSocketConnection {
     return this.webSocket!.readyPromise;
   }
 
-  private retryWaitTime() {
+  protected retryWaitTime(): number {
     return 1000 * (this.currentConnectionTry + 1);
   }
 

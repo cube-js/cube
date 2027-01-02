@@ -213,42 +213,70 @@ export class HttpTransport implements ITransport<Response> {
 
     let controller: AbortController | undefined;
     let actualSignal: AbortSignal | undefined = signal || this.signal;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
     if (!actualSignal && effectiveFetchTimeout) {
       controller = new AbortController();
       actualSignal = controller.signal;
-      setTimeout(() => controller?.abort(), effectiveFetchTimeout);
+      timeoutId = setTimeout(() => controller?.abort(), effectiveFetchTimeout);
+    }
+
+    // A pending timer keeps a Node.js process alive, so clear it once the stream ends or the
+    // reader stops, and abort the request this method started. An unread body is cancelled in
+    // responseChunks, whoever owns the signal.
+    const release = () => {
+      if (timeoutId !== undefined) {
+        clearTimeout(timeoutId);
+        timeoutId = undefined;
+      }
+      controller?.abort();
+    };
+
+    const openStream = async () => {
+      const response = await fetch(url, {
+        method: requestMethod,
+        headers: {
+          Authorization: this.authorization,
+          'x-request-id': baseRequestId || 'stream-request',
+          ...this.headers,
+          ...(requestMethod === 'POST' ? { 'Content-Type': 'application/json' } : {}),
+        } as HeadersInit,
+        credentials: this.credentials,
+        body: requestMethod === 'POST' ? JSON.stringify(params || {}) : null,
+        signal: actualSignal,
+      });
+
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => undefined);
+        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+      }
+
+      if (!response.body) {
+        throw new Error('No response body available for streaming');
+      }
+
+      return response;
+    };
+
+    async function* chunksUntilEnd(response: Response): AsyncIterable<Uint8Array> {
+      try {
+        yield* responseChunks(response);
+      } finally {
+        release();
+      }
     }
 
     return {
       stream: async () => {
-        const response = await fetch(url, {
-          method: requestMethod,
-          headers: {
-            Authorization: this.authorization,
-            'x-request-id': baseRequestId || 'stream-request',
-            ...this.headers,
-            ...(requestMethod === 'POST' ? { 'Content-Type': 'application/json' } : {}),
-          } as HeadersInit,
-          credentials: this.credentials,
-          body: requestMethod === 'POST' ? JSON.stringify(params || {}) : null,
-          signal: actualSignal,
-        });
-
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+        try {
+          return chunksUntilEnd(await openStream());
+        } catch (error) {
+          release();
+          throw error;
         }
-
-        if (!response.body) {
-          throw new Error('No response body available for streaming');
-        }
-
-        return responseChunks(response);
       },
       unsubscribe: async () => {
-        if (controller) {
-          controller.abort();
-        }
+        release();
       },
     };
   }

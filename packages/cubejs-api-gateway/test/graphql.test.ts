@@ -419,6 +419,145 @@ describe('GraphQL Schema', () => {
     });
   });
 
+  describe('limit and offset', () => {
+    const loadedQueries: any[] = [];
+    const app = express();
+
+    app.use('/graphql', jsonParser, (req: any, res: any) => graphqlHTTP({
+      schema: makeSchema(metaConfig),
+      context: {
+        req,
+        res,
+        apiGateway: {
+          async load({ query, res: response }) {
+            loadedQueries.push(query);
+            response({ query, annotation: {}, data: [] });
+          },
+        },
+      },
+    })(req, res));
+
+    const loadQuery = async (args: string) => {
+      loadedQueries.length = 0;
+      const res = await request(app)
+        .post('/graphql')
+        .set('Content-Type', 'application/json')
+        .send(gqlQuery(`query CubeQuery { cube${args} { orders { count } } }`));
+
+      expect(res.body.errors).toBeUndefined();
+      expect(loadedQueries).toHaveLength(1);
+      return loadedQueries[0];
+    };
+
+    it('passes limit: 0 and offset: 0 to the query', async () => {
+      const query = await loadQuery('(limit: 0, offset: 0)');
+      expect(query.limit).toBe(0);
+      expect(query.offset).toBe(0);
+    });
+
+    it('leaves limit and offset out when they are not set', async () => {
+      const query = await loadQuery('');
+      expect(query).not.toHaveProperty('limit');
+      expect(query).not.toHaveProperty('offset');
+    });
+  });
+
+  describe('cubes without selected members', () => {
+    const loadedQueries: any[] = [];
+
+    const sendQuery = (cubes: any[], data: any[], selection: string) => {
+      loadedQueries.length = 0;
+
+      const app = express();
+      app.use('/graphql', jsonParser, (req: any, res: any) => graphqlHTTP({
+        schema: makeSchema(cubes),
+        context: {
+          req,
+          res,
+          apiGateway: {
+            async load({ query, res: response }) {
+              loadedQueries.push(query);
+              response({ query, annotation: { measures: {}, dimensions: {}, timeDimensions: {} }, data });
+            },
+          },
+        },
+      })(req, res));
+
+      return request(app)
+        .post('/graphql')
+        .set('Content-Type', 'application/json')
+        .send(JSON.stringify({
+          query: `{ cube { ${selection} } }`,
+        }));
+    };
+
+    it.each([
+      ['@include', 'users { city @include(if: false) count @include(if: false) }'],
+      ['@skip', 'users { city @skip(if: true) }'],
+      ['a directive on a time dimension', 'users { createdAt @include(if: false) { day } }'],
+    ])('returns an empty object when %s leaves out every member', async (_name, users) => {
+      const { status, body } = await sendQuery(
+        metaConfig,
+        [{ 'Orders.count': 4 }, { 'Orders.count': 5 }],
+        `orders { count } ${users}`
+      );
+
+      expect(body).toEqual({
+        data: {
+          cube: [
+            { orders: { count: '4' }, users: {} },
+            { orders: { count: '5' }, users: {} },
+          ],
+        },
+      });
+      expect(status).toBe(200);
+      expect(loadedQueries).toEqual([{ measures: ['Orders.count'] }]);
+    });
+
+    it('returns an empty object for a cube in snake_case', async () => {
+      const { body } = await sendQuery(
+        metaConfigSnakeCase,
+        [{ 'orders.count': 4 }],
+        'orders { count } users { city @include(if: false) }'
+      );
+
+      expect(body).toEqual({ data: { cube: [{ orders: { count: '4' }, users: {} }] } });
+    });
+
+    it('returns __typename when it is the only field of a cube', async () => {
+      const { body } = await sendQuery(
+        metaConfig,
+        [{ 'Orders.count': 4 }],
+        'orders { count } users { __typename city @include(if: false) }'
+      );
+
+      expect(body).toEqual({
+        data: { cube: [{ orders: { count: '4' }, users: { __typename: 'UsersMembers' } }] },
+      });
+    });
+
+    it('leaves out a cube with a directive of its own', async () => {
+      const { body } = await sendQuery(
+        metaConfig,
+        [{ 'Orders.count': 4 }],
+        'orders { count } users @include(if: false) { city }'
+      );
+
+      expect(body).toEqual({ data: { cube: [{ orders: { count: '4' } }] } });
+    });
+
+    // Members in a fragment aren't loaded, so an object of nulls would hide that they're missing
+    it('still fails when the members of a cube are in a fragment', async () => {
+      const { body } = await sendQuery(
+        metaConfig,
+        [{ 'Orders.count': 4 }],
+        'orders { count } users { ... on UsersMembers { city } }'
+      );
+
+      expect(body.errors[0].message).toBe('Cannot return null for non-nullable field Result.users.');
+    });
+  });
+
   describe('without queryable members', () => {
     const queryField = (cubes: any[]) => {
       const fields = (makeSchema(cubes).getQueryType() as GraphQLObjectType).getFields();
@@ -460,6 +599,148 @@ describe('getJsonQueryFromGraphQLQuery', () => {
     expect(getJsonQueryFromGraphQLQuery(commented, metaConfig)).toEqual({
       measures: ['Orders.count'],
     });
+  });
+
+  describe('inDateRange filters', () => {
+    const march = ['2025-03-01', '2025-03-31'];
+    const april = ['2025-04-01', '2025-04-30'];
+    const metaWithTimes = [
+      {
+        config: {
+          name: 'Orders',
+          measures: [
+            { name: 'Orders.count', type: 'number', isVisible: true },
+            { name: 'Orders.lastCompletedAt', type: 'time', isVisible: true },
+          ],
+          dimensions: [
+            { name: 'Orders.createdAt', type: 'time', isVisible: true },
+            { name: 'Orders.completedAt', type: 'time', isVisible: true },
+          ],
+        },
+      },
+      metaConfig[1],
+    ];
+
+    it('applies a range on another time dimension than the selected one', () => {
+      expect(getJsonQueryFromGraphQLQuery(`{
+        cube {
+          orders(where: { completedAt: { inDateRange: ["2025-03-01", "2025-03-31"] } }) {
+            count
+            createdAt { day }
+          }
+        }
+      }`, metaWithTimes)).toEqual({
+        measures: ['Orders.count'],
+        timeDimensions: [
+          { dimension: 'Orders.createdAt', granularity: 'day' },
+          { dimension: 'Orders.completedAt', dateRange: march },
+        ],
+      });
+    });
+
+    it('applies ranges on the selected time dimension and on another one', () => {
+      expect(getJsonQueryFromGraphQLQuery(`{
+        cube {
+          orders(where: {
+            createdAt: { inDateRange: ["2025-04-01", "2025-04-30"] }
+            completedAt: { inDateRange: ["2025-03-01", "2025-03-31"] }
+          }) {
+            count
+            createdAt { day month }
+          }
+        }
+      }`, metaWithTimes)).toEqual({
+        measures: ['Orders.count'],
+        timeDimensions: [
+          { dimension: 'Orders.createdAt', granularity: 'day', dateRange: april },
+          { dimension: 'Orders.createdAt', granularity: 'month', dateRange: april },
+          { dimension: 'Orders.completedAt', dateRange: march },
+        ],
+      });
+    });
+
+    it('applies ranges of every cube, whatever the order of the cubes', () => {
+      expect(getJsonQueryFromGraphQLQuery(`{
+        cube(where: { users: { createdAt: { inDateRange: ["2025-03-01", "2025-03-31"] } } }) {
+          orders(where: { completedAt: { inDateRange: ["2025-04-01", "2025-04-30"] } }) {
+            count
+            createdAt { day }
+          }
+          users {
+            createdAt { month }
+          }
+        }
+      }`, metaWithTimes)).toEqual({
+        measures: ['Orders.count'],
+        timeDimensions: [
+          { dimension: 'Orders.createdAt', granularity: 'day' },
+          { dimension: 'Users.createdAt', granularity: 'month', dateRange: march },
+          { dimension: 'Orders.completedAt', dateRange: april },
+        ],
+      });
+    });
+
+    it('keeps a range on a time measure as a filter', () => {
+      expect(getJsonQueryFromGraphQLQuery(`{
+        cube {
+          orders(where: { lastCompletedAt: { inDateRange: ["2025-03-01", "2025-03-31"] } }) {
+            count
+            createdAt { day }
+          }
+        }
+      }`, metaWithTimes)).toEqual({
+        measures: ['Orders.count'],
+        timeDimensions: [{ dimension: 'Orders.createdAt', granularity: 'day' }],
+        filters: [{ member: 'Orders.lastCompletedAt', operator: 'inDateRange', values: march }],
+      });
+    });
+
+    it('passes a relative range as a string in a time dimension and as an array in a filter', () => {
+      expect(getJsonQueryFromGraphQLQuery(`{
+        cube {
+          orders(where: {
+            createdAt: { inDateRange: "last month" }
+            lastCompletedAt: { inDateRange: "last week" }
+            completedAt: { notInDateRange: "yesterday" }
+            OR: [{ completedAt: { inDateRange: ["last year"] } }]
+          }) {
+            count
+            createdAt { day }
+          }
+        }
+      }`, metaWithTimes)).toEqual({
+        measures: ['Orders.count'],
+        timeDimensions: [{ dimension: 'Orders.createdAt', granularity: 'day', dateRange: 'last month' }],
+        filters: [
+          { member: 'Orders.lastCompletedAt', operator: 'inDateRange', values: ['last week'] },
+          { member: 'Orders.completedAt', operator: 'notInDateRange', values: ['yesterday'] },
+          { or: [{ member: 'Orders.completedAt', operator: 'inDateRange', values: ['last year'] }] },
+        ],
+      });
+    });
+  });
+
+  it.each([
+    ['@include(if: true)', true],
+    ['@include(if: false)', false],
+    ['@skip(if: true)', false],
+    ['@skip(if: false)', true],
+  ])('applies %s the same way with a literal as with a variable', (directive, selected) => {
+    const expected = {
+      measures: ['Orders.count'],
+      ...(selected && { dimensions: ['Orders.status'] }),
+    };
+    const literal = directive.includes('true');
+
+    expect(getJsonQueryFromGraphQLQuery(
+      `{ cube { orders { count status ${directive} } } }`,
+      metaConfig
+    )).toEqual(expected);
+    expect(getJsonQueryFromGraphQLQuery(
+      `query ($flag: Boolean!) { cube { orders { count status ${directive.replace(/true|false/, () => '$flag')} } } }`,
+      metaConfig,
+      { flag: literal }
+    )).toEqual(expected);
   });
 
   it('accepts a query wrapped in an array', () => {

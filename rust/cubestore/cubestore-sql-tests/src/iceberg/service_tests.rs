@@ -4,8 +4,8 @@ use super::hive_table_tests::iceberg_hive_tables;
 use super::lake::Lake;
 use super::s3_server::S3Server;
 use super::tests::{
-    create_orders, create_sales, first_join, keep_stages, long, longs, plan, query, query_error,
-    scanned, spilled, stage_splits, stage_tasks, string, TestResult, SALES_OF_A_KIND,
+    create_orders, create_sales, create_wide, first_join, keep_stages, long, longs, plan, query,
+    query_error, scanned, spilled, stage_splits, stage_tasks, string, TestResult, SALES_OF_A_KIND,
 };
 use crate::rows::rows;
 use crate::{BasicSqlClient, SqlClient};
@@ -224,7 +224,7 @@ async fn late_writes_are_cleaned_up() {
         let lake = Lake::connect(&service).await;
         create_orders(&lake).await;
 
-        lake.server.delay_commits(Duration::from_secs(20));
+        let late = lake.server.hold_commit();
         let sql = "CREATE TABLE lake.db.late AS SELECT * FROM lake.db.orders";
         let message = query_error(&service, sql).await;
         assert!(message.contains("in 5 seconds"), "{}", message);
@@ -233,12 +233,9 @@ async fn late_writes_are_cleaned_up() {
         assert!(message.contains("not found"), "{}", message);
 
         // Rows that others added in the meantime are kept.
-        let commits = lake.server.delayed_commits();
+        let mut later = lake.server.hold_commit();
         let others = async {
-            while lake.server.delayed_commits() == commits {
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-            lake.server.delay_commits(Duration::ZERO);
+            later.arrived().await;
             query(
                 &service,
                 "INSERT INTO lake.db.late SELECT * FROM lake.db.orders LIMIT 1",
@@ -249,6 +246,7 @@ async fn late_writes_are_cleaned_up() {
         assert!(message.contains("was kept"), "{}", message);
         let rows = query(&service, "SELECT * FROM lake.db.late").await;
         assert_eq!(rows.len(), 1);
+        drop((late, later));
         Ok(())
     })
     .await;
@@ -414,26 +412,6 @@ async fn breaking_proxy(
         }
     });
     (tasks, broken)
-}
-
-/// Creates `lake.db.wide` of `files` files with 40,000 texts of 200 bytes that don't compress. Those
-/// of a file sort after those of the files before it.
-async fn create_wide(lake: &Lake, files: u64) {
-    lake.create_table("wide", vec![("text", string())], None)
-        .await;
-    let mut state = 1u64;
-    let mut word = || {
-        state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
-        format!("{:0>20}", state)
-    };
-    for file in 0..files {
-        let text = (0..40_000).map(|_| {
-            let words = (0..10).map(|_| word()).collect::<String>();
-            format!("{:0>3}{}", file, &words[3..])
-        });
-        let text = Arc::new(StringArray::from_iter_values(text));
-        lake.append("wide", vec![text]).await;
-    }
 }
 
 /// Runs a test on a router whose only worker listens on `port + 1`. The router keeps its metastore

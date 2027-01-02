@@ -9,9 +9,9 @@ mod plan;
 mod spool;
 mod store;
 
-pub use key::hash;
+pub use key::{hash, split_key};
 pub use materialize::{MaterializeExec, Shared, SharedRuns, StageTask};
 pub use parts::{DividedSplits, KeptParts, TaskParts};
 pub use plan::materialize_stages;
-pub use spool::SpoolSpace;
+pub use spool::{Spool, SpoolReader, SpoolSpace};
 pub use store::{is_missing_file, KeptFile, StageStore};

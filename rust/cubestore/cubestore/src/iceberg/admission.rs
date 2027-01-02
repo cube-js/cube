@@ -1,8 +1,8 @@
 //! Queues queries until the memory they are likely to need is free. Queries that run together share
 //! one memory limit, so too many of them would all go to disk or fail.
 
-use crate::iceberg::distributed::iceberg_scan;
-use crate::iceberg::stages::MaterializeExec;
+use crate::iceberg::distributed::{iceberg_scan, NeededPlaces, Places, Turn};
+use crate::iceberg::stages::{split_key, KeptFile, MaterializeExec, StageTask};
 use crate::CubeError;
 use datafusion::arrow::datatypes::Schema;
 use datafusion::physical_plan::aggregates::AggregateExec;
@@ -13,9 +13,12 @@ use datafusion::physical_plan::sorts::sort::SortExec;
 use datafusion::physical_plan::statistics::{StatisticsArgs, StatisticsContext};
 use datafusion::physical_plan::{ExecutionPlan, InputOrderMode};
 use datafusion_distributed::{DistributedLeafExec, NetworkBoundaryExt};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::time::Instant;
+use url::Url;
 
 /// Shares that the memory limit is divided into.
 const SHARES: u32 = 1024;
@@ -40,8 +43,40 @@ pub struct Admission {
 
 /// The place of a query among the running ones, until it is dropped.
 pub struct Admitted {
-    _shares: OwnedSemaphorePermit,
-    _write_shares: Option<OwnedSemaphorePermit>,
+    /// Workers that have a place for it.
+    workers: Vec<Url>,
+    /// Whether it has a part of the memory that queries share.
+    shares_memory: bool,
+    _places: Option<Places>,
+    _permits: Vec<OwnedSemaphorePermit>,
+}
+
+impl Admitted {
+    pub fn on_workers(workers: Vec<Url>, places: Option<Places>) -> Self {
+        Self {
+            workers,
+            shares_memory: false,
+            _places: places,
+            _permits: Vec::new(),
+        }
+    }
+
+    pub fn workers(&self) -> &[Url] {
+        &self.workers
+    }
+
+    /// Whether a query can run with another plan and keep its place.
+    pub fn covers(&self, needed: &NeededPlaces) -> bool {
+        (self.shares_memory || !needed.shares_memory)
+            && needed.workers.iter().all(|url| self.workers.contains(url))
+    }
+
+    /// Adds a part of the memory.
+    pub fn with(mut self, memory: Admitted) -> Self {
+        self.shares_memory |= memory.shares_memory;
+        self._permits.extend(memory._permits);
+        self
+    }
 }
 
 impl Admission {
@@ -60,14 +95,16 @@ impl Admission {
         is_write: bool,
     ) -> Result<Admitted, CubeError> {
         let shares = self.shares(needed_memory(plan));
-        let write_shares = if is_write {
-            Some(acquire(&self.write_shares, shares).await?)
-        } else {
-            None
-        };
+        let mut permits = Vec::with_capacity(2);
+        if is_write {
+            permits.push(acquire(&self.write_shares, shares).await?);
+        }
+        permits.push(acquire(&self.shares, shares).await?);
         Ok(Admitted {
-            _shares: acquire(&self.shares, shares).await?,
-            _write_shares: write_shares,
+            workers: Vec::new(),
+            shares_memory: true,
+            _places: None,
+            _permits: permits,
         })
     }
 
@@ -92,9 +129,22 @@ async fn acquire(
 
 /// Estimates the bytes that the steps of a plan hold together on one node.
 fn needed_memory(plan: &Arc<dyn ExecutionPlan>) -> usize {
+    measure_plan(plan).held
+}
+
+pub fn turn_of(plan: &Arc<dyn ExecutionPlan>, arrived: Instant, max_delay: Duration) -> Turn {
+    Turn::new(arrived, scanned_bytes(plan), max_delay)
+}
+
+/// Estimates the bytes that a plan reads from tables on all nodes.
+fn scanned_bytes(plan: &Arc<dyn ExecutionPlan>) -> usize {
+    measure_plan(plan).read
+}
+
+fn measure_plan(plan: &Arc<dyn ExecutionPlan>) -> Measure {
     let mut shared = HashMap::new();
     find_shared(plan.as_ref(), &mut shared);
-    measure(plan.as_ref(), 1, &StatisticsContext::new(), &mut shared).held
+    measure(plan.as_ref(), 1, &StatisticsContext::new(), &mut shared)
 }
 
 /// A stage whose result others read.
@@ -121,7 +171,85 @@ fn find_shared<'a>(plan: &'a dyn ExecutionPlan, found: &mut SharedStages<'a>) {
 struct Measure {
     /// Bytes that come from tables below a step. Statistics may be missing or be far too high.
     scanned: usize,
+    /// The part of `scanned` that these steps read themselves, so not from a stage that others run.
+    read: usize,
     held: usize,
+}
+
+impl Measure {
+    fn table(scanned: usize) -> Self {
+        Measure {
+            scanned,
+            read: scanned,
+            held: 0,
+        }
+    }
+}
+
+/// What a stage reads if it takes a part of its result from files. `read` is for all of its input.
+fn read_without_kept(stage: &MaterializeExec, read: usize) -> usize {
+    let tasks = stage.tasks();
+    let kept_parts = || {
+        let parts = tasks.iter().filter_map(|task| task.parts.as_ref());
+        parts.flat_map(|parts| &parts.kept)
+    };
+    let kept_tasks = tasks.iter().filter(|task| task.kept.is_some()).count();
+    if kept_tasks == 0 && kept_parts().next().is_none() {
+        return read;
+    }
+    let mut own = OwnInput::default();
+    let keys = kept_parts().flat_map(|parts| &parts.splits);
+    own.find(stage, &keys.map(String::as_str).collect());
+    let mut skipped = 0.0;
+    if own.bytes > 0 {
+        skipped += own.kept_bytes as f64 / own.bytes as f64;
+    }
+    // Tasks divide the files evenly. A task that runs needs all tasks of the stages below.
+    if !own.has_stages {
+        skipped += kept_tasks as f64 / tasks.len() as f64;
+    }
+    let file_of = |task: &StageTask| task.kept.map(|size| (task.key.clone(), size));
+    let mut files = tasks.iter().filter_map(file_of).collect::<HashMap<_, _>>();
+    let part_file = |file: &KeptFile| (file.key.clone(), file.size);
+    files.extend(kept_parts().map(|parts| part_file(&parts.file)));
+    let files = usize::try_from(files.values().sum::<u64>()).unwrap_or(usize::MAX);
+    let left = (read as f64 * (1.0 - skipped).max(0.0)) as usize;
+    left.saturating_add(files.saturating_mul(DECODED_SIZE))
+        .min(read)
+}
+
+/// What a stage gets without its network boundaries.
+#[derive(Default)]
+struct OwnInput {
+    /// Size of the files that it scans.
+    bytes: u64,
+    /// The part of `bytes` whose results are kept.
+    kept_bytes: u64,
+    has_stages: bool,
+}
+
+impl OwnInput {
+    fn find(&mut self, plan: &dyn ExecutionPlan, kept: &HashSet<&str>) {
+        if let Some(leaf) = plan.downcast_ref::<DistributedLeafExec>() {
+            return self.find(leaf.original().as_ref(), kept);
+        }
+        if plan.as_network_boundary().is_some() {
+            self.has_stages = true;
+            return;
+        }
+        if let Some((_, splits)) = iceberg_scan(plan) {
+            self.bytes += splits.total_size();
+            if !kept.is_empty() {
+                let splits = splits.groups().iter().flatten();
+                let is_kept = |key: String| kept.contains(key.as_str());
+                let splits = splits.filter(|split| split_key(split).is_ok_and(is_kept));
+                self.kept_bytes += splits.map(|split| split.length()).sum::<u64>();
+            }
+        }
+        for input in plan.children() {
+            self.find(input.as_ref(), kept);
+        }
+    }
 }
 
 /// `nodes` divide the work of the step.
@@ -137,13 +265,13 @@ fn measure<'a>(
     if let Some((_, splits)) = iceberg_scan(plan) {
         let files = usize::try_from(splits.total_size()).unwrap_or(usize::MAX);
         let scanned = size(plan, files.saturating_mul(DECODED_SIZE), statistics);
-        return Measure { scanned, held: 0 };
+        return Measure::table(scanned);
     }
     if let Some(kept) = plan.downcast_ref::<MaterializeExec>() {
         if let Some(size) = kept.kept_size() {
             let files = usize::try_from(size).unwrap_or(usize::MAX);
             let scanned = files.saturating_mul(DECODED_SIZE);
-            return Measure { scanned, held: 0 };
+            return Measure::table(scanned);
         }
     }
     let stage = plan.downcast_ref::<MaterializeExec>();
@@ -158,11 +286,14 @@ fn measure<'a>(
             Some(SharedStage::Scanned(scanned)) => *scanned,
             None => 0,
         };
-        return Measure { scanned, held: 0 };
+        return Measure {
+            scanned,
+            ..Measure::default()
+        };
     }
     if plan.children().is_empty() {
         let scanned = known_size(plan, statistics).unwrap_or(0);
-        return Measure { scanned, held: 0 };
+        return Measure::table(scanned);
     }
     let input_nodes = match plan.as_network_boundary() {
         Some(boundary) => boundary.input_stage().task_count().max(1),
@@ -183,6 +314,13 @@ fn measure<'a>(
     let scanned = inputs
         .iter()
         .fold(0usize, |sum, (_, m)| sum.saturating_add(m.scanned));
+    let read = inputs
+        .iter()
+        .fold(0usize, |sum, (_, m)| sum.saturating_add(m.read));
+    let read = match stage {
+        Some(stage) => read_without_kept(stage, read),
+        None => read,
+    };
     let own = if let Some(join) = plan.downcast_ref::<HashJoinExec>() {
         match join.partition_mode() {
             // Every node has all of the build side.
@@ -213,7 +351,11 @@ fn measure<'a>(
     let held = inputs
         .iter()
         .fold(own, |sum, (_, m)| sum.saturating_add(m.held));
-    Measure { scanned, held }
+    Measure {
+        scanned,
+        read,
+        held,
+    }
 }
 
 fn row_size(schema: &Schema) -> usize {
@@ -236,9 +378,12 @@ fn known_size(plan: &dyn ExecutionPlan, statistics: &StatisticsContext) -> Optio
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::iceberg::stages::{Shared, StageTask};
+    use crate::iceberg::scan::IcebergScan;
+    use crate::iceberg::splits::{tests::file, IcebergSplits};
+    use crate::iceberg::stages::{KeptParts, Shared, TaskParts};
     use datafusion::arrow::array::{ArrayRef, Int64Array, RecordBatch};
     use datafusion::arrow::datatypes::{DataType, Field};
+    use datafusion::datasource::source::DataSourceExec;
     use datafusion::datasource::MemTable;
     use datafusion::execution::SessionStateBuilder;
     use datafusion::physical_expr::expressions::Column;
@@ -251,6 +396,8 @@ mod tests {
         ScaleUpLeafNodeEventResponse, SessionStateBuilderExt, WorkerResolver,
     };
     use futures::FutureExt;
+    use iceberg::arrow::ArrowReaderBuilder;
+    use iceberg::io::FileIO;
     use url::Url;
 
     const LIMIT: usize = SHARES as usize;
@@ -358,11 +505,74 @@ mod tests {
             let stage = MaterializeExec::new(input.clone(), tasks.to_vec(), None);
             let order = PhysicalSortExpr::new_default(Arc::new(Column::new("n", 0)));
             let sort = SortExec::new([order].into(), Arc::new(stage));
-            needed_memory(&(Arc::new(sort) as Arc<dyn ExecutionPlan>))
+            let sort = Arc::new(sort) as Arc<dyn ExecutionPlan>;
+            assert_eq!(scanned_bytes(&sort), needed_memory(&sort));
+            needed_memory(&sort)
         };
         assert_eq!(needed([Some(1000), Some(500)]), 1500 * DECODED_SIZE);
         // The input tells how much there is if a task has to run.
         assert_eq!(needed([Some(1000), None]), 0);
+    }
+
+    #[tokio::test]
+    async fn kept_parts_of_a_stage_are_not_read() {
+        const SIZE: u64 = 1 << 20;
+        let files = ["a", "b", "c", "d"].map(|path| file(path, SIZE, None));
+        let keys = files.each_ref().map(|file| split_key(file).unwrap());
+        let groups = files.map(|file| vec![file]).to_vec();
+        let io = FileIO::new_with_memory();
+        let runtime = iceberg::Runtime::try_current().unwrap();
+        let scan = DataSourceExec::from_data_source(IcebergScan::new(
+            &SessionConfig::new(),
+            Arc::new(Schema::new(vec![Field::new("n", DataType::Int64, true)])),
+            io.clone(),
+            ArrowReaderBuilder::new(io, runtime),
+            Arc::new(IcebergSplits::from_groups(groups)),
+        ));
+        let measure = |tasks: [(Option<u64>, &[String]); 2]| {
+            let tasks = tasks
+                .into_iter()
+                .enumerate()
+                .map(|(index, (kept, splits))| {
+                    let kept_parts = KeptParts {
+                        file: KeptFile {
+                            key: "parts".to_string(),
+                            run_id: String::new(),
+                            size: 100,
+                        },
+                        splits: splits.to_vec(),
+                    };
+                    StageTask {
+                        key: index.to_string(),
+                        run_id: String::new(),
+                        inputs: String::new(),
+                        kept,
+                        is_wanted: false,
+                        parts: Some(TaskParts {
+                            steps: String::new(),
+                            kept: Vec::from_iter((!splits.is_empty()).then_some(kept_parts)),
+                        }),
+                        can_keep: true,
+                        shared: None,
+                    }
+                });
+            let stage = MaterializeExec::new(scan.clone(), tasks.collect(), None);
+            let stage = Arc::new(stage) as Arc<dyn ExecutionPlan>;
+            measure_plan(&stage)
+        };
+        let split = SIZE as usize * DECODED_SIZE;
+        let result = 100 * DECODED_SIZE;
+        assert_eq!(measure([(None, &[]), (None, &[])]).read, 4 * split);
+        // Both tasks take their results from the same file.
+        let parts = measure([(None, &keys[..2]), (None, &keys[2..3])]);
+        assert_eq!(parts.read, split + result);
+        assert_eq!(parts.scanned, 4 * split);
+        assert_eq!(
+            measure([(Some(100), &[]), (None, &[])]).read,
+            2 * split + result
+        );
+        let both = measure([(Some(100), &[]), (None, &keys[2..3])]);
+        assert_eq!(both.read, split + 2 * result);
     }
 
     #[test]
@@ -399,6 +609,14 @@ mod tests {
         let [first, second] = readers;
         let union = UnionExec::try_new(vec![first, runs, second]).unwrap();
         assert_eq!(needed_memory(&union), 2 * 1000 * DECODED_SIZE);
+        // The tables are read once.
+        assert_eq!(scanned_bytes(&union), 1000 * DECODED_SIZE);
+        // A short query that comes a bit later goes before one that reads 4 GiB.
+        let long = stage(empty.clone(), Some(1 << 30), None);
+        let (now, max) = (Instant::now(), Duration::from_secs(60));
+        let due = |plan, seconds| turn_of(plan, now + Duration::from_secs(seconds), max).due;
+        assert!(due(&union, 39) < due(&long, 0));
+        assert!(due(&union, 41) > due(&long, 0));
         // Its stage isn't in the plan.
         assert_eq!(
             needed_memory(&sort(stage(empty, None, Some(("b", true))))),

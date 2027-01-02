@@ -267,7 +267,9 @@ export async function runEnvironment(
     store,
     ...(data ? { data } : {}),
     stop: async () => {
-      await environment.down({ timeout: 30 * 1000 });
+      // Cube Store doesn't stop on SIGTERM, so every suite would wait for the whole timeout. Not 0:
+      // testcontainers leaves it out, and Docker Compose then waits for 10 seconds.
+      await environment.down({ timeout: 1000 });
       if (cliEnv) {
         await cliEnv.down();
       }

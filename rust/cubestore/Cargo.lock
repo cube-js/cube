@@ -2352,6 +2352,8 @@ dependencies = [
  "hive_metastore",
  "http 1.6.0",
  "http-auth-basic",
+ "http-body 1.1.0",
+ "http-body-util",
  "humansize",
  "hyper-util",
  "iceberg",

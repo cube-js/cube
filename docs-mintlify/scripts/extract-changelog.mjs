@@ -110,6 +110,27 @@ for (const r of releases) {
   r.body = r.body.map((l) => l.replaceAll('](https://docs.cube.dev/', '](/'));
 }
 
+// Corrections to released entries, matching the PROP_PROSE ones in extract-api.mjs.
+// Fail closed so a reworded source entry never ships uncorrected.
+const ENTRY_PROSE = [
+  // A listed preset can still change its filter: it sets the values that are allowed, or empties
+  // the filter when none is.
+  ['0.40.0', "left applying nothing, because the child control no longer allows what the preset sets.",
+    "left setting something the child control doesn't allow."],
+];
+for (const [version, from, to] of ENTRY_PROSE) {
+  const body = releases.find((r) => r.version === version)?.body ?? [];
+  const i = body.findIndex((l) => l.includes(from));
+  if (i === -1) {
+    console.error(
+      `Aborting: ENTRY_PROSE no longer matches v${version}: "${from}"\n` +
+        'Update the correction, or drop it if the source entry is now right.'
+    );
+    process.exit(1);
+  }
+  body[i] = body[i].replace(from, to);
+}
+
 // Names a Platform API reader can't use: server controller names, the console's
 // GraphQL API, feature flags. Fail closed so a leak in the source never ships.
 // Public uses of GraphQL pass: the query history `apiType` value, and a link to Cube's GraphQL API docs.

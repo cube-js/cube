@@ -11,6 +11,7 @@ on:
       - '.github/workflows/rust-cubestore-tests.yml'
       - '.github/actions/find-artifact/**'
       - '.github/actions/cubestore-deps.sh'
+      - '.github/actions/cubestore-opt-level.sh'
       - '.github/actions/cubestore-image-deps/**'
       - '.github/actions/deps-archive.sh'
       - '.github/actions/cubestore-windows-tools/**'
@@ -31,30 +32,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Not a step of the test job: it builds only metadata, which the tests can't reuse
-  check:
-    name: Check
-    runs-on: ubuntu-22.04
-    timeout-minutes: 60
-    container:
-      image: cubejs/rust-builder:trixie-llvm-22
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-      - name: Install Rust
-        uses: actions-rust-lang/setup-rust-toolchain@v1
-        with:
-          toolchain: nightly-2026-11-07
-          # override: true # this is by default on
-          rustflags: ""
-          components: rustfmt
-      - name: Run cargo fmt
-        run: cargo fmt --check
-        working-directory: rust/cubestore
-      - name: Run cargo check
-        run: cargo check --benches --profile test
-        working-directory: rust/cubestore
-
   debian:
     uses: ./.github/workflows/rust-cubestore-tests.yml
     permissions:
@@ -73,8 +50,8 @@ jobs:
       contents: read
       actions: read # find and download dependencies from earlier runs
     with:
-      # PRs only check that Cube Store builds and links there. cubestore_linux keeps full optimization here,
-      # and rust-cubestore-master.yml and publish.yml keep it for these targets.
+      # PRs only check that Cube Store builds and links there. cubestore_linux keeps full optimization here for
+      # one target, and rust-cubestore-master.yml and publish.yml keep it for all.
       opt-level: 0
 
   cubestore_linux:
@@ -82,3 +59,5 @@ jobs:
     permissions:
       contents: read
       actions: read # find and download dependencies from earlier runs
+    with:
+      opt-level: 0 # see cubestore above

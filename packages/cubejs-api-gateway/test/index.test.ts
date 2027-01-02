@@ -5,7 +5,7 @@ import express from 'express';
 // eslint-disable-next-line import/no-extraneous-dependencies
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
-import { testLogger } from '@cubejs-backend/shared';
+import { QueryAlias, testLogger } from '@cubejs-backend/shared';
 import { redactSqlLiterals } from '@cubejs-backend/native';
 
 import * as console from 'console';
@@ -932,6 +932,58 @@ describe('API Gateway', () => {
           dimensions: ['compareDateRange'],
         },
       });
+    });
+
+    test('multi query reports a slow result in the top-level slowQuery', async () => {
+      class SlowSecondQueryAdapterApi extends AdapterApiMock {
+        protected calls = 0;
+
+        public async executeQuery(query) {
+          const result = await super.executeQuery(query);
+          this.calls += 1;
+
+          // Only one of the queries is served stale, as when one was too slow
+          return this.calls === 2 ? { ...result, slowQuery: true } : result;
+        }
+      }
+
+      const { app } = await createApiGateway(new SlowSecondQueryAdapterApi());
+
+      const res = await request(app)
+        .get(`/cubejs-api/v1/load?${searchParams.toString()}`)
+        .set('Content-type', 'application/json')
+        .set('Authorization', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.t-IDcSemACt8x4iTMCda8Yhe3iZaWbvV5XKSTbuAn0M')
+        .expect(200);
+
+      expect(res.body.results.map((r: { slowQuery: boolean }) => r.slowQuery)).toEqual([false, true]);
+      expect(res.body.slowQuery).toBe(true);
+    });
+
+    test('query with a total reports a slow total query in slowQuery', async () => {
+      class SlowTotalQueryAdapterApi extends AdapterApiMock {
+        protected calls = 0;
+
+        public async executeQuery(query) {
+          const result = await super.executeQuery(query);
+          this.calls += 1;
+
+          // The total query runs second. Only its result is served stale, as when it was too slow
+          return this.calls === 2
+            ? { data: [{ foo__bar: 42, [QueryAlias.TOTAL_COUNT]: '101' }], slowQuery: true }
+            : result;
+        }
+      }
+
+      const { app } = await createApiGateway(new SlowTotalQueryAdapterApi());
+
+      const res = await request(app)
+        .get('/cubejs-api/v1/load')
+        .query({ query: JSON.stringify({ measures: ['Foo.bar'], total: true }) })
+        .set('Authorization', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.t-IDcSemACt8x4iTMCda8Yhe3iZaWbvV5XKSTbuAn0M')
+        .expect(200);
+
+      expect(res.body.total).toBe(101);
+      expect(res.body.slowQuery).toBe(true);
     });
 
     test('multi query without a flag', async () => {

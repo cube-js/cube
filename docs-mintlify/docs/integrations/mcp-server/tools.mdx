@@ -1,10 +1,11 @@
 ---
 title: Tools
-description: Reference of the Cube MCP server's tools for chat, queries, dashboards, automation runs, data model editing and pre-aggregations, with their permissions, annotations and timeouts.
+description: Reference of the Cube MCP server's tools for chat, queries, dashboards, automation runs, Usage Analytics, data model editing and pre-aggregations, with their permissions, annotations and timeouts.
 ---
 
 The MCP server offers AI clients a set of tools: they ask the agent questions, query
-views, build dashboards, check automation runs, and edit and publish the data model.
+views, build dashboards, check automation runs, see how your account uses Cube, and edit
+and publish the data model.
 
 Every tool runs as the signed-in user. Queries respect the same
 [permissions][ref-roles] as the rest of Cube, including row-level security. Which tools a
@@ -29,7 +30,8 @@ The tables below give each tool's annotation under **Access**:
 - **Destructive — prompts:** changes or deletes something that exists, or publishes it.
 
 One write tool, `commit_data_model_changes`, can publish to the deploy branch without a
-prompt if the deployment allows direct commits to that branch. See
+prompt if the deployment allows direct commits to that branch and the client doesn't
+support [confirmation forms](#confirm-publishing-in-a-form). See
 [How model edits stay safe](#how-model-edits-stay-safe).
 
 ## Select a deployment and agent
@@ -284,6 +286,11 @@ with `onprogress` and `resetTimeoutOnProgress`, keeps waiting for the result. `c
 for them. [This Node.js example][ref-node-timeout] sets 10 minutes for `chat`.
 `load_query_results` can need up to 15 minutes when the query has period comparisons, but
 the single endpoint cuts it at [10 minutes](#limitations).
+
+In a client that supports confirmation forms, `merge_to_default_branch` waits for you to
+[answer the form](#confirm-publishing-in-a-form), and so does `commit_data_model_changes`
+when it commits to the deploy branch. You have 4 minutes to answer, so set the client's
+request timeout to 5 minutes or more for these calls.
 
 Cube pings each open session stream every 30 seconds, so an idle session stays open while
 the client answers the pings.
@@ -674,6 +681,35 @@ you need **Access chat history** on the deployment, even for a run of your own a
 If that person shares the run's chat with you, you can read the result without it, but not
 the transcript. **View all automations** and **Manage all automations** don't replace it.
 
+## Usage Analytics
+
+<Note>
+
+Available on [Premium and above plans](https://cube.dev/pricing).
+
+</Note>
+
+These tools read your account's [Usage Analytics][ref-usage-analytics]: how people, API
+clients and AI features use Cube, and what that costs. They're offered only to admins. A
+custom role with **View Usage Analytics** isn't enough.
+
+| Tool | Description | Access |
+| --- | --- | --- |
+| `describe_usage_analytics` | Lists the Usage Analytics [views][ref-usage-analytics-views], with the name, title and description of each. Pass `view` to get one view's measures and dimensions. | Read-only |
+| `query_usage_analytics` | Queries one view by measures, dimensions, time dimensions and filters. Returns 100 rows by default; pass `limit` to get up to 1,000. `hasMore: true` means more rows match: narrow the query, or pass `offset` to read on. | Read-only |
+
+For example, ask your client:
+
+> Who used AI the most in Cube last month, and what did it cost?
+
+Both tools cover the whole account, so they take no `deploymentId`, and
+[**Limit available deployments**][ref-deployment-access] doesn't narrow them. Dates are in
+UTC unless the query sets `timezone`. A query that doesn't finish in 40 seconds fails: try
+again, or narrow it, for example to a shorter date range.
+
+The tools don't return your current [credit balance][ref-credit-balance] or your
+[budgets][ref-budgets].
+
 ## Data model editing
 
 These tools read and edit the data model's source files. They're offered only to users
@@ -725,14 +761,17 @@ These rules keep a client's edits off production until you publish them:
   that isn't a dev branch.
 - **Merging to the deploy branch prompts.** `merge_to_default_branch`, which publishes a
   committed branch, is annotated destructive, so clients that honor annotations ask you to
-  confirm it. In a client that supports MCP elicitation, the part of MCP that lets a server ask the
-  user for input, Cube also asks you to confirm in a form.
+  confirm it. In a client that supports
+  [confirmation forms](#confirm-publishing-in-a-form), Cube also shows you one. A client that
+  does neither can call the tool without asking you. If you don't want that,
+  [disable](/docs/integrations/mcp-server#3-disable-tools) it.
 - **Deploy-branch writes are checked on each call.** A role with **Edit data model on dev
-  branches** sees all these tools, but `merge_to_default_branch` and `commit_data_model_changes`
-  with `confirmPublishToDefaultBranch` fail for it.
+  branches** sees the editing and publishing tools, but `merge_to_default_branch` fails for
+  it, and so does `commit_data_model_changes` when it would commit to the deploy branch.
 
 <Warning>
 
+In a client that doesn't show [confirmation forms](#confirm-publishing-in-a-form),
 `commit_data_model_changes` can publish to the deploy branch without a prompt when **Allow
 direct commits to this branch** is on in the deployment's
 [production branch settings][ref-production-branch-settings]. It's off by default, and
@@ -740,14 +779,41 @@ keeping it off rules this out. If you need it on,
 [disable](/docs/integrations/mcp-server#3-disable-tools) `commit_data_model_changes`, or give
 users **Edit data model on dev branches** instead of **Edit data model**.
 
-With the setting on, you can commit a dev branch that was created from the deploy branch
-straight to it. In a client that supports MCP elicitation, Cube first asks you to confirm in
-the same form as a merge. In other clients, the call only has to set
-`confirmPublishToDefaultBranch`. The tool isn't annotated destructive, so the client may run
-it without asking you. Only the tool's own description stands in the way: it tells the client
-to set the flag only when you explicitly ask, and never to retry a refusal on its own.
+With the setting on, such a client can commit a dev branch that was created from the deploy
+branch straight to it by setting `confirmPublishToDefaultBranch`. The tool isn't annotated
+destructive, so the client may run it without asking you. Only the tool's own description
+stands in the way: it tells the client to set the flag only when you explicitly ask, and
+never to retry a refusal on its own.
 
 </Warning>
+
+#### Confirm publishing in a form
+
+In a client that supports MCP elicitation, the part of MCP that lets a server ask the user
+for input, Cube shows you a form before `merge_to_default_branch` publishes, and before
+`commit_data_model_changes` commits to the deploy branch. The form names the deployment, the
+branch, the commit and up to 10 of the changed files. The client can't skip it by setting
+`confirmPublishToDefaultBranch`.
+
+{/* TODO: video — confirming a publish from an MCP client in a form (GTM-98) */}
+
+When Cube shows the form, these two tools publish only if you accept it. They publish nothing
+if:
+
+- you decline or close the form;
+- you don't answer within 4 minutes;
+- the client disconnects or cancels the call before you answer. The MCP TypeScript SDK cancels
+  it after 60 seconds by default, so [raise the client's request timeout](#timeouts);
+- the branch you're publishing changes while the form is open: someone commits to it or, if
+  it's a dev branch, saves a file on it. Review the new changes, then publish again.
+
+If the client stops waiting after you accept, Cube can still publish. Before you try again,
+check the deploy branch's latest commits with `get_data_model_history`.
+
+A client that declines forms by itself, for example because it runs without a user, can't
+publish with these tools. If you write such a client, leave the elicitation capability out
+of its `initialize` request: Cube then shows no form. A client that supports only
+elicitation by URL shows no form and works like one without elicitation.
 
 ## Committing and publishing changes
 
@@ -782,8 +848,10 @@ These match the **Commit** and **Publish to …** actions and the branch picker 
    `commit_to_new_branch` as `newBranchName`.
 4. Call `merge_to_default_branch` with the same branch to merge it into the deploy branch.
    The deployment's deploy mode decides [when the change goes live](#when-a-change-goes-live).
-   The merge deletes the merged branch from Cube, and no tool reverts it. If the deploy
-   branch takes changes only through a pull request, the merge fails:
+   In a client that supports confirmation forms, nothing is published until you
+   [accept the form](#confirm-publishing-in-a-form). The merge deletes the merged branch from
+   Cube, and no tool reverts it. If the deploy branch takes changes only through a pull
+   request, the merge fails:
    [open one in Cube or in your Git repository][ref-pull-request-required] instead.
 
 If an edit isn't working out, call `discard_data_model_changes` instead of committing.
@@ -866,6 +934,10 @@ pre-aggregations, writes through the export bucket, so each build has a cost.
 
 [ref-node-timeout]: /docs/integrations/mcp-server/api-keys#call-the-mcp-server
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-usage-analytics]: /admin/monitoring/usage-analytics
+[ref-usage-analytics-views]: /admin/monitoring/usage-analytics#build-your-own-dashboards
+[ref-credit-balance]: /admin/account-billing/billing#credits-and-limits
+[ref-budgets]: /admin/account-billing/budgets
 [ref-row-limit]: /docs/data-modeling/configuration#maximum-row-limit
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-deployment-permissions]: /admin/users-and-permissions/custom-roles#deployment-permissions

@@ -157,6 +157,79 @@ on **Rows**.
 To change the order of measures, drag them within **Measures** on the **Pivot**
 tab.
 
+### Add a calculated field
+
+Add a calculated field to show a number your data model doesn't have, such as
+revenue per order. It's computed from the view's measures, including ones that aren't
+in the exploration.
+
+{/* TODO: video — calculated fields in Cube for Excel and Cube for Sheets (GTM-435) */}
+
+1. In the member list, click the *fx* button (**Add calculated field**) next to the
+   view's name.
+2. Enter a **Name** and an **Expression**. Put each measure inside `MEASURE()`. To
+   browse the functions, click **Insert function**.
+3. Click **Add**. The field joins **Measures**.
+
+For example, to show revenue per order:
+
+```sql
+MEASURE(orders_view.revenue) / NULLIF(MEASURE(orders_view.count), 0)
+```
+
+{/* TODO: screenshot — Add calculated field panel with a name and an expression filled in */}
+
+To change the expression, hover over the field in the member list, open its **⋮**
+menu and click **Edit**. To compare a measure with an earlier period, use [Compare
+periods](#compare-a-measure-with-an-earlier-period) instead of an expression.
+
+For what calculated fields can't do, sorting included, see [Limitations](#limitations).
+
+### Group a dimension's values
+
+Group a dimension's values to report on fewer, broader categories.
+
+To group the values of a text or true/false dimension, open its **⋮** menu in the member
+list and click **Group values…**. For a number dimension, click **Create bins…**. For how
+to define them, see [Bins and value groups][ref-value-groups]. You can't sort by them on
+the **Limit & Order** tab. See [Limitations](#limitations).
+
+{/* TODO: screenshot — Group values panel of a text dimension with one group added */}
+
+### Compare a measure with an earlier period
+
+Compare a measure with an earlier period to see how it changed, such as month over
+month or year over year.
+
+{/* TODO: video — comparing a measure with an earlier period (GTM-425) */}
+
+To compare every period, add a time dimension at day, week, month, quarter or year
+granularity. To compare one period as a whole, keep every time dimension
+out of **Rows** and **Columns**, and [filter][ref-filtering] on whole days with both a
+start and an end, such as last month.
+
+On the **Pivot** tab, click the calculator icon on the measure, then pick a period
+under **Compare periods**. **Previous period** is the period right before. In a
+monthly table, that's the month before. With only a date filter, it's the range of the
+same length right before the filter's range, such as the month before for a filter on
+one calendar month. For a range that grows, such as month to date, see the [limitations
+of period comparisons][ref-comparing-limitations].
+The other periods on offer
+[depend on the granularity, or on the length of the date range][ref-comparing-periods].
+
+Each comparison adds three columns next to the measure: the earlier value, the
+difference and the % change. For limits on comparing, sorting
+and totals, see [Limitations](#limitations).
+
+{/* TODO: screenshot — Compare periods submenu of a measure on the Pivot tab, next to the three comparison columns on the sheet */}
+
+To remove one of the columns, click **×** on its chip under the measure. To remove the
+whole comparison, pick its period under **Compare periods** again.
+
+An earlier value can be [empty for several reasons][ref-empty-values], such as a first
+period with nothing before it. If a row limit cut off the row it comes from, raise the
+limit on the **Limit & Order** tab.
+
 ### Column totals
 
 To add a bold **Total** row at the bottom of the exploration, turn on **Column
@@ -171,8 +244,11 @@ an average totals to the average over the whole result, and a count-distinct to
 the distinct count. Totals cover the query's full result, even with a row limit.
 Dimension filters apply to totals, but measure filters don't, so a total also
 includes the groups a measure filter hides.
-[Calculations][ref-calculated-fields] based on window functions, such as running
-totals, get no total, the same as in Cube [workbook totals][ref-workbook-totals].
+[Calculations][ref-calculated-fields] based on window functions, such as **Running
+total** and **% of total**, get no total. **% of row total** and **% of column total**
+get one, unless the exploration has a measure filter. They show each value as a share of
+its row's or column's total, and you'll find them in the menu of a measure's calculator
+icon. For what else gets no total, see [Limitations](#limitations).
 
 <Frame>
   <img src="https://static.cube.dev/docs/integrations/google-sheets/column-totals-v2.png" alt="Display tab of the Cube for Sheets pane with Column totals on, next to a pivot of orders by status and gender that ends with a bold Total row" />
@@ -193,6 +269,20 @@ of the whole result.
 <Frame>
   <img src="https://static.cube.dev/docs/integrations/google-sheets/row-totals-v2.png" alt="Display tab of the Cube for Sheets pane with Row totals on, next to a pivot of orders by status and gender with a bold Total column on the right" />
 </Frame>
+
+### Rank rows by their total
+
+To put the rows with the largest or smallest totals first, turn on [**Row
+totals**](#row-totals) on the **Display** tab, then set **Sort by total** to **Largest
+first** or **Smallest first**. This needs a dimension on **Rows** and
+another one on **Columns**.
+
+Only the rows on the sheet are ranked, so a row limit can leave out a row with a larger
+total. With several measures, pick the one to rank by in **Sort measure**. For what you
+can't rank by, see [Limitations](#limitations). With several dimensions on **Rows**,
+only the last one is ranked, inside each group of the others.
+
+{/* TODO: screenshot — Display tab with Row totals on and Sort by total set to Largest first, next to the ranked rows on the sheet */}
 
 ## Work with explorations
 
@@ -230,6 +320,9 @@ To update an exploration with fresh data, open the **⋮** menu on its row and c
 **Refresh**. This updates every placement of the exploration in the current
 spreadsheet. A placement whose data hasn't changed is left as it is.
 
+A refresh can overwrite your own notes and formulas next to the exploration without
+asking. See [Limitations](#limitations).
+
 A placement shows **Out of date** when someone edited the exploration after the
 placement was last written. Refresh it to apply the changes.
 
@@ -265,6 +358,9 @@ the top of the home. To stop the run, click **Stop** in the footer. A placement
 that fails shows the reason on its row. The run continues if you go to another
 screen in the pane.
 
+This can also overwrite your own notes and formulas next to an exploration. See
+[Limitations](#limitations).
+
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/42d085d3-18fb-4f77-be58-8f83291345d0/-/format/auto/-/quality/smart/sheets-refresh-all-run-light.png" alt="Spreadsheet home of the Cube for Sheets pane during Refresh all, with Refreshing, Queued and No changes rows and the 2 of 5 refreshed footer with Stop" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/222c5542-480c-4ba4-a72a-0a23f9ff47bd/-/format/auto/-/quality/smart/sheets-refresh-all-run-dark.png" alt="Spreadsheet home of the Cube for Sheets pane during Refresh all, with Refreshing, Queued and No changes rows and the 2 of 5 refreshed footer with Stop" />
@@ -286,6 +382,71 @@ keep first.
 <Frame>
   <img src="https://static.cube.dev/docs/integrations/google-sheets/typed-over-range-v2.png" alt="Spreadsheet home of the Cube for Sheets pane with a placed exploration whose range is red with a pencil icon, and its tooltip: Someone typed over these cells" />
 </Frame>
+
+### Duplicate an exploration
+
+To try a variation without changing the original, duplicate the exploration. Open it,
+select the cell where the copy should start, on this sheet or another one, and click
+**Duplicate to selection** in the editor's **⋮** menu. The cell must be outside the
+exploration's own range. If the copy would cover other content, the add-on asks first.
+
+The add-on saves the copy as **Copy of** and the original's name, opens it and writes it
+at the selected cell. The copy keeps the query, filters, pivot layout and display
+options, unsaved changes included. It goes into the original's folder, or into no
+folder if you can't edit the original.
+
+You can duplicate an exploration once it has been saved and placed on a sheet.
+
+### Copy a sheet with explorations
+
+When you copy a sheet within a spreadsheet, the tables on the copy still belong to the original
+sheet's explorations. The pane shows a notice while you're on the copied sheet. Until you
+choose, **Run** and **Save** are off for these tables.
+
+{/* TODO: video — making independent copies on a copied worksheet (GTM-415) */}
+
+- **To change the copy on its own,** click **Make an independent copy**, or **Make
+  independent copies** if the sheet has several tables. Each table becomes a new saved
+  exploration in the same cells.
+- **To leave the copied tables as they are,** click **Keep as is**. **Run** and
+  **Refresh** then update only the table on the original sheet, also when you change
+  the exploration while you're on the copied sheet. The notice for this sheet stays
+  hidden for 30 days in this browser.
+
+{/* TODO: screenshot — pane with the notice about a copied sheet and the Make an independent copy and Keep as is buttons */}
+
+The notice appears only for saved explorations, and only while a table on the copy still
+matches its last run. If someone edited the table's cells or refreshed the original with
+new data, or you clicked **Keep as is** earlier, [duplicate the
+exploration](#duplicate-an-exploration) onto the copied sheet
+instead. If the exploration isn't saved yet, save it before you copy the sheet.
+
+### Work with explorations on advanced queries
+
+You can place and refresh an exploration on an [advanced query][ref-advanced-queries],
+such as one with a CTE. To change the query, its filters and order included, click
+**Open in Cube** in the editor's **⋮** menu and [edit the Semantic SQL][ref-edit-sql].
+Then [save the exploration][ref-explorations] in Cube and
+[refresh it](#refresh-an-exploration) in the add-on.
+
+{/* TODO: screenshot — pane with an exploration on an advanced query open, its Pivot tab and the Open in Cube link */}
+
+These explorations get no **Total** row or column. To total a count or a sum, put a
+formula on another sheet, where a [refresh](#limitations) can't overwrite it.
+A formula covers only the rows on the sheet, and it can't total averages or distinct
+counts.
+
+Columns the query returns that aren't among the exploration's fields, such as a share
+computed in the SQL, are added too. Without a dimension on **Columns**, each
+added column gets a column of its own. With a dimension on **Columns**, it's placed by
+its type:
+
+- **Numbers** are laid out as measures. A number that's needed to tell rows apart
+  becomes a row label instead.
+- **Text, dates and true/false values** become row labels.
+
+To see which columns the query returns and where each one is laid out, run it and check
+the **Pivot** tab.
 
 ### Show applied filters on the sheet
 
@@ -436,8 +597,28 @@ Admins and anyone with the **Access chat history** permission can read them on
 
 - Google Sheets doesn't tell the add-on when you select another cell, so the cell
   address at the top of the editor can lag your selection by a couple of seconds.
-  Before you start or move an exploration, click the target button next to the
+  Before you start, move or duplicate an exploration, click the target button next to the
   address to read your selection now.
+- Comparison columns have no totals. For a **Total** row that includes them, make the
+  [comparison in a Cube workbook][ref-comparing-periods] and turn on [column
+  totals][ref-workbook-totals] there. Row totals in a workbook leave these columns out
+  too.
+- Calculated fields can't be compared with an earlier period. To compare one, define it
+  as a [measure][ref-measures] in the data model.
+- Most calculated fields you write as an expression, ratios included, show as a plain
+  number, without a currency or percent format. A sum or difference of measures that share a format keeps that
+  format. To set a format, define the field as a measure in the data model.
+- The **Limit & Order** tab doesn't list calculated fields, value groups or bins. To sort
+  by a calculated field, define it as a measure in the data model. In a pivot, you can also
+  [rank rows by their total](#rank-rows-by-their-total), except by a running
+  total, a percentage of a total or another calculation based on window functions.
+- You can't sort by a comparison column.
+- Unlike a run, a refresh from the pane's home or **Browse all explorations** doesn't
+  ask before it overwrites your own content. If it returns more rows or columns than before, it writes
+  over notes and formulas below or beside the exploration. Keep them on another sheet.
+- Explorations on advanced queries get no [**Total** row or
+  column](#work-with-explorations-on-advanced-queries), and their measures can't be
+  compared with an earlier period.
 - A placement is anchored to a fixed cell. When you insert rows or columns above or
   to the left of it, the data moves but the anchor doesn't, so the next refresh
   writes to the old cell. To fix it, open the exploration in the pane, select the
@@ -468,7 +649,15 @@ Admins and anyone with the **Access chat history** permission can read them on
 [ref-sql-api]: /reference/core-data-apis/sql-api
 [ref-config-flags]: /admin/deployment/settings#configuration-flags
 [ref-explorations]: /docs/explore-analyze/explore#saving-explorations
-[ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields
+[ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields#calculations-from-existing-measures
+[ref-comparing-limitations]: /docs/explore-analyze/workbooks/comparing-periods#limitations
+[ref-comparing-periods]: /docs/explore-analyze/workbooks/comparing-periods#adding-a-comparison
+[ref-filtering]: /docs/explore-analyze/workbooks/filtering
+[ref-value-groups]: /docs/explore-analyze/workbooks/calculated-fields#bins-and-value-groups
+[ref-empty-values]: /docs/explore-analyze/workbooks/comparing-periods#empty-values
+[ref-measures]: /docs/data-modeling/measures
+[ref-edit-sql]: /docs/explore-analyze/workbooks/semantic-sql#editing-semantic-sql-by-hand
+[ref-advanced-queries]: /docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries
 [ref-workbook-totals]: /docs/explore-analyze/workbooks/querying-data#totals
 [ref-folders]: /docs/organize-content/folders
 [ref-automations-chat]: /docs/explore-analyze/automations#manage-automations-from-chat

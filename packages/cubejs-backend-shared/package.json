@@ -28,6 +28,7 @@
     "@cubejs-backend/linter": "1.8.50",
     "@types/bytes": "^3.1.5",
     "@types/cli-progress": "^3.9.1",
+    "@types/cross-spawn": "^6.0.2",
     "@types/jest": "^29",
     "@types/node": "^22",
     "@types/node-fetch": "^2.5.8",

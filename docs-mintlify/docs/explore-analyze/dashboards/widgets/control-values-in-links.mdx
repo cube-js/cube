@@ -287,8 +287,11 @@ A filter that fills a SQL parameter [can't open cleared](#sql-parameters).
 
 The empty form is what [clearing a control][ref-clearing] writes to the link,
 except in the cases under [Limitations](#limitations).
-[Dashboard deliveries][ref-schedule-control-values] and the [Dashboard
-Agent][ref-dashboard-agent] clear a control the same way.
+[Dashboard deliveries][ref-schedule-control-values] clear a control the same way.
+So does the [Dashboard Agent][ref-dashboard-agent], except for the filters that
+[Clearing filters](/docs/explore-analyze/dashboards/dashboard-agent#clearing-filters)
+names. When you ask it to clear all the filters, it also clears filters in closed
+tabs.
 
 ## What a link carries
 

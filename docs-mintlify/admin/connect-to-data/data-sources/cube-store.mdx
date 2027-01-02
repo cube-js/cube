@@ -425,9 +425,9 @@ pre-aggregations that Cube builds from Cube Store tables.
 ## Pre-aggregation build strategies
 
 Cube Store builds pre-aggregations from its own tables and from Iceberg and Hive tables by itself.
-Depending on how much data the query reads and which nodes have it,
-[workers share the query](/docs/pre-aggregations/iceberg-query-performance#run-queries-on-workers)
-and each writes its part of the rows, or the router does all the work. In both cases, no rows pass
+In a cluster with at least two workers,
+[workers share the query](/docs/pre-aggregations/iceberg-query-performance#run-queries-on-workers),
+and each writes its part of the rows. Otherwise, the router does all the work. In both cases, no rows pass
 through Cube. This way, a large pre-aggregation needs no more memory on the Cube instance than a
 small one, and you don't need an [export bucket][ref-export-bucket]. Partitions and
 incremental refresh work as with other data sources, and so do indexes, except with
@@ -437,11 +437,14 @@ The build of one partition, or of a pre-aggregation without partitions, fails if
 than 10 minutes. Split the pre-aggregation into smaller partitions with
 [`partition_granularity`][ref-partition-granularity]. If you run Cube Store yourself, you can also raise [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout] on the
 router, together with [`CUBEJS_DB_QUERY_TIMEOUT`][ref-query-timeout] in Cube, which has the same
-default. The time that a build waits for memory counts too. If you run Cube Store yourself and builds
-time out while they wait, see
-[Set memory, disk and time limits](/docs/pre-aggregations/iceberg-query-performance#set-memory-disk-and-time-limits).
+default. The time that a build waits to start counts too. If you run Cube Store yourself and builds
+time out while they wait,
+[let workers run more of them at the same time](/docs/pre-aggregations/iceberg-query-performance#run-more-queries-at-the-same-time).
+If fewer than two workers are available,
+[raise the memory limit of the router](/docs/pre-aggregations/iceberg-query-performance#set-memory-disk-and-time-limits)
+instead.
 
-In Cube Store, these builds share the memory and disk limits of Iceberg queries, even if they
+In Cube Store, the memory and disk limits of Iceberg queries also apply to these builds, even if they
 read no Iceberg or Hive table. If a build reaches one of these limits, split the pre-aggregation into smaller
 partitions. If you run Cube Store yourself, you can also raise
 [`CUBESTORE_ICEBERG_MEMORY_LIMIT`](/reference/configuration/environment-variables#cubestore_iceberg_memory_limit)

@@ -13,6 +13,8 @@ jest.mock('@cubejs-backend/native', () => ({
 
 class TestConnection extends WebSocketConnection {
   public webSocket: WebSocketConnection['webSocket'] = null;
+
+  protected readonly heartBeatInterval = 1000;
 }
 
 const sleep = (ms: number) => new Promise(resolve => { setTimeout(resolve, ms); });
@@ -170,7 +172,7 @@ describe('Streamed results', () => {
   });
 
   it('are read to the end over a connection closed meanwhile', async () => {
-    process.env.CUBEJS_CUBESTORE_NO_HEART_BEAT_TIMEOUT = '6';
+    process.env.CUBEJS_CUBESTORE_NO_HEART_BEAT_TIMEOUT = '2';
 
     try {
       connection = new TestConnection(server.url);
@@ -185,7 +187,7 @@ describe('Streamed results', () => {
         return;
       }
 
-      const parts = [1, 2, 3, 4];
+      const parts = [1, 2, 3, 4, 5];
       const sendNext = () => {
         const part = parts.shift()!;
 
@@ -197,7 +199,7 @@ describe('Streamed results', () => {
         send(client, messageId, [part], !parts.length);
 
         if (parts.length) {
-          setTimeout(sendNext, 4000);
+          setTimeout(sendNext, 1000);
         }
       };
       sendNext();
@@ -207,8 +209,8 @@ describe('Streamed results', () => {
     await server.waitForMessages(2);
     connection.close();
 
-    // Heartbeats every 5 seconds, so the one at 10 seconds is past the timeout
-    expect(await rows).toEqual([1, 2, 3, 4]);
+    // Heartbeats every second, so the one at 3 seconds is past the timeout
+    expect(await rows).toEqual([1, 2, 3, 4, 5]);
     expect((await unanswered).message).toContain('1 message(s) still unanswered');
     await sleep(100);
     expect(connection.webSocket).toBeNull();

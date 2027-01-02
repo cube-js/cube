@@ -52,8 +52,8 @@ jobs:
         run: rustup set auto-self-update disable
         if: contains(runner.os, 'windows')
         shell: bash
-      # A new runner image is not in the hash: it brings a new OpenSSL, and only the few crates that use it are compiled again.
-      # Artifacts and no cargo cache: at 2 GB, the cache is usually evicted before the next run can use it.
+      # Reused until a setting that matters for dependencies changes: see settings_of in cubestore-deps.sh. A new runner image isn't one: it brings a
+      # new OpenSSL, and only the few crates that use it are compiled again. Artifacts and no cargo cache: at 2 GB, it's usually evicted before reuse.
       # Cargo checks what is restored and compiles what doesn't match, like a crate with a new version. If a step fails, it compiles everything.
       - name: Hash dependencies
         id: deps
@@ -61,8 +61,9 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
         run: |
-          JOB="$(git rev-parse HEAD:.github/workflows/rust-cubestore-cross.yml HEAD:.github/actions/cubestore-windows-tools)"
-          DEPS="$(./.github/actions/cubestore-deps.sh key "$TARGET" "$JOB")"
+          JOB="$(git show HEAD:.github/workflows/rust-cubestore-cross.yml)"
+          TOOLS="$(git rev-parse HEAD:.github/actions/cubestore-windows-tools)"
+          DEPS="$(./.github/actions/cubestore-deps.sh key "$TARGET" "$JOB" "$TOOLS")"
           echo "artifact=$DEPS" >> "$GITHUB_OUTPUT"
       - name: Find dependencies of an earlier build
         id: find-deps
@@ -105,19 +106,18 @@ jobs:
             echo "OPENSSL_DIR=$OPENSSL_PREFIX"
             echo "PKG_CONFIG_PATH=$OPENSSL_PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
           } >> "$GITHUB_ENV"
+      - name: Set the optimization level
+        id: opt-level
+        shell: bash
+        env:
+          OPT_LEVEL: ${{ inputs.opt-level }}
+        run: |
+          CONFIG="$(./.github/actions/cubestore-opt-level.sh "$OPT_LEVEL")"
+          echo "config=$CONFIG" >> "$GITHUB_OUTPUT"
       # Not in bash on Windows: its link.exe would hide the one of MSVC
-      # Only the crates of this repository are named, so that dependencies are the same at every level
       - name: Build with Cargo
         working-directory: rust/cubestore
-        run: >-
-          cargo build --release --target=${{ matrix.target }} -p cubestore
-          --config "profile.release.package.cubestore.opt-level=${{ inputs.opt-level }}"
-          --config "profile.release.package.cuberockstore.opt-level=${{ inputs.opt-level }}"
-          --config "profile.release.package.cubehll.opt-level=${{ inputs.opt-level }}"
-          --config "profile.release.package.cubezetasketch.opt-level=${{ inputs.opt-level }}"
-          --config "profile.release.package.cubedatasketches.opt-level=${{ inputs.opt-level }}"
-          --config "profile.release.package.cuberpc.opt-level=${{ inputs.opt-level }}"
-          --config "profile.release.package.cubeshared.opt-level=${{ inputs.opt-level }}"
+        run: cargo build --release --target=${{ matrix.target }} -p cubestore ${{ steps.opt-level.outputs.config }}
       - name: Compress binaries
         uses: svenstaro/upx-action@v3
         if: ${{ matrix.compress }}
