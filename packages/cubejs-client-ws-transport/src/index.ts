@@ -285,6 +285,12 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
   }
 
   protected sendMessage(message: any, isNewRequest: boolean = false) {
+    // A request dropped in the meantime, for example after a message that was too big, must not
+    // be sent again: nothing would receive its result
+    if (message.messageId && !this.messageIdToSubscription[message.messageId]) {
+      return;
+    }
+
     if (message.unsubscribe && this.messageQueue.find(m => m.messageId === message.unsubscribe)) {
       this.messageQueue = this.messageQueue.filter(m => m.messageId !== message.unsubscribe);
     } else {
@@ -292,15 +298,15 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
     }
 
     setTimeout(async () => {
-      if (!this.ws && !isNewRequest) {
-        // What's left in the queue is for a connection that is gone
+      if (!this.ws) {
+        // The queue can only hold an unsubscribe for a connection that is gone
         if (!Object.keys(this.messageIdToSubscription).length) {
           this.messageQueue = [];
           return;
         }
 
         // A subscription sends its message again after each result, which mustn't skip the delay
-        if (this.reconnectTimer) {
+        if (this.reconnectTimer && !isNewRequest) {
           return;
         }
       }

@@ -146,19 +146,37 @@ describe('Reconnect', () => {
     expect(transport.sockets).toBe(socketsBefore + 3);
   }, 10000);
 
-  it('does not connect again after a message that was too big', async () => {
+  it('does not send a message that was too big again, even with another request', async () => {
+    const methods: string[] = [];
     const port = await listen(0, (socket, message) => {
       if ('method' in message) {
+        methods.push(message.method);
+      }
+      if (message.method === 'subscribe') {
         socket.close(1009, 'Max payload size exceeded');
       } else {
         respond(socket, message);
       }
     });
 
-    const { results } = start(port, 'subscribe');
-    await sleep(1000);
-    expect(results).toEqual([{ error: 'Max payload size exceeded' }]);
+    const { transport, results } = start(port, 'subscribe');
+    await expect.poll(() => results, { interval: 5 }).toEqual([{ error: 'Max payload size exceeded' }]);
+    await sleep(500);
     expect(connections).toBe(1);
+
+    const loadResults: unknown[] = [];
+    const big = transport.request('subscribe', { query });
+    big.subscribe(async (_error, next) => {
+      const load = transport.request('load', { query });
+      load.subscribe(async (response) => {
+        loadResults.push(await response.json());
+        await load.unsubscribe!();
+      });
+      return next();
+    });
+    await expect.poll(() => loadResults).toEqual(['result']);
+    await sleep(300);
+    expect(methods).toEqual(['subscribe', 'subscribe', 'load']);
   });
 
   it('reconnects right away with a new token after an outage', async () => {
