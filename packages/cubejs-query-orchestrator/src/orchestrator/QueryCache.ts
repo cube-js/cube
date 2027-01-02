@@ -137,6 +137,11 @@ export type QueryBody = {
   isJob?: boolean;
   /** A build job that only reports partition statuses, see `PreAggregationLoaderOptions.dryRun` */
   dryRun?: boolean;
+  /**
+   * Takes effect together with `isJob`: the last pre-aggregation is one a job's target is built
+   * from. It's built only when it has no table yet, and the build is waited for.
+   */
+  loadsJobDependency?: boolean;
   forceNoCache?: boolean;
   preAggregations?: PreAggregationDescription[];
   /** `null` streams rows with the SQL aliases as keys. */

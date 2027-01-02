@@ -11,6 +11,7 @@ import {
   PreAggregationPartitionRangeLoader,
   PreAggregationVersionStatus,
   PreAggregations,
+  QueryBody,
   QueuePriority,
   RefreshGroupDescription,
   RefreshGroupMember,
@@ -1360,6 +1361,22 @@ export class RefreshScheduler {
     }
 
     const preAggregationsLoadCacheByDataSource = {};
+    const jobQuery = (dependencies: PreAggregationDescription[], partition: PreAggregationDescription): QueryBody => ({
+      preAggregations: dependencies.concat([partition]),
+      cacheMode: 'stale-if-slow',
+      orphanedTimeout: 60 * 60,
+      requestId: context.requestId,
+      timezone: partition.timezone,
+      scheduledRefresh: false,
+      preAggregationsLoadCacheByDataSource,
+      metadata: queryingOptions.metadata,
+      isJob: true,
+    });
+
+    if (!dryRun) {
+      await this.loadJobDependencies(orchestratorApi, preAggregations, jobQuery);
+    }
+
     const jobsPromise = Promise.all(
       preAggregations
         // Filter out pre-aggs without partitions
@@ -1372,18 +1389,10 @@ export class RefreshScheduler {
                 partitions.map(
                   async (partition): Promise<JobedPreAggregation[]> => {
                     const job = await orchestratorApi.executeQuery({
-                      preAggregations: dependencies.concat([partition]),
-                      cacheMode: 'stale-if-slow',
+                      ...jobQuery(dependencies, partition),
                       // Without force, a partition that already has its target version is not rebuilt
                       forceBuildPreAggregations: !dryRun && (queryingOptions.forceBuildPreAggregations ?? true),
                       dryRun,
-                      orphanedTimeout: 60 * 60,
-                      requestId: context.requestId,
-                      timezone: partition.timezone,
-                      scheduledRefresh: false,
-                      preAggregationsLoadCacheByDataSource,
-                      metadata: queryingOptions.metadata,
-                      isJob: true,
                     });
                     const descriptions = dependencies.concat([partition]);
                     job.forEach((j: JobedPreAggregation) => {
@@ -1411,6 +1420,35 @@ export class RefreshScheduler {
       jobContext,
       <JobedPreAggregation[][][][]>jobedPAs,
     );
+  }
+
+  /**
+   * Builds the pre-aggregations the jobs' partitions are built from that have no table yet, and
+   * waits for these builds. Throws `Continue wait` when they take longer than a request may wait.
+   * `buildJobs` queues no job before all of them have a table: a client that asks again would
+   * otherwise rebuild the partitions that didn't have to wait.
+   */
+  protected async loadJobDependencies(
+    orchestratorApi: OrchestratorApi,
+    preAggregations: { partitionsWithDependencies: PartitionsWithDependencies[] }[],
+    jobQuery: (dependencies: PreAggregationDescription[], partition: PreAggregationDescription) => QueryBody,
+  ): Promise<void> {
+    await Promise.all(preAggregations
+      .flatMap(({ partitionsWithDependencies }) => partitionsWithDependencies)
+      .filter(({ partitions }) => partitions.length)
+      .map(async ({ dependencies }) => {
+        // One pre-aggregation after another, as the SQL of a later one can read an earlier one's
+        // table, but all partitions of each at once
+        const groups = R.groupWith((a, b) => a.preAggregationId === b.preAggregationId, dependencies);
+
+        for (const [i, group] of groups.entries()) {
+          const earlier = groups.slice(0, i).flat();
+          await Promise.all(group.map(dependency => orchestratorApi.executeQuery({
+            ...jobQuery(earlier, dependency),
+            loadsJobDependency: true,
+          })));
+        }
+      }));
   }
 
   /**

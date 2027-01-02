@@ -1489,7 +1489,7 @@ export class PreAggregations {
             isJob: queryBody.isJob,
             dryRun: queryBody.dryRun,
             // Dependencies (rollupJoin, rollupLambda) come first, the job's target last
-            buildsJobTarget: i === preAggregations.length - 1,
+            buildsJobTarget: i === preAggregations.length - 1 && !queryBody.loadsJobDependency,
             waitForRenew,
             // TODO workaround to avoid continuous waiting on building pre-aggregation dependencies
             forceBuild: i === preAggregations.length - 1 ? queryBody.forceBuildPreAggregations : false,
