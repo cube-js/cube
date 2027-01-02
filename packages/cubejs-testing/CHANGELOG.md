@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.52](https://github.com/cube-js/cube/compare/v1.8.51...v1.8.52) (2027-01-02)
+
+### Bug Fixes
+
+- **api-gateway:** Match all conditions in one object of OR in the GraphQL API ([#15029](https://github.com/cube-js/cube/issues/15029)) ([a9299c0](https://github.com/cube-js/cube/commit/a9299c013fd3b24c96db6bf2d0ee6cb5e77c3751))
+
 ## [1.8.51](https://github.com/cube-js/cube/compare/v1.8.50...v1.8.51) (2027-01-02)
 
 ### Bug Fixes

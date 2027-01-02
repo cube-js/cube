@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.52](https://github.com/cube-js/cube/compare/v1.8.51...v1.8.52) (2027-01-02)
+
+### Bug Fixes
+
+- **ws-transport:** Back off between attempts to reconnect ([#15080](https://github.com/cube-js/cube/issues/15080)) ([61a1f6b](https://github.com/cube-js/cube/commit/61a1f6b6987ec51ef16957bb1c074e4ce2e314bb))
+
 ## [1.8.51](https://github.com/cube-js/cube/compare/v1.8.50...v1.8.51) (2027-01-02)
 
 ### Bug Fixes

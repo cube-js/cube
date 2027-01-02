@@ -3,6 +3,20 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.52](https://github.com/cube-js/cube/compare/v1.8.51...v1.8.52) (2027-01-02)
+
+### Bug Fixes
+
+- **api-gateway:** Match all conditions in one object of OR in the GraphQL API ([#15029](https://github.com/cube-js/cube/issues/15029)) ([a9299c0](https://github.com/cube-js/cube/commit/a9299c013fd3b24c96db6bf2d0ee6cb5e77c3751))
+- **cubestore:** Skip marker files of Databricks exports on import ([#15090](https://github.com/cube-js/cube/issues/15090)) ([61a3962](https://github.com/cube-js/cube/commit/61a39629a5140ddbcb58a6bfebf0e916314bba80)), closes [#15078](https://github.com/cube-js/cube/issues/15078)
+- **databricks-jdbc-driver:** Don't import the marker files of exports to S3 and GCS ([#15086](https://github.com/cube-js/cube/issues/15086)) ([037179f](https://github.com/cube-js/cube/commit/037179f2735c9e44609a1fc93b5f7dc12cdf7721)), closes [#15078](https://github.com/cube-js/cube/issues/15078)
+- **mysql-driver:** Stop a query in MySQL when it times out or is cancelled ([#15058](https://github.com/cube-js/cube/issues/15058)) ([cf12d88](https://github.com/cube-js/cube/commit/cf12d88958a5ac1bcaabb4c574cf69506502d435))
+- **ws-transport:** Back off between attempts to reconnect ([#15080](https://github.com/cube-js/cube/issues/15080)) ([61a1f6b](https://github.com/cube-js/cube/commit/61a1f6b6987ec51ef16957bb1c074e4ce2e314bb))
+
+### Features
+
+- **cubestore:** Limit everything on the local disk of a node ([#15084](https://github.com/cube-js/cube/issues/15084)) ([ec389a8](https://github.com/cube-js/cube/commit/ec389a8a76993d264e3dc17bb0a96d0b82c3d0d3))
+
 ## [1.8.51](https://github.com/cube-js/cube/compare/v1.8.50...v1.8.51) (2027-01-02)
 
 ### Bug Fixes

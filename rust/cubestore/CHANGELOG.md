@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.52](https://github.com/cube-js/cube/compare/v1.8.51...v1.8.52) (2027-01-02)
+
+### Bug Fixes
+
+- **cubestore:** Skip marker files of Databricks exports on import ([#15090](https://github.com/cube-js/cube/issues/15090)) ([61a3962](https://github.com/cube-js/cube/commit/61a39629a5140ddbcb58a6bfebf0e916314bba80)), closes [#15078](https://github.com/cube-js/cube/issues/15078)
+
+### Features
+
+- **cubestore:** Limit everything on the local disk of a node ([#15084](https://github.com/cube-js/cube/issues/15084)) ([ec389a8](https://github.com/cube-js/cube/commit/ec389a8a76993d264e3dc17bb0a96d0b82c3d0d3))
+
 ## [1.8.51](https://github.com/cube-js/cube/compare/v1.8.50...v1.8.51) (2027-01-02)
 
 ### Bug Fixes
