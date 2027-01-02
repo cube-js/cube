@@ -3566,6 +3566,8 @@ components:
           description: >-
             Set to `true` to also get the number of rows without `limit` and `offset`, as `total` in
             the response.
+        cache:
+          $ref: '#/components/schemas/CacheMode'
       title: One query
     V1LoadRequestQueryFilterBase:
       type: object

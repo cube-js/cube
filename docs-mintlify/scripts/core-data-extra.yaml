@@ -2167,6 +2167,8 @@ components:
           description: >-
             Set to `true` to also get the number of rows without `limit` and `offset`, as `total`
             in the response.
+        cache:
+          $ref: '#/components/schemas/CacheMode'
         responseFormat:
           description: >-
             The layout of `data` in the response: `default`, `compact` or `columnar`. Ignored in

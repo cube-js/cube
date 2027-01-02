@@ -58,13 +58,15 @@ the last month. On a time dimension with [custom granularities][ref-granularitie
 the popover offers only the **Fixed** tab, because relative values follow the
 Gregorian calendar.
 
-`between` picks a range, from a **From** date to a **to** date. A range from
-**Fixed** includes all of its last day. By default, a range from **Presets** or
-**Relative** that runs up to today, such as **Past 7 days** or **Month to
-date**, ends at midnight at the start of today. If the dimension has a time of
-day, that leaves today out. To include today so far, check **Up to now**.
-**Today** always runs to now. To start a future range now, check **From now**.
-Your browser remembers this choice for new filters.
+`between` picks a range, from a **From** date to a **to** date. By default, a
+range from **Fixed** includes all of its last day, except [on some
+charts](#limitations). A range from **Presets** or **Relative** that runs up to
+today, such as **Past 7 days** or **Month to date**, ends at midnight at the
+start of today. If the dimension has a time of day, that leaves today out. To
+include today so far, check **Up to now**. If the dimension holds only dates, the
+range [includes today](#limitations). **Today** always runs to now. To start a
+future range now, check **From now**. Your browser remembers this choice for new
+filters.
 
 The other operators pick one value, such as **Start of last month** for
 `after`. On **Presets** and **Relative**, `is` and `is not` pick a day, so they
@@ -123,8 +125,10 @@ choose **Dates**, **Weeks**, **Months**, **Quarters** or **Years** on `is`,
 - On `between`, **From** and **to** each pick a period. September 2025 to
   November 2025 runs from Sep 1 to Nov 30, 2025.
 
-To filter on one whole day, set the filter to `between` and pick the date in both
-**From** and **to**.
+To filter on one whole day, set the filter to `between` and open the **Fixed**
+tab. If **Up to now** or **From now** is checked, uncheck it. Then pick the date
+in both **From** and **to**. On some charts, you need [two filters
+instead](#limitations).
 
 On `is` and `is not`, a date under **Dates** stands for [midnight
 only](#limitations). A day from **Presets** or **Relative**, such as
@@ -189,11 +193,11 @@ on the filter, even when its period has no rows.
 
 ### Limit the operators viewers can pick {#allowed-operators}
 
-To keep viewers to one kind of value, such as one month rather than a range,
-uncheck operators in **Allowed operators** in the time filter's settings. The
-filter then offers only the checked operators, in the dashboard builder, on the
-published dashboard and in embedded dashboards. You can't uncheck the filter's
-own operator. Only time filters have this setting.
+To limit what viewers can pick, such as to a single date or period rather than a
+range, uncheck operators in **Allowed operators** in the time filter's settings.
+The filter then offers only the checked operators, in the dashboard builder, on
+the published dashboard and in embedded dashboards. You can't uncheck the
+filter's own operator. Only time filters have this setting.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/5b385880-4efe-4ecf-a033-75970024f22f/-/format/auto/-/quality/smart/filter-allowed-operators-light.png" alt="Settings of a time filter with the Allowed operators list open: is checked and disabled as the filter's own operator, is not checked, and the other operators unchecked" />
@@ -853,11 +857,13 @@ click **Try again** at the bottom of the list.
 
 ### Save is unavailable {#save-is-unavailable}
 
-You can't save a filter while **Allowed values** or **Viewers can rank by** leaves
-out its own value or a value that a parent control's preset sets. You can see the
-value in the filter's settings, with the preset and parent control that set it, if
-any:
+You can't save a filter in any of the cases below. If the cause is an unchecked
+value or measure that's in use, the filter's settings show which one, with the
+preset and parent control that set it, if any.
 
+- **Too few or too many values for Buttons.** With **Display** set to
+  **Buttons**, check 1 to 5 values in **Allowed values**, or switch **Display**
+  back to **Dropdown**.
 - **A value not in Allowed values.** The filter's own value, or a value a
   [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s
   preset sets, is unchecked in **Allowed values**. Check the value, or change
@@ -867,6 +873,10 @@ any:
 - **A measure not in Viewers can rank by.** The filter's own value, or a
   preset, ranks the filter by a measure you unchecked. Check the measure, or
   pick another one in the filter or in the preset's **Set to** row.
+- **No measure in Viewers can rank by.** A filter on `top` or `bottom` needs at
+  least one. Check a measure.
+- **No title or parameter.** Enter a **Title**. To [fill a SQL
+  parameter](#filling-a-sql-parameter), also pick the **Parameter**.
 
 ### A parent control's preset doesn't apply to the filter
 
@@ -1018,6 +1028,21 @@ No value fits everything that narrows the list. Check each of these:
 
 ## Limitations
 
+- If the dimension has a time of day, a range from the **Fixed** tab can end at
+  midnight at the start of its last day, and so leave that day out of a chart.
+  This happens when the chart's report has a [Top N field][ref-top-n-field]. It
+  also happens when certain other filters apply to the chart, such as a `top` or
+  `bottom` filter, an `is` filter on a whole week, a filter on a [workbook
+  calculated dimension](#calculated-dimensions), or a [Custom SQL
+  filter][ref-custom-sql-filters] in the report. To include the whole day, use
+  two filters instead of `between`: `after or on` the first day, and `before` the
+  day after the last one. For Sep 1 to Sep 5, 2025, that's `after or on` Sep 1
+  and `before` Sep 6.
+- If the dimension holds only dates, some ranges from **Presets** and
+  **Relative** include one day too many. For example, **Past 30 days** includes
+  today. To leave today out, use two filters: `after or on` **30 days ago**, and
+  `before` **Today**. For the other ranges, see [Limitations of workbook
+  filters][ref-workbook-filter-limitations].
 - On `is` and `is not`, a fixed date, such as one from the **Fixed** tab, stands
   for midnight at the start of that day. If the dimension has a time of day, `is`
   matches only the rows at exactly midnight, and `is not` leaves out only those.
@@ -1065,6 +1090,7 @@ No value fits everything that narrows the list. Check each of these:
 [ref-calculated-fields-on-dashboards]: /docs/explore-analyze/workbooks/calculated-fields#using-calculated-fields-on-dashboards
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
 [ref-cross-filters-combine]: /docs/explore-analyze/dashboards/cross-filtering#how-cross-filters-combine
+[ref-custom-sql-filters]: /docs/explore-analyze/workbooks/filtering#custom-sql-filters
 [ref-dashboard-agent]: /docs/explore-analyze/dashboards/dashboard-agent
 [ref-dashboards]: /docs/explore-analyze/dashboards
 [ref-default-agent]: /admin/ai/multi-agent#default-agent-and-auto
@@ -1084,3 +1110,4 @@ No value fits everything that narrows the list. Check each of these:
 [ref-top-n-field]: /docs/explore-analyze/workbooks/calculated-fields#top-n-fields
 [ref-top-n-filter]: /docs/explore-analyze/workbooks/filtering#top-n-and-bottom-n
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
+[ref-workbook-filter-limitations]: /docs/explore-analyze/workbooks/filtering#limitations
