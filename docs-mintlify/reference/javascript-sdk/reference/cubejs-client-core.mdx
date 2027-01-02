@@ -579,7 +579,7 @@ Returns the query as Cube ran it, with defaults filled in, such as `limit`,
 
 ### `totalRows`
 
-Returns the number of rows the query has without its `limit`, when you run a
+Returns the number of rows the query has without its `limit` and `offset`, when you run a
 [total query][ref-total-query] with `total: true`. Use it to paginate a table.
 
 ### `serialize` and `deserialize`
@@ -999,7 +999,7 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
   [additive][ref-additivity], so rollups can serve fewer of its queries. If you only
   need a table, you can keep the measure as it is and use [`tablePivot`](#tablepivot)
   without `castNumerics`.
-- When `y` holds a dimension and a query returns no rows, `fillMissingDates` of
+- When `y` holds a dimension and a query with no `offset` returns no rows, `fillMissingDates` of
   [`PivotConfig`](#pivotconfig) adds only the dates of the query's `dateRange`, even if
   you set `fillWithValue`, as there is no value of that dimension to make a column or a
   series of. [`tablePivot`](#tablepivot) rows hold only the date,
@@ -1015,6 +1015,8 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
     where the rows are cut off. For example, with ascending dates and a `limit`, it adds
     none after the last returned date.
   - With any other order, or an empty `order`, it adds no dates.
+  - When a query with an `offset` returns no rows, such as a page after the last one, it
+    adds no dates.
   - In a data blending or a compare date range query, a date stays when any of the results
     has rows for it. The results that may have lost it get `null` there, not
     `fillWithValue`.
@@ -1096,6 +1098,9 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
 - The TypeScript type of [`sql`](#sql) declares one `SqlQuery`, while a data
   blending or a compare date range query resolves with an array of them. Cast
   the result.
+- The TypeScript types of [`tablePivot`](#tablepivot) and [`pivot`](#pivot) don't
+  include `null`, which cut off dates can have in a data blending or a compare date
+  range query. See [Tables and charts](#tables-and-charts).
 
 [link-mdn-max-safe-integer]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/MAX_SAFE_INTEGER
 [link-tzdb]: https://en.wikipedia.org/wiki/Tz_database
