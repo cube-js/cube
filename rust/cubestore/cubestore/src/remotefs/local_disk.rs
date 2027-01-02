@@ -318,13 +318,20 @@ impl LocalDisk {
         }
         let this = self.clone();
         let checked = spawn_blocking(move || {
+            // The node can start for the first time.
+            std::fs::create_dir_all(&this.data_dir)?;
             Ok::<_, std::io::Error>(
                 this.has_free(WARM_UP_ABOVE_FREE)?
                     && !this.is_above(this.usage()?.size, WARM_UP_TO),
             )
         });
         let has_room = match checked.await {
-            Ok(Ok(has_room)) => has_room,
+            Ok(Ok(has_room)) => {
+                if !has_room {
+                    log::info!("Startup warmup stopped: the local disk has no room for more files");
+                }
+                has_room
+            }
             Ok(Err(e)) => {
                 log::error!("Can't measure local files before the warmup: {}", e);
                 false
@@ -382,6 +389,15 @@ pub fn touch(path: &Path) -> std::io::Result<bool> {
     file.set_modified(SystemTime::now())?;
     // It can be removed between the first two lines, but not anymore.
     path.try_exists()
+}
+
+/// Makes files that no query has used yet go in this order from last to first.
+pub fn touch_in_order(paths: &[String]) {
+    for path in paths.iter().rev() {
+        if let Err(e) = touch(Path::new(path)) {
+            log::debug!("Can't note the use of {}: {}", path, e);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -569,6 +585,18 @@ mod tests {
         assert_eq!(disk.make_room().unwrap().files, 1);
     }
 
+    #[test]
+    fn the_most_wanted_files_of_the_warmup_go_last() {
+        let dir = tempfile::tempdir().unwrap();
+        // Downloaded in this order.
+        let files = [3, 2, 1].map(|i| write(dir.path().join(format!("{i}-a.parquet")), 100 + i));
+        touch_in_order(&files.each_ref().map(|f| f.to_string_lossy().into_owned()));
+        let mut disk = LocalDisk::of(dir.path(), Some(25));
+        disk.unused_for = Duration::ZERO;
+        assert_eq!(disk.make_room().unwrap().files, 1);
+        assert_eq!(files.each_ref().map(|f| f.exists()), [true, true, false]);
+    }
+
     #[tokio::test]
     async fn warmup_stops_before_the_limit() {
         let dir = tempfile::tempdir().unwrap();
@@ -580,6 +608,8 @@ mod tests {
             disk.has_room_for_warmup().await
         };
         assert!(has_room(None).await);
+        let new = LocalDisk::of(&dir.path().join("new/data"), Some(100));
+        assert!(Arc::new(new).has_room_for_warmup().await);
         assert!(has_room(Some(100)).await);
         write(dir.path().join("8-a.parquet"), 0);
         assert!(!has_room(Some(100)).await);

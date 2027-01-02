@@ -379,12 +379,13 @@ By default, a worker keeps a local copy of every file of the partitions it owns,
 disk has to be large enough for all of them. To run workers with smaller
 disks, set
 [`CUBESTORE_LOCAL_FILES_EVICTION`](/reference/configuration/environment-variables#cubestore_local_files_eviction)
-to `true` on the router and every worker. Each node then removes the local copies that
-no query used for the longest time, and downloads them from remote storage when a query
-needs them again. That query takes longer.
+to `true` on the router and every worker. When its disk is nearly full, or when it
+nears its limit if you set one, a node removes the local copies that were not used for the
+longest time. It downloads them from remote storage when a query needs them again. That
+query takes longer.
 
-`CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB` is then the limit for everything in the data
-directory of a node, and builds no longer fail when more than that is stored for a
+If you set `CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`, it is then the limit for everything in
+the data directory of a node, and builds no longer fail when more than that is stored for a
 worker. `CUBESTORE_MAX_DISK_SPACE_GB` still limits what is stored in total.
 
 - **What counts:** everything in
@@ -405,8 +406,8 @@ worker. `CUBESTORE_MAX_DISK_SPACE_GB` still limits what is stored in total.
   and [`CUBESTORE_IMPORT_JOB_TIMEOUT`](/reference/configuration/environment-variables#cubestore_import_job_timeout),
   because a query or job can still read them, and temporary files. So a node can go over
   the limit for a while when queries need more than that at once.
-- **After a restart:** workers download the newest partitions first, and stop at 80% of
-  the limit, or when less than 20% of the disk is free.
+- **After a restart:** workers download the newest partitions first. They stop when files
+  other than those of Iceberg tables take more than 80% of the limit, or when less than 20% of the disk is free.
 
 ## Query planning
 

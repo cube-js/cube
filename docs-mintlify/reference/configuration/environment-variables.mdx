@@ -3626,13 +3626,14 @@ keeps its files. Without it, Cube Store uses the root of the bucket.
 ### `CUBESTORE_LOCAL_FILES_EVICTION`
 
 If `true`, each node removes local copies of files that are also in remote storage when
-its disk gets full, and downloads them again when a query needs them. Use it when workers
+its disk is nearly full, or when it nears its limit if you set one. It downloads them again
+when a query needs them. Use it when workers
 have less disk space than the pre-aggregations need. See
 [Keep only recently used files on disk](/docs/pre-aggregations/cube-store-architecture#local-files-eviction).
 
-With `true`, [`CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`](#cubestore_max_disk_space_per_worker_gb)
-limits what a node has in its data directory, and builds don't fail when more is stored. Set
-both variables on the router and every worker.
+If you set [`CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`](#cubestore_max_disk_space_per_worker_gb),
+it then limits what a node has in its data directory, and builds don't fail when more is
+stored. Set each variable that you use on the router and every worker.
 
 It has no effect:
 

@@ -45,7 +45,7 @@ use crate::metastore::{
 use crate::queryplanner::planning::get_worker_plan;
 use crate::queryplanner::query_executor::{QueryExecutor, SerializedRecordBatchStream};
 use crate::queryplanner::serialized_plan::SerializedPlan;
-use crate::remotefs::local_disk::LocalDisk;
+use crate::remotefs::local_disk::{touch_in_order, LocalDisk};
 use crate::remotefs::queue::QueueRemoteFs;
 use crate::remotefs::RemoteFs;
 use crate::store::ChunkDataStore;
@@ -2408,6 +2408,8 @@ impl ClusterImpl {
         let disk = config
             .evicts_local_files()
             .then(|| Arc::new(LocalDisk::new(config)));
+        // From the most to the least wanted.
+        let mut downloaded = Vec::new();
         if disk.is_some() {
             // Not all of them may fit, and queries mostly need new ones.
             partitions.sort_by_key(|(p, _)| std::cmp::Reverse(p.get_id()));
@@ -2419,8 +2421,7 @@ impl ClusterImpl {
             }
             if let Some(disk) = &disk {
                 if !disk.has_room_for_warmup().await {
-                    log::info!("Startup warmup stopped: the local disk has no room for more files");
-                    return;
+                    break;
                 }
             }
             if let Some(file) = p.get_row().get_full_name(p.get_id()) {
@@ -2428,11 +2429,8 @@ impl ClusterImpl {
                     log::debug!("Startup warmup cancelled");
                     return;
                 }
-                let result = self
-                    .remote_fs
-                    .download_file(file.clone(), p.get_row().file_size())
-                    .await;
-                self.report_warmup_download(result, &file);
+                let size = p.get_row().file_size();
+                downloaded.extend(self.warm_up_file(file, size, disk.is_some()).await);
             }
             for c in chunks {
                 if self.stop_token.is_cancelled() {
@@ -2443,15 +2441,39 @@ impl ClusterImpl {
                     continue;
                 }
                 let file = chunk_file_name(c.get_id(), c.get_row().suffix());
-                let result = self
-                    .remote_fs
-                    .download_file(file.clone(), c.get_row().file_size())
-                    .await;
-                self.report_warmup_download(result, &file);
+                let size = c.get_row().file_size();
+                downloaded.extend(self.warm_up_file(file, size, disk.is_some()).await);
+            }
+        }
+        if disk.is_some() {
+            // The first ones would be the first to go otherwise.
+            let touched = cube_ext::spawn_blocking(move || touch_in_order(&downloaded)).await;
+            if let Err(e) = touched {
+                log::error!("Can't order the files of the startup warmup: {}", e);
             }
         }
         log::debug!("Startup warmup finished");
         return;
+    }
+
+    /// Returns the local path of a file that was downloaded. Where files are removed to make room,
+    /// one that is there already is left alone, because this is no use of it.
+    async fn warm_up_file(
+        &self,
+        file: String,
+        size: Option<u64>,
+        skip_local: bool,
+    ) -> Option<String> {
+        if skip_local {
+            let local = self.remote_fs.local_file(file.clone()).await.ok()?;
+            if tokio::fs::try_exists(&local).await.unwrap_or(false) {
+                return None;
+            }
+        }
+        let result = self.remote_fs.download_file(file.clone(), size).await;
+        let local = result.as_ref().ok().cloned();
+        self.report_warmup_download(result, &file);
+        local
     }
 
     /// A file that is gone by the time the pass reaches it is the normal case: the walk takes as
