@@ -45,7 +45,7 @@ Array [
 ]
 `;
 
-exports[`Queries with the @cubejs-backend/mssql-driver SQL API: metabase count cast to float32 from push down: metabase_count_cast_to_float32_from_push_down 1`] = `
+exports[`Queries with the @cubejs-backend/mssql-driver SQL API: metabase count cast to float32 from push down 1`] = `
 Array [
   Object {
     "a0": 41,
