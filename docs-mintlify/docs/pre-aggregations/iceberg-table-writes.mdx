@@ -23,6 +23,11 @@ in SQL** to be on.
 The examples use a source named `lake`. To create it, see
 [Connect a catalog](/docs/pre-aggregations/iceberg-tables#connect-a-catalog).
 
+Before you repeat a statement that ran out of time or got no answer from the catalog, see
+[Statements run out of time](#statements-run-out-of-time). After an error about the main
+node of Cube Store or its metastore, first follow
+[Changes fail during an update of Cube Store](#changes-fail-during-an-update).
+
 ## Create tables and insert rows
 
 Create a namespace if you need one, then a table in it:
@@ -34,7 +39,7 @@ CREATE SCHEMA IF NOT EXISTS lake.reports;
 ```sql
 CREATE TABLE lake.reports.orders (
   id BIGINT NOT NULL,
-  country VARCHAR,
+  country VARCHAR COMMENT 'Where the order ships',
   amount DECIMAL(18, 2),
   created_at TIMESTAMP
 )
@@ -46,6 +51,7 @@ Columns can be `BOOLEAN`, `INT` (32-bit), `BIGINT`, `REAL`, `DOUBLE`,
 `DECIMAL(precision, scale)` with a precision of up to 38, `VARCHAR`, `DATE`,
 `TIME`, `TIMESTAMP`, `TIMESTAMP WITH TIME ZONE` or `VARBINARY`. `FLOAT` is the
 same as `DOUBLE`, and `DECIMAL` on its own means `DECIMAL(18, 5)`. The only constraint a column can have is `NOT NULL`.
+A `COMMENT` describes the column in the metadata of the table.
 
 `WITH` sets [table properties][link-properties]. Use `location` there to choose the
 directory for the files of the table. That directory can't have any files yet, and it can't
@@ -66,8 +72,15 @@ every engine that reads or writes the table supports it. You can't create tables
 To change the version of an existing table, see
 [Change table properties](/docs/pre-aggregations/iceberg-table-changes#change-table-properties).
 
-Insert values or the result of a query. The statement returns the number of
-rows it added:
+Insert values or the result of a query. Both statements return the number of
+rows they added:
+
+```sql
+INSERT INTO lake.reports.orders (id, country, amount, created_at)
+VALUES
+  (1, 'Germany', 120.50, '2026-01-15 10:30:00'),
+  (2, 'France', 80.00, '2026-01-16 08:00:00');
+```
 
 ```sql
 INSERT INTO lake.reports.orders (id, country, amount, created_at)
@@ -75,6 +88,8 @@ SELECT o.id, c.country, o.amount, o.created_at
 FROM lake.sales.orders AS o
 JOIN lake.sales.customers AS c ON o.customer_id = c.id;
 ```
+
+Other queries see either all rows of an insert or none of them.
 
 To create a table with the result of a query in one step, use
 `CREATE TABLE ... AS`:
@@ -91,30 +106,33 @@ Other queries can find the new table before its rows are there. If the statement
 fails, Cube Store drops the table again, except in the case described in
 [Limitations](#limits-of-failed-writes).
 
-Other queries see either all rows of an insert or none of them. Inserts and
-`CREATE TABLE ... AS` stop after
-[`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by default. An insert
-that ran out of time or got no answer from the catalog can still have added its rows,
-so check the table before you repeat it. After an error about the main node of Cube Store or its metastore, first follow
-[Changes fail during an update of Cube Store](#changes-fail-during-an-update).
-
 ## Drop a table
 
-`DROP TABLE lake.reports.revenue` removes a table from the catalog and leaves
-its files in storage. Add `PURGE` to delete them too. A REST catalog deletes
-them itself. In the built-in catalog, AWS Glue and Hive Metastores, Cube Store deletes
-them, but only in the location of the table. The [credentials for table files](/docs/pre-aggregations/iceberg-source-options#storage) have
-to allow deleting them, which takes `s3:DeleteObject` on S3. Otherwise, the statement drops the
-table and fails, and the files stay in storage. In Azure Data Lake Storage, [some files can stay](/docs/pre-aggregations/iceberg-tables#limits-of-azure). For some tables, Cube Store
-[refuses `PURGE`](#limits-of-purge). S3 Tables always deletes the files, so `PURGE` is required
-there. For external tables, see [Drop a table](/docs/pre-aggregations/iceberg-external-tables#drop-a-table).
+In most catalogs, `DROP TABLE` removes a table and leaves its files in storage. Add `PURGE` to
+delete them too:
 
-`DROP TABLE` stops after [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout] too. With `PURGE`,
-Cube Store reads the file lists of all snapshots first, which can take long. If the statement ran
-out of time, check whether the table still exists. If it does, raise the limit on the router, or contact the
-[Cube support team](/admin/account-billing/support) to raise it if Cube runs Cube Store for you. Then
-repeat the statement. If it's gone and you used `PURGE` in the built-in catalog, AWS Glue or a
-Hive Metastore, Cube Store goes on to delete the files in the background.
+```sql
+DROP TABLE lake.reports.revenue PURGE;
+```
+
+<Warning>
+
+`PURGE` also deletes files that a table in another catalog or under another name uses. If there is
+such a table, drop yours without `PURGE`.
+
+</Warning>
+
+For the permissions that `PURGE` needs and the tables it refuses, see
+[its limitations](#limits-of-purge). What each statement does with the files depends on the catalog:
+
+| Catalog | `DROP TABLE` | `DROP TABLE ... PURGE` |
+| --- | --- | --- |
+| Built-in catalog, AWS Glue, Hive Metastore | Keeps the files | Cube Store deletes the files that the table's metadata lists, but only in the table's location |
+| REST catalog | Keeps the files | The catalog deletes the files |
+| Amazon S3 Tables | Fails, because `PURGE` is required | S3 Tables deletes the files |
+
+For external tables, `DROP TABLE` always deletes the files. See
+[Drop a table](/docs/pre-aggregations/iceberg-external-tables#drop-a-table).
 
 After you drop its tables and [views][ref-views], remove a namespace with `DROP SCHEMA lake.reports`.
 
@@ -181,12 +199,6 @@ statement also reads the table in another place, such as a subquery or a [view][
 any rows of the table. After the last attempt, it returns an error and changes nothing, so you
 can repeat the statement.
 
-Like inserts, changes stop after
-[`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout]. A change that ran out of time or got
-no answer from the catalog can still have been made, so check the table before you repeat
-it. Otherwise, a statement such as `SET amount = amount * 1.2` can apply twice. After an error about the main node of Cube Store or its metastore, first follow
-[Changes fail during an update of Cube Store](#changes-fail-during-an-update).
-
 Each time a statement runs again because of a conflict, the router logs a line that starts
 with `Running a change of an Iceberg table again` and ends with the reason. If that happens
 too often because others keep adding rows, let the statement ignore them: set the
@@ -215,6 +227,26 @@ Cube Store ignores the table properties `write.delete.mode`, `write.update.mode`
 `write.merge.mode`.
 
 ## Troubleshooting
+
+### Statements run out of time {#statements-run-out-of-time}
+
+Inserts, `CREATE TABLE ... AS`, changes of rows, `TRUNCATE` and `DROP TABLE` stop after
+[`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by default. If they need more time,
+raise the limit on the router, or [contact support](/admin/account-billing/support) if Cube runs
+Cube Store for you.
+
+A statement that ran out of time can still have taken effect. The same goes for one that got no answer
+from the catalog. Find out before you repeat it:
+
+- **Insert or change of rows:** check the rows of the table. If you repeat a statement that took
+  effect, an insert adds its rows twice, and `SET amount = amount * 1.2` applies twice.
+- **`CREATE TABLE ... AS`:** check what it [left behind](#limits-of-failed-writes).
+- **`DROP TABLE`:** check whether the table still exists, and repeat the statement if it does.
+
+In the built-in catalog, AWS Glue and Hive Metastores, `DROP TABLE ... PURGE` first reads the file lists
+of all snapshots, which can take long. If the table is gone after this statement ran out of time, Cube
+Store goes on to delete the files in the background. If it's gone after the catalog gave no answer, the
+files can stay in storage.
 
 ### Changes fail during an update of Cube Store {#changes-fail-during-an-update}
 
@@ -256,6 +288,9 @@ storage, first restore the access to it, or contact support.
 
 - `UPDATE ... FROM`, `DELETE ... USING` and `RETURNING` aren't available. Instead of the first
   two, use `MERGE` or a subquery.
+- `UPDATE` and `DELETE` don't take `ORDER BY` or `LIMIT`. Choose the rows by a unique column in a
+  subquery instead, such as
+  `WHERE id IN (SELECT id FROM lake.reports.orders ORDER BY created_at LIMIT 100)`.
 - Some inserts and changes of rows fail because of the format version, the file format or the column
   names of the table. See
   [Names, formats and encryption](/docs/pre-aggregations/iceberg-tables#limits-of-tables).
@@ -271,9 +306,8 @@ storage, first restore the access to it, or contact support.
 
 - A failed `CREATE TABLE ... AS` can leave its table in the catalog. The next
   attempt then says that the table already exists. With `IF NOT EXISTS`, the next
-  attempt succeeds but adds no rows. After an error about the main node of Cube Store or its metastore, first follow
-  [Changes fail during an update of Cube Store](#changes-fail-during-an-update).
-  Check the table before you drop it. If it's
+  attempt succeeds but adds no rows. After an error about the main node, first follow
+  [these steps](#changes-fail-during-an-update). Check the table before you drop it. If it's
   empty, drop it, delete the files that the failed attempt left in its `location` if you
   set one, and repeat the statement. If it has rows, keep it: either the
   earlier attempt added its whole result, or another statement created the table or
@@ -310,9 +344,20 @@ storage, first restore the access to it, or contact support.
 
 ### Drop with `PURGE` {#limits-of-purge}
 
-- In the built-in catalog, AWS Glue and Hive Metastores, Cube Store refuses `PURGE` and keeps
-  the table in the cases below. Drop such a table without `PURGE`, which leaves its files in
-  storage. For a REST catalog and S3 Tables, Cube Store doesn't check any of this.
+These limitations apply to the built-in catalog, AWS Glue and Hive Metastores, where Cube Store
+deletes the files itself:
+
+- The [credentials for table files](/docs/pre-aggregations/iceberg-source-options#storage) have to
+  allow deleting them, which takes `s3:DeleteObject` on S3. Otherwise, `PURGE` drops the table but
+  leaves its files in storage, and the statement can fail.
+- `PURGE` leaves files that the metadata of the table doesn't list, such as those of failed writes.
+  Before you drop the table, delete the ones that are old enough with
+  [`remove_orphan_files`](/docs/pre-aggregations/iceberg-table-maintenance#delete-files-that-no-snapshot-has).
+- In Azure Data Lake Storage, `PURGE` can fail or leave files behind because of characters in their
+  paths. See [Azure Data Lake Storage](/docs/pre-aggregations/iceberg-tables#limits-of-azure).
+- Cube Store refuses `PURGE` and keeps the table in the cases below. Drop such a table without
+  `PURGE`, which leaves its files in storage. For a REST catalog and S3 Tables, Cube Store doesn't
+  check any of this.
   - The table property `gc.enabled` is `false`.
   - The current metadata file isn't in the `metadata` directory of the table's location, for
     example because the table property `write.metadata.path` names another directory. To use `PURGE`,
