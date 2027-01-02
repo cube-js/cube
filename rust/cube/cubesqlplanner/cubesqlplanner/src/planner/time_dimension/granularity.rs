@@ -287,9 +287,9 @@ impl Granularity {
         Ok(on_grain(start)? && on_grain(end)?)
     }
 
-    /// Whether the buckets starting within `[from, to]`, moved back by `shift`,
-    /// stand for that range. An end on the day of `now` or later may fall inside
-    /// a bucket, which is still open.
+    /// Whether the buckets starting within `[from, to]` stand for that range. Its
+    /// end may fall inside a bucket that is still open: one that, moved back by
+    /// `shift`, is on the day of `now` or later.
     pub fn bucket_starts_cover_range(
         &self,
         from: &str,
@@ -319,24 +319,22 @@ impl Granularity {
             QueryDateTime::from_date_str(tz, &QueryDateTimeHelper::format_from_date(from, 3)?)?;
         let end = QueryDateTime::from_date_str(tz, &QueryDateTimeHelper::format_to_date(to, 3)?)?
             .add_duration(Duration::milliseconds(1))?;
-        let (start, end) = match shift {
-            // Snapped first: a month shift moves the end of February to January 28.
-            Some(shift) => (
-                bucket_start_at(&start)?
-                    .unwrap_or(start)
-                    .sub_interval(shift)?,
-                bucket_start_at(&end)?.unwrap_or(end).sub_interval(shift)?,
-            ),
-            None => (start, end),
-        };
-        let last = end.add_duration(Duration::milliseconds(-1))?;
         let Some(first) = bucket_start_at(&start)? else {
             return Ok(false);
         };
         let past_last = match bucket_start_at(&end)? {
             Some(past_last) => past_last,
-            None if last.naive_local().date() >= now.naive_local().date() => end,
-            None => return Ok(false),
+            None => {
+                let read_end = match shift {
+                    Some(shift) => end.sub_interval(shift)?,
+                    None => end.clone(),
+                };
+                let last = read_end.add_duration(Duration::milliseconds(-1))?;
+                if last.naive_local().date() < now.naive_local().date() {
+                    return Ok(false);
+                }
+                end
+            }
         };
         Ok(first < past_last)
     }

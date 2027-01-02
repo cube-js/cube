@@ -147,11 +147,10 @@ but not `1 month`. A `week` rollup fits a shift of `52 weeks`, but not `1 year`.
 If the rollup's granularity doesn't fit the shift, use a finer one, e.g., `day`
 (see [Limitations](#limitations)).
 
-By default, Cube also checks the query's [date range][ref-matching-date-range]
-after it shifts it. For example, a `month` rollup serves a range from January 1 to
-today, but not for a measure shifted by `1 year`: the shifted range ends partway
-through a past month. To serve such a query, add a `day` rollup that stores the
-measure the time-shift measure references.
+A `month` rollup [serves a range from January 1 to today][ref-matching-date-range],
+but not for a measure shifted by `1 year`: the shifted range ends partway through
+a past month. To serve such a query, add a `day` rollup that stores the measure
+the time-shift measure references.
 
 A rollup can't shift a time dimension of a [calendar cube][ref-calendar-cubes],
 even if the time shift is defined with `interval`, because Cube applies it
@@ -339,9 +338,8 @@ without one applies to every time dimension of the rollup.
   `quarter` rollup, although it reads January 1 to March 31. Use a rollup at a
   finer granularity, e.g., `month`.
 - Cube doesn't check that a time shift is a whole number of the rollup's periods.
-  A rollup that [doesn't fit the shift](#time-shift-measures) can still serve the
-  query, e.g., one without a date range, and return wrong values without an
-  error. Use a rollup at a finer
+  A rollup that [doesn't fit the shift](#time-shift-measures) still serves the
+  query and returns wrong values without an error. Use a rollup at a finer
   granularity, e.g., `day`. If you also keep the coarser rollup, define the finer
   one first, because Cube uses the [first rollup that
   matches][ref-eligible-pre-aggregations].

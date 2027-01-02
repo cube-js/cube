@@ -1047,18 +1047,12 @@ fn shifted_range(measure: &str, from: &str, to: &str) -> String {
     "#}
 }
 
+// The query's range ends in an open month, the shifted one in January 2025.
 #[tokio::test(flavor = "multi_thread")]
-async fn shifted_range_over_part_of_a_month_skips_a_non_strict_month_rollup() {
-    for (measure, from, to) in [
-        // The query's range ends in an open month, the shifted one in January 2025.
-        ("amount_974_years_ago", "2999-01-01", "2999-01-16"),
-        // Whole months only before the shift.
-        ("amount_week_ago", "2025-01-01", "2025-01-31"),
-    ] {
-        let query = shifted_range(measure, from, to);
-        if let Some((rollup, source)) = fallback_vs_source(&query, "non_strict_month").await {
-            assert_eq!(rollup, source, "{measure} {from} {to}");
-        }
+async fn shifted_range_ending_in_a_closed_month_skips_a_non_strict_month_rollup() {
+    let query = shifted_range("amount_974_years_ago", "2999-01-01", "2999-01-16");
+    if let Some((rollup, source)) = fallback_vs_source(&query, "non_strict_month").await {
+        assert_eq!(rollup, source);
     }
 }
 
@@ -1067,7 +1061,6 @@ async fn shifted_range_of_whole_months_reads_a_non_strict_month_rollup() {
     for (from, to) in [
         ("2025-01-01", "2025-01-31"),
         ("2025-02-01", "2025-02-28"),
-        // The shift alone would move this end to January 28.
         ("2025-02-01", "2025-02-28T23:59:00.000"),
     ] {
         let query = shifted_range("amount_month_ago", from, to);

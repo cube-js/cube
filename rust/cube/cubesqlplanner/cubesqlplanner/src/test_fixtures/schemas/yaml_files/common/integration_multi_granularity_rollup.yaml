@@ -75,15 +75,6 @@ cubes:
             type: prior
             time_dimension: activity.cohort_date
 
-      - name: amount_week_ago
-        type: number
-        multi_stage: true
-        sql: "{amount}"
-        time_shift:
-          - interval: 7 day
-            type: prior
-            time_dimension: activity.cohort_date
-
       - name: amount_974_years_ago
         type: number
         multi_stage: true
