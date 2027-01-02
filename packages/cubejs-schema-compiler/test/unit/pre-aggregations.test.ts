@@ -96,7 +96,7 @@ describe('pre-aggregations', () => {
   // Tables built before the bounds kept microseconds keep their names
   it.each([
     [ClickHouseQuery, 'parseDateTime64BestEffort(?, 6)', 'parseDateTime64BestEffort(?, 3)'],
-    [TrinoQuery, 'from_iso8601_timestamp_nanos(?)', 'from_iso8601_timestamp(?)'],
+    [TrinoQuery, 'CAST(from_iso8601_timestamp_nanos(?) AS TIMESTAMP(6) WITH TIME ZONE)', 'from_iso8601_timestamp(?)'],
   ])('%p keeps the structure version of the SQL with bounds of milliseconds', async (dialect, cast, castOfMilliseconds) => {
     const { loadSql, structureVersionLoadSql } = await describePartitions(dialect, 'created_at');
 

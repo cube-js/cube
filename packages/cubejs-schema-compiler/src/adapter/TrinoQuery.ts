@@ -3,13 +3,15 @@ import { PrestodbQuery } from './PrestodbQuery';
 
 export class TrinoQuery extends PrestodbQuery {
   // `from_iso8601_timestamp` cuts a value to milliseconds, so a partition that ends at
-  // `23:59:59.999999` would miss the rows in its last millisecond
+  // `23:59:59.999999` would miss the rows in its last millisecond. The `_nanos` variant has
+  // precision 9, and a `timestamp(6) with time zone` column, as in Iceberg, would be cast up to it
+  // and lose partition pruning, so the value is cast down to the precision of the bounds.
   public override timeStampParam() {
-    return 'from_iso8601_timestamp_nanos(?)';
+    return this.timeStampCast('?');
   }
 
   public override timeStampCast(value: string) {
-    return `from_iso8601_timestamp_nanos(${value})`;
+    return `CAST(from_iso8601_timestamp_nanos(${value}) AS TIMESTAMP(6) WITH TIME ZONE)`;
   }
 
   public override partitionBoundPrecision(): number {
@@ -18,7 +20,10 @@ export class TrinoQuery extends PrestodbQuery {
 
   // Tables built before date range bounds kept microseconds keep their names
   public override preAggregationStructureVersionSql(sql: string): string {
-    return sql.replace(/from_iso8601_timestamp_nanos\(/g, 'from_iso8601_timestamp(');
+    return sql.replace(
+      /CAST\(from_iso8601_timestamp_nanos\(([^()]*)\) AS TIMESTAMP\(6\) WITH TIME ZONE\)/g,
+      'from_iso8601_timestamp($1)'
+    );
   }
 
   // Trino doesn't require odd prestodb manual datetime offset calculations
