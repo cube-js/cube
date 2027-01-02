@@ -7,6 +7,7 @@ on:
       - '.github/actions/integration/**'
       - '.github/actions/attest-image/**'
       - '.github/actions/find-artifact/**'
+      - '.github/actions/local-registry.sh'
       - '.github/actions/native-artifact.sh'
       - '.github/actions/native-deps.sh'
       - '.github/actions/native-deps/**'
@@ -35,6 +36,7 @@ on:
       - '.github/actions/integration/**'
       - '.github/actions/attest-image/**'
       - '.github/actions/find-artifact/**'
+      - '.github/actions/local-registry.sh'
       - '.github/actions/native-artifact.sh'
       - '.github/actions/native-deps.sh'
       - '.github/actions/native-deps/**'
@@ -891,15 +893,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     outputs:
-      ci-image-digest: ${{ steps.ci-image.outputs.digest }}
-    env:
-      # Fork and Dependabot PRs get a read-only token, so only other same-repo builds push and attest.
-      ATTEST_CI_IMAGE: ${{ github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') }}
-    services:
-      registry:
-        image: registry:2
-        ports:
-          - 5000:5000
+      image-digest: ${{ steps.build.outputs.digest }}
     strategy:
       matrix:
         target: [ "x86_64-unknown-linux-gnu" ]
@@ -918,11 +912,16 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
         with:
-          # Reaches the registry service on localhost
+          # Reaches the registry on localhost
           driver-opts: network=host
           # Removing the builder takes about a minute, and the runner is discarded after the job
           cleanup: false
+      # Not a service: the test jobs would wait until it's stopped. Its storage is a folder of the runner,
+      # so that it can be uploaded as it is.
+      - name: Start a registry
+        run: ./.github/actions/local-registry.sh "${RUNNER_TEMP}/registry"
       - name: Build image
+        id: build
         uses: docker/build-push-action@v7
         timeout-minutes: 30
         with:
@@ -934,47 +933,14 @@ jobs:
           # Keeps a plain image manifest, to which docker-dev-attest adds a layer
           provenance: false
           tags: localhost:5000/cubejs/cube:${{ matrix.tag }}
-      # The storage of the registry, so the test jobs pull the image from a registry of their own.
-      - name: Export image for tests
-        env:
-          REGISTRY: ${{ job.services.registry.id }}
-        run: docker cp "${REGISTRY}:/var/lib/registry" "${RUNNER_TEMP}/registry"
-      - name: Upload image for tests
+      # The storage of the registry, so that the next jobs read the image from a registry of their own.
+      - name: Upload image
         uses: actions/upload-artifact@v7
         with:
           name: dev-image-registry
           path: ${{ runner.temp }}/registry
           compression-level: 0
           # Like the native module, so failed test jobs can be re-run days later
-          retention-days: 5
-          if-no-files-found: error
-      - name: Install crane
-        if: env.ATTEST_CI_IMAGE == 'true'
-        continue-on-error: true
-        timeout-minutes: 5
-        uses: imjasonh/setup-crane@feee3b6bb0d4c68370f256a4502498c9227e5c6b # v0.7
-        with:
-          version: v0.22.1
-      - name: Export image for attestation
-        id: ci-image
-        if: env.ATTEST_CI_IMAGE == 'true'
-        continue-on-error: true
-        timeout-minutes: 10
-        env:
-          SOURCE: localhost:5000/cubejs/cube:${{ matrix.tag }}
-        run: |
-          crane pull --format=oci "$SOURCE" "${RUNNER_TEMP}/ci-image"
-          echo "digest=$(crane digest "$SOURCE")" >> "$GITHUB_OUTPUT"
-      - name: Upload image for attestation
-        if: steps.ci-image.outcome == 'success'
-        continue-on-error: true
-        timeout-minutes: 10
-        uses: actions/upload-artifact@v7
-        with:
-          name: ci-image
-          path: ${{ runner.temp }}/ci-image
-          compression-level: 0
-          # As long as the image for tests
           retention-days: 5
           if-no-files-found: error
 
@@ -1036,7 +1002,7 @@ jobs:
           path: ${{ runner.temp }}/compiled-tests.tar.zst
           # Already zstd-compressed
           compression-level: 0
-          # As long as the image for tests
+          # As long as the image
           retention-days: 5
           overwrite: true
 
@@ -1078,11 +1044,7 @@ jobs:
       - name: Start pulling the image
         run: |
           pull_image() {
-            for _ in 1 2 3 4 5; do
-              docker pull registry:2 && break
-              sleep 5
-            done
-            docker run -d -p 5000:5000 -v "${RUNNER_TEMP}/registry:/var/lib/registry" registry:2
+            ./.github/actions/local-registry.sh "${RUNNER_TEMP}/registry"
             for _ in 1 2 3 4 5; do
               if docker pull "${BIRDBOX_CUBEJS_REGISTRY_PATH}cubejs/cube:${BIRDBOX_CUBEJS_VERSION}"; then
                 return 0
@@ -1224,7 +1186,8 @@ jobs:
     # Runs next to the tests and pushes without a tag: docker-dev-tag adds it once they pass.
     needs: [docker-dev, build-native-linux]
     # A separate job so no project code (yarn install, tests) runs with OIDC or package write.
-    if: needs.docker-dev.outputs.ci-image-digest != ''
+    # Fork and Dependabot PRs get a read-only token, so only other same-repo builds push and attest.
+    if: github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]')
     name: Push & attest :dev CI image
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -1247,8 +1210,8 @@ jobs:
         timeout-minutes: 10
         uses: actions/download-artifact@v8
         with:
-          name: ci-image
-          path: ${{ runner.temp }}/ci-image
+          name: dev-image-registry
+          path: ${{ runner.temp }}/registry
       - name: Download backend-native artifact
         continue-on-error: true
         timeout-minutes: 5
@@ -1276,24 +1239,22 @@ jobs:
         continue-on-error: true
         timeout-minutes: 10
         env:
-          LOCAL: localhost:5000/cube-ci
-          BASE_DIGEST: ${{ needs.docker-dev.outputs.ci-image-digest }}
+          LOCAL: localhost:5000/cubejs/cube
+          BASE_DIGEST: ${{ needs.docker-dev.outputs.image-digest }}
         run: |
-          crane registry serve --address localhost:5000 --disk "$(mktemp -d)" > "${RUNNER_TEMP}/registry.log" 2>&1 &
+          ./.github/actions/local-registry.sh "${RUNNER_TEMP}/registry"
           for _ in 1 2 3 4 5 6 7 8 9 10; do
             crane catalog localhost:5000 > /dev/null 2>&1 && break
             sleep 1
           done
-          # Prints the image with the digest it really has
-          BASE="$(crane push "${RUNNER_TEMP}/ci-image" "${LOCAL}@${BASE_DIGEST}")"
-          if [ "$BASE" != "${LOCAL}@${BASE_DIGEST}" ]; then
-            echo "::error::Downloaded ${BASE}, but docker-dev built ${BASE_DIGEST}"
-            exit 1
-          fi
+          # By digest, so crane fails if the registry returns anything but the image that docker-dev built
+          BASE="${LOCAL}@${BASE_DIGEST}"
+          crane manifest "$BASE" > /dev/null
           tar -C "${RUNNER_TEMP}/native" --owner=0 --group=0 \
             --transform 's|^|cubejs/packages/cubejs-backend-native/|' -cf "${RUNNER_TEMP}/native.tar" index.node
-          crane append -b "$BASE" -f "${RUNNER_TEMP}/native.tar" -t "${LOCAL}:with-native"
-          DIGEST="$(crane digest "${LOCAL}:with-native")"
+          # crane prints the image with the digest that it computed itself
+          WITH_NATIVE="$(crane append -b "$BASE" -f "${RUNNER_TEMP}/native.tar" -t "${LOCAL}:with-native")"
+          DIGEST="${WITH_NATIVE#*@}"
           crane copy "${LOCAL}@${DIGEST}" "ghcr.io/cube-js/cube-ci@${DIGEST}"
           echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
       - name: Attest CI image
