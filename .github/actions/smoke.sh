@@ -53,10 +53,6 @@ echo "::group::Materialize"
 yarn lerna run --concurrency 1 --stream --no-prefix smoke:materialize
 echo "::endgroup::"
 
-echo "::group::Multidb"
-yarn lerna run --concurrency 1 --stream --no-prefix smoke:multidb
-echo "::endgroup::"
-
 fi
 
 if [[ "$SHARD" == 3 || "$SHARD" == all ]]; then
@@ -75,6 +71,10 @@ if [[ "$SHARD" == 4 || "$SHARD" == all ]]; then
 
 echo "::group::MS SQL"
 yarn lerna run --concurrency 1 --stream --no-prefix smoke:mssql
+echo "::endgroup::"
+
+echo "::group::Multidb"
+yarn lerna run --concurrency 1 --stream --no-prefix smoke:multidb
 echo "::endgroup::"
 
 echo "::group::MongoBI"
