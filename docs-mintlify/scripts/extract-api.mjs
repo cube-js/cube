@@ -638,6 +638,8 @@ const OFFSET_PARAMS = ['offset', 'limit'];
     // Only GitHub's protection counts here, not **Allow merging to this branch**.
     ['ApproveChangeRequestInput', 'openPullRequest', /^When\s+the\s+deploy\s+branch\s+accepts\s+changes\s+only\s+through\s+a\s+pull\s+request,\s+open\s+one\s+on\s+GitHub,\s+or\s+link\s+the\s+one\s+already\s+open,\s+instead\s+of\s+refusing\./,
       'When GitHub accepts changes to the deploy branch only through a pull request, opens one on GitHub, or links the one already open, instead of refusing.'],
+    ['ChangeRequestDetailResponse', 'productionBuildId', /Another\s+one\s+means\s+its\s+data\s+model\s+may\s+have\s+changed\./,
+      'When it changes between two reads of the change request, production\'s data model may have changed too.'],
     ['ChangeRequestDetailResponse', 'pullRequestRequired', /^Whether\s+the\s+deploy\s+branch\s+accepts\s+changes\s+only\s+through\s+a\s+pull\s+request,/,
       'Whether GitHub accepts changes to the deploy branch only through a pull request,'],
     ['ChangeRequestDetailResponse', 'pullRequestRequired', /`false`\s+when\s+the\s+request\s+is\s+not\s+open\.$/,

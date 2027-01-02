@@ -13824,8 +13824,9 @@ components:
             - type: 'null'
         productionBuildId:
           description: >-
-            The build production is set to run. Another one means its data model may have changed.
-            Null before the first build; only getting the request returns it.
+            The build production is set to run. When it changes between two reads of the change
+            request, production's data model may have changed too. Null before the first build; only
+            getting the request returns it.
           oneOf:
             - type: integer
             - type: 'null'
