@@ -802,6 +802,29 @@ describe('getJsonQueryFromGraphQLQuery', () => {
     });
   });
 
+  it.each([
+    ['OR', 'OR: { status: { equals: "shipped" } }', 'OR: [{ status: { equals: "shipped" } }]'],
+    ['AND', 'AND: { status: { equals: "shipped" } }', 'AND: [{ status: { equals: "shipped" } }]'],
+    [
+      'OR with several conditions',
+      'OR: { status: { equals: "shipped" }, id: { equals: 2 } }',
+      'OR: [{ status: { equals: "shipped" }, id: { equals: 2 } }]',
+    ],
+    [
+      'nested AND and OR',
+      'AND: { OR: { status: { equals: "shipped" } } }',
+      'AND: [{ OR: [{ status: { equals: "shipped" } }] }]',
+    ],
+  ])('takes one object in %s of the where of a cube as a list of one', (_name, where, whereWithList) => {
+    const getQuery = (value: string) => getJsonQueryFromGraphQLQuery(
+      `{ cube { orders(where: { ${value} }) { count } } }`,
+      metaConfig
+    );
+
+    expect(getQuery(whereWithList).filters).toHaveLength(1);
+    expect(getQuery(where)).toEqual(getQuery(whereWithList));
+  });
+
   it('accepts a query wrapped in an array', () => {
     expect(getJsonQueryFromGraphQLQuery(['query { cube { orders { count } } }'], metaConfig)).toEqual({
       measures: ['Orders.count'],

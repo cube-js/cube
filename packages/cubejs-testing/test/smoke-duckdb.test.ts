@@ -791,6 +791,16 @@ describe('duckdb', () => {
   });
 
   test.each([
+    ['OR in the where of a cube', 'cube { orders(where: { OR: { status: { equals: "new" } } }) { count } }'],
+    ['AND in the where of a cube', 'cube { orders(where: { AND: { status: { equals: "new" } } }) { count } }'],
+    ['OR in the where of cube', 'cube(where: { OR: { orders: { status: { equals: "new" } } } }) { orders { count } }'],
+  ])('GraphQL takes one object instead of a list: %s', async (_name, query) => {
+    const result = await graphqlRequest(birdbox, DEFAULT_API_TOKEN, `{ ${query} }`);
+    expect(result.errors).toBeUndefined();
+    expect(result.data.cube).toEqual([{ orders: { count: 2 } }]);
+  });
+
+  test.each([
     ['@include(if: true)', true],
     ['@include(if: false)', false],
     ['@skip(if: true)', false],
