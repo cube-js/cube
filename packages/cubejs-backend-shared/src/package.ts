@@ -69,8 +69,17 @@ export function requireFromPackage<T = unknown | null>(pkg: string, options?: Re
   return require(path.join(basePath, 'node_modules', pkg));
 }
 
+// PEM headers of the private key formats Node.js TLS reads: PKCS#1 (RSA), SEC1 (EC),
+// and PKCS#8, unencrypted and encrypted, which OpenSSL 3 writes by default
+const SSL_KEY_HEADERS = [
+  '-----BEGIN RSA PRIVATE KEY-----',
+  '-----BEGIN EC PRIVATE KEY-----',
+  '-----BEGIN PRIVATE KEY-----',
+  '-----BEGIN ENCRYPTED PRIVATE KEY-----',
+];
+
 export function isSslKey(content: string) {
-  return content.startsWith('-----BEGIN RSA PRIVATE KEY-----') || content.startsWith('-----BEGIN EC PRIVATE KEY-----');
+  return SSL_KEY_HEADERS.some((header) => content.startsWith(header));
 }
 
 export function isSslCert(content: string) {
