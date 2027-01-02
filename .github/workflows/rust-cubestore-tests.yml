@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(inputs.deps-only && '["unit"]' || '["unit", "unit-iceberg", "integration-1", "integration-2", "integration-3", "check"]') }}
+        shard: ${{ fromJSON(inputs.deps-only && '["unit"]' || '["unit", "unit-iceberg", "integration-1", "integration-2", "integration-3", "integration-4", "check"]') }}
     container:
       image: cubejs/rust-builder:trixie-llvm-22
     env:
@@ -118,7 +118,7 @@ jobs:
           TMPDIR: /__w/tmp # see above
           SHARD: ${{ matrix.shard }}
         # The second number is how many of these shards the matrix has
-        run: ./.github/actions/cubestore-tests.sh integration "${SHARD#integration-}" 3
+        run: ./.github/actions/cubestore-tests.sh integration "${SHARD#integration-}" 4
       # No other shard compiles the benchmarks. Not cargo check: it can't reuse the compiled dependencies.
       - name: Compile benchmarks
         if: matrix.shard == 'check'

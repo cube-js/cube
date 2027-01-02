@@ -84,11 +84,12 @@ fn parse_slice(slice: &str) -> Option<(usize, usize)> {
     (1..=count).contains(&number).then(|| (number - 1, count))
 }
 
-/// All targets have the same tests, and the same ones are slow. So each target starts at another slice.
+/// All targets have the same tests, and the same ones are slow. So each target starts at another slice. These
+/// numbers gave the most even times with the 8 slices of CI.
 fn first_slice(prefix: &str) -> usize {
     match prefix {
-        "cluster" => 2,
-        "multi_process" => 4,
+        "cluster" => 5,
+        "multi_process" => 1,
         _ => 0,
     }
 }
