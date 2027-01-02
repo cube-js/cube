@@ -527,9 +527,9 @@ policies still apply to queries.
 
 ## Limitations
 
-- Over WebSocket, `subscribe` ignores `cache` in `params`, so a subscription
-  uses `stale-if-slow`. To use another [cache strategy](#cache-control),
-  send `load` with `cache` in `params` each time you need the result.
+- Over WebSocket, `subscribe` ignores `cache` in `params`. To use a
+  [cache strategy](#cache-control) other than `stale-if-slow`, set `cache` in
+  `query`.
 - Some rejected requests get `500` instead of `403`: a query to a hidden member
   ([#11769](https://github.com/cube-js/cube/issues/11769)), a request without
   the `meta` scope to `/v1/convert-query` or to `/v1/sql` with `format=sql`,
