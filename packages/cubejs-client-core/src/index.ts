@@ -1074,11 +1074,13 @@ class CubeApi {
       throw new Error('Transport does not support streaming');
     }
 
+    await this.updateTransportAuthorization();
+
     const streamResponse = this.transport.requestStream('cubesql', {
       method: 'POST',
       signal: options?.signal,
       fetchTimeout: options?.timeout,
-      baseRequestId: uuidv4(),
+      baseRequestId: options?.baseRequestId || uuidv4(),
       params: {
         query: sqlQuery,
         cache: options?.cache,
