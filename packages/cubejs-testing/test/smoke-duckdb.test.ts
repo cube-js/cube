@@ -826,4 +826,29 @@ describe('duckdb', () => {
     expect(result.errors).toBeUndefined();
     expect(result.data.cube).toEqual([{ orders: { count: 5 }, customers: {} }]);
   });
+
+  test('cache inside the query object', async () => {
+    const query = { dimensions: ['RandomValue.value'] };
+    const load = async (cache?: 'no-cache' | 'stale-if-slow') => {
+      const resultSet = await client.load({ ...query, ...(cache && { cache }) });
+      return resultSet.rawData()[0]['RandomValue.value'];
+    };
+
+    const cached = await load();
+    expect(await load()).toBe(cached);
+    expect(await load('stale-if-slow')).toBe(cached);
+    expect(await load('no-cache')).not.toBe(cached);
+  });
+
+  test('GraphQL cache argument', async () => {
+    const load = async (args: string) => {
+      const result = await graphqlRequest(birdbox, DEFAULT_API_TOKEN, `{ cube${args} { randomValue { value } } }`);
+      expect(result.errors).toBeUndefined();
+      return result.data.cube[0].randomValue.value;
+    };
+
+    const cached = await load('');
+    expect(await load('')).toBe(cached);
+    expect(await load('(cache: "no-cache")')).not.toBe(cached);
+  });
 });

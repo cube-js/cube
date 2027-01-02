@@ -1847,6 +1847,9 @@ class ApiGateway {
             );
           }
 
+          // `queryRewrite` may return a new query object without the cache mode, or one it
+          // returns for every request: a copy keeps this request's cache mode out of the next one
+          rewrittenQuery = { ...rewrittenQuery, cacheMode: rewrittenQuery.cacheMode ?? normalizedQuery.cacheMode };
           rewrittenQuery.maskedMembers = queryWithRlsFilters.maskedMembers;
           // Policy filters name members by path, so these hold no member expressions to parse
           rewrittenQuery.subQueryFilters = queryWithRlsFilters.subQueryFilters;
