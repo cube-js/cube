@@ -170,6 +170,9 @@ export class PreAggregations {
 
   protected preAggregationUsageInfos: PreAggregationUsageInfo[] | undefined = undefined;
 
+  // The cubes the native planner reads from their originalSql pre-aggregation, undefined: not planned yet
+  protected nativeOriginalSqlCubes: string[] | undefined = undefined;
+
   public constructor(query: BaseQuery, historyQueries: unknown[], cubeLatticeCache: unknown) {
     this.query = query;
     this.historyQueries = historyQueries;
@@ -202,7 +205,9 @@ export class PreAggregations {
       const preAggregationForQuery = this.findPreAggregationForQuery();
       // Check usageInfos after findPreAggregationForQuery (which may populate them)
       if (this.preAggregationUsageInfos && this.preAggregationUsageInfos.length > 0) {
-        return this.preAggregationDescriptionsForUsageInfos(this.preAggregationUsageInfos);
+        // The rollups go last: the orchestrator treats the last one as the query's own
+        return this.nativeOriginalSqlDescriptions()
+          .concat(this.preAggregationDescriptionsForUsageInfos(this.preAggregationUsageInfos));
       }
       if (preAggregationForQuery) {
         return this.preAggregationDescriptionsFor(preAggregationForQuery);
@@ -211,7 +216,7 @@ export class PreAggregations {
     if (
       !isInPreAggregationQuery ||
       isInPreAggregationQuery && this.query.options.useOriginalSqlPreAggregationsInPreAggregation) {
-      return R.pipe(
+      const descriptions = R.pipe(
         R.map((cube: string) => {
           const { preAggregations } = this.collectOriginalSqlPreAggregations(() => this.query.cubeSql(cube));
           return R.unnest(preAggregations.map(p => this.preAggregationDescriptionsFor(p)));
@@ -219,8 +224,31 @@ export class PreAggregations {
         R.filter((x): boolean => Boolean(x)),
         R.unnest
       )(this.preAggregationCubes());
+      return descriptions.concat(this.nativeOriginalSqlDescriptions(descriptions));
     }
     return [];
+  }
+
+  /**
+   * The native planner can read a cube that `preAggregationCubes` doesn't have: a calendar next to
+   * a rollup, or the cubes of a multi-fact query, which has no single join. Leaves out the ones
+   * `described` already has.
+   */
+  protected nativeOriginalSqlDescriptions(described: FullPreAggregationDescription[] = []): FullPreAggregationDescription[] {
+    // A pre-aggregation requested by its id is only built, so nothing reads the query's tables
+    if (this.query.options.preAggregationId) {
+      return [];
+    }
+    if (!this.nativeOriginalSqlCubes && this.query.useNativeSqlPlanner && this.query.canUseNativeSqlPlannerPreAggregation) {
+      this.query.findPreAggregationForQueryRust();
+    }
+    const describedIds = new Set(described.map(({ preAggregationId }) => preAggregationId));
+    const preAggregations = (this.nativeOriginalSqlCubes || [])
+      .map(cube => this.originalSqlPreAggregationToUse(cube))
+      .filter((p): p is PreAggregationForCube => !!p && !describedIds.has(`${p.cube}.${p.preAggregationName}`));
+    // A time shift reads dates outside the query's range, and the planner doesn't report which ones
+    return this.descriptionsOfRollups(preAggregations)
+      .map(description => ({ ...description, matchedTimeDimensionDateRange: undefined }));
   }
 
   private preAggregationCubes(): string[] {
@@ -339,7 +367,7 @@ export class PreAggregations {
     ));
   }
 
-  protected descriptionsOfRollups(preAggregations: PreAggregationForQuery[]): FullPreAggregationDescription[] {
+  protected descriptionsOfRollups(preAggregations: PreAggregationForCube[]): FullPreAggregationDescription[] {
     return preAggregations.map(preAggregation => {
       if (this.canPartitionsBeUsed(preAggregation)) {
         const { dimension, partitionDimension } = this.partitionDimension(preAggregation);
@@ -356,13 +384,13 @@ export class PreAggregations {
     }).reduce((a, b) => a.concat(b), []);
   }
 
-  private canPartitionsBeUsed(foundPreAggregation: PreAggregationForQuery): boolean {
+  private canPartitionsBeUsed(foundPreAggregation: PreAggregationForCube): boolean {
     return !!foundPreAggregation.preAggregation.partitionGranularity &&
       !!foundPreAggregation.references.timeDimensions?.length;
   }
 
   private addPartitionRangeTo(
-    foundPreAggregation: PreAggregationForQuery,
+    foundPreAggregation: PreAggregationForCube,
     dimension: string,
     range: [string, string],
     boundaryDateRange: [string, string]
@@ -380,7 +408,7 @@ export class PreAggregations {
     };
   }
 
-  private partitionDimension(foundPreAggregation: PreAggregationForQuery): { dimension: string, partitionDimension: BaseTimeDimension } {
+  private partitionDimension(foundPreAggregation: PreAggregationForCube): { dimension: string, partitionDimension: BaseTimeDimension } {
     const { dimension } = foundPreAggregation.references.timeDimensions[0];
     const partitionDimension = this.query.newTimeDimension({
       dimension,
@@ -745,15 +773,20 @@ export class PreAggregations {
   }
 
   public findPreAggregationToUseForCube(cube: string): PreAggregationForCube | null {
+    const found = this.originalSqlPreAggregationToUse(cube);
+    // A Cube Store table can only be read when every cube of the query is in Cube Store
+    if (found?.preAggregation.external && !this.preAggregationCubes().every(c => this.originalSqlPreAggregationForCube(c)?.[1].external)) {
+      return null;
+    }
+    return found;
+  }
+
+  protected originalSqlPreAggregationToUse(cube: string): PreAggregationForCube | null {
     const originalSqlPreAggregation = this.originalSqlPreAggregationForCube(cube);
     if (!originalSqlPreAggregation) {
       return null;
     }
     const [preAggregationName, preAggregation] = originalSqlPreAggregation;
-    // A Cube Store table can only be read when every cube of the query is in Cube Store
-    if (preAggregation.external && !this.preAggregationCubes().every(c => this.originalSqlPreAggregationForCube(c)?.[1].external)) {
-      return null;
-    }
     return {
       preAggregationName,
       preAggregation,
@@ -1238,14 +1271,17 @@ export class PreAggregations {
 
   /**
    * Records the pre-aggregations the native planner matched while planning this query, so
-   * `findPreAggregationForQuery` doesn't run the planner a second time just to match.
+   * `findPreAggregationForQuery` doesn't run the planner a second time just to match, and the
+   * cubes it read from their originalSql pre-aggregation.
    */
   public setNativePreAggregationResult(
     usageInfos: PreAggregationUsageInfo[] | undefined,
     preAggregationForQuery: PreAggregationForQuery | undefined,
+    originalSqlCubes: string[],
   ): void {
     this.preAggregationUsageInfos = usageInfos;
     this.preAggregationMatch = preAggregationForQuery ?? null;
+    this.nativeOriginalSqlCubes = originalSqlCubes;
   }
 
   private findAutoRollupPreAggregationsForCube(cube: string, preAggregations: Record<string, PreAggregationDefinitionExtended>): PreAggregationForQuery[] {

@@ -14,6 +14,7 @@ import R from 'ramda';
 
 import {
   buildSqlAndParams as nativeBuildSqlAndParams,
+  type NativeQueryOptions,
 } from '@cubejs-backend/native';
 import {
   FROM_PARTITION_RANGE,
@@ -1289,18 +1290,20 @@ export class BaseQuery {
       dataSource: this.options.dataSource ?? null,
     };
 
+    const [query, params, preAggResult, originalSqlCubes] = this.runNativePlanner(queryParams);
+    const paramsArray = [...params];
+    this.applyNativePreAggResult(preAggResult, originalSqlCubes);
+    return [query, paramsArray];
+  }
+
+  protected runNativePlanner(queryParams: NativeQueryOptions): any[] {
     try {
       // Establish the current query context, JS extensions like Funnels/RefreshKeys can resolve compiler.contextQuery()
       // during the member-SQL callbacks the native planner makes back into JS.
-      const buildResult = this.compilers.compiler.withQuery(
+      return this.compilers.compiler.withQuery(
         this,
         () => nativeBuildSqlAndParams(queryParams, this.compilers.compiler.modelContext)
       );
-
-      const [query, params, preAggResult] = buildResult;
-      const paramsArray = [...params];
-      this.applyNativePreAggResult(preAggResult);
-      return [query, paramsArray];
     } catch (e: any) {
       if (e.name === 'TesseractUserError') {
         throw new UserError(e.message);
@@ -1339,6 +1342,7 @@ export class BaseQuery {
       ungrouped: this.options.ungrouped,
       exportAnnotatedSql: false,
       preAggregationQuery: this.options.preAggregationQuery,
+      useOriginalSqlPreAggregationsInPreAggregation: this.options.useOriginalSqlPreAggregationsInPreAggregation,
       // We only consume the pre-aggregation match result here (sql/params are discarded
       // below), so tell the native planner to skip building the outer query SQL. Otherwise
       // a rolling-window measure without a date range would throw while rendering its time
@@ -1362,20 +1366,21 @@ export class BaseQuery {
       dataSource: this.options.dataSource ?? null,
     };
 
-    const buildResult = nativeBuildSqlAndParams(queryParams, this.compilers.compiler.modelContext);
-
-    const [, , preAggResult] = buildResult;
-    return this.applyNativePreAggResult(preAggResult);
+    const [, , preAggResult, originalSqlCubes] = this.runNativePlanner(queryParams);
+    return this.applyNativePreAggResult(preAggResult, originalSqlCubes);
   }
 
-  public applyNativePreAggResult(preAggResult: PreAggregationUsageInfo[] | null | undefined): PreAggregationForQuery | undefined {
+  public applyNativePreAggResult(
+    preAggResult: PreAggregationUsageInfo[] | null | undefined,
+    originalSqlCubes: string[] = [],
+  ): PreAggregationForQuery | undefined {
     if (!preAggResult?.length) {
-      this.preAggregations.setNativePreAggregationResult(undefined, undefined);
+      this.preAggregations.setNativePreAggregationResult(undefined, undefined, originalSqlCubes);
       return undefined;
     }
     const first = preAggResult[0];
     const preAggregationForQuery = this.getPreAggregationByName(first.cubeName, first.preAggregationName) as PreAggregationForQuery;
-    this.preAggregations.setNativePreAggregationResult(preAggResult, preAggregationForQuery);
+    this.preAggregations.setNativePreAggregationResult(preAggResult, preAggregationForQuery, originalSqlCubes);
     return preAggregationForQuery;
   }
 

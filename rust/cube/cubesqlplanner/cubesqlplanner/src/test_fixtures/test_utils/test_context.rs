@@ -746,8 +746,8 @@ impl TestContext {
         let ctx = self.for_options(options.as_ref())?;
         let request = QueryPropertiesCompiler::new(ctx.query_tools.clone()).build(options)?;
         let planner = TopLevelPlanner::new(request.clone(), ctx.query_tools.clone());
-        let (sql, usages) = planner.plan()?;
-        Ok((ctx, request, sql, usages))
+        let planned = planner.plan()?;
+        Ok((ctx, request, planned.sql, planned.usages))
     }
 
     fn is_external(usages: &[PreAggregationUsage]) -> bool {
