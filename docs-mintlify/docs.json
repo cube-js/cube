@@ -712,7 +712,8 @@
           {
             "group": "Cube Store",
             "pages": [
-              "reference/cubestore/sql-commands"
+              "reference/cubestore/sql-commands",
+              "reference/cubestore/postgres-dialect"
             ]
           },
           {
