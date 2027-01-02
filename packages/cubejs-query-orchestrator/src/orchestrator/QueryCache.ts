@@ -577,12 +577,17 @@ export class QueryCache {
 
     const cacheKey = QueryCache.refreshKeyIdentity(sqlQuery, options.dataSource);
 
+    const renewalThreshold = this.options.refreshKeyRenewalThreshold
+      || queryOptions?.renewalThreshold || 2 * 60;
+    // An entry that expires before its threshold makes the query run more often than its `every`. Every
+    // caller shares the entry, so the minimum applies to all of them.
+    const entryExpiration = Math.max(expiration, Math.ceil(renewalThreshold));
+
     // An explicit threshold keeps the shared entry and the SQL path's TTL and renewal rules.
-    return this.cacheQueryResult(query, values, cacheKey, expiration, {
+    return this.cacheQueryResult(query, values, cacheKey, entryExpiration, {
       ...options,
       fetchResult: localRefreshKey ? async () => evaluateLocalRefreshKey(localRefreshKey) : undefined,
-      renewalThreshold: this.options.refreshKeyRenewalThreshold
-        || queryOptions?.renewalThreshold || 2 * 60,
+      renewalThreshold,
       renewalKey: cacheKey,
       useInMemory: true,
       external: cacheKey[2],
