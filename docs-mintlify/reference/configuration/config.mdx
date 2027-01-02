@@ -2030,7 +2030,8 @@ module.exports = {
 
 How often, in milliseconds, Cube checks the results of the queries that WebSocket
 clients subscribe to. `5000` by default. A shorter interval doesn't make the
-results fresher than the [`refresh_key`][ref-schema-cube-ref-refresh-key] allows.
+results fresher than the [`refresh_key`][ref-schema-cube-ref-refresh-key] allows,
+except with [`no-cache`](/reference/core-data-apis/rest-api#limitations).
 See [WebSocket transport][ref-websockets] for when a client gets a reply.
 
 <CodeGroup>
