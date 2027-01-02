@@ -51,8 +51,8 @@ Options of [`cube`](#cube).
 | `headers` | `Record<string, string>` | Headers to add to every request, such as a tenant ID your [`check_auth`][ref-check-auth] reads. |
 | `credentials` | `'omit' \| 'same-origin' \| 'include'` | Passed to `fetch()` as is. Use `include` to send cookies to an API on another origin. |
 | `method` | `'GET' \| 'POST'` | HTTP method of every request to the REST (JSON) API. Requests to the SQL API always use `POST`. Leave it unset: requests use `GET`, and switch to `POST` when the URL with the query would be 2,000 characters or longer. |
-| `signal` | `AbortSignal` | Cancels the requests of this instance when aborted, including later ones, except those with a `signal` of their own. Over HTTP, it also stops the [subscriptions](#subscribe) without a `signal` of their own. To cancel one request, use the `signal` in [`LoadMethodOptions`](#loadmethodoptions). |
-| `fetchTimeout` | `number` | Time in milliseconds after which a request is cancelled, including its retries and the wait for a slow query. No timeout by default. It has no effect while a `signal` is set, and it breaks a [`subscribe`](#subscribe) over HTTP: see [Requests and subscriptions](#requests-and-subscriptions). |
+| `signal` | `AbortSignal` | Cancels the requests of this instance when aborted, including later ones, except those with a `signal` of their own. It also stops the [subscriptions](#subscribe) without a `signal` of their own. With a `transport`, the client ignores it: see [Custom transports](#custom-transports). To cancel one request, use the `signal` in [`LoadMethodOptions`](#loadmethodoptions). |
+| `fetchTimeout` | `number` | Time in milliseconds after which a request is cancelled, including its retries and the wait for a slow query. No timeout by default. It has no effect while a `signal` is set, and it breaks a [`subscribe`](#subscribe) over HTTP: see [Requests and subscriptions](#requests-and-subscriptions). With a `transport`, the client ignores it: see [Custom transports](#custom-transports). |
 | `networkErrorRetries` | `number` | How many times a call retries after a [`network Error`](#requesterror) or an HTTP 502 response before it fails. `0` by default. All polls of a [`subscribe`](#subscribe) over HTTP share this number: once it's used up, `callback` gets each such error, and polling continues. [`cubeSqlStream`](#cubesqlstream) never retries. It has no effect with [`WebSocketTransport`][ref-ws-transport]: see [Requests and subscriptions](#requests-and-subscriptions). |
 | `pollInterval` | `number` | Seconds between polls when you [`subscribe`](#subscribe) over HTTP, and between retries. `5` by default. |
 | `castNumerics` | `boolean` | Default for the `castNumerics` option of [`load`](#load) and [`subscribe`](#subscribe). `false` by default. |
@@ -921,7 +921,11 @@ To write your own, implement the `ITransport` interface:
   Once it's aborted, the client stops polling for a `subscribe` without its own
   `signal`. Your transport has to cancel the requests, for example by passing the
   signal to `fetch()`. The `signal` of a single call comes in `params.signal`. Use it
-  instead of the transport's when it's set.
+  instead of the transport's when it's set. If your transport has an `unsubscribe()`
+  method, it also has to end a [`subscribe`](#subscribe) whose signal is aborted: call
+  `callback` once with `{ error: 'aborted' }`, and make the `resubscribe` you pass with
+  it resolve with `null`. Otherwise, the client asks for the next result after each
+  error, in a loop.
 - Optionally, `requestStream(method, params)`, for
   [`cubeSqlStream`](#cubesqlstream).
 
