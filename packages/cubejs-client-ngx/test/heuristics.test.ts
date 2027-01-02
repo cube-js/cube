@@ -1,4 +1,4 @@
-import { from, Subject } from 'rxjs';
+import { BehaviorSubject, from, Subject } from 'rxjs';
 import { DryRunResponse, Query as TCubeQuery } from '@cubejs-client/core';
 
 import { CubeClient } from '../src/client';
@@ -8,6 +8,8 @@ import { createMeta } from './meta-fixture';
 
 /** Holds every dry run until the test answers it. */
 class StubCubeClient {
+  public readonly ready$ = new BehaviorSubject(true);
+
   public readonly dryRuns: { query: TCubeQuery; response: Subject<DryRunResponse> }[] = [];
 
   public meta() {
@@ -184,6 +186,35 @@ describe('QueryBuilderService heuristics', () => {
       expect(query.asCubeQuery()).toEqual(saved);
       expect(service.chartType.get()).toBe('bar');
       expect(client.dryRuns.pop()?.query).toEqual(saved);
+    });
+
+    test('state and asCubeQuery agree on an order that setQuery takes', async () => {
+      const { service, query } = await start();
+      const order: TCubeQuery['order'] = [['Orders.createdAt.month', 'asc'], ['Orders.count', 'desc']];
+
+      query.setQuery({
+        measures: ['Orders.count'],
+        timeDimensions: [{ dimension: 'Orders.createdAt', granularity: 'month' }],
+        order,
+      });
+
+      expect(query.asCubeQuery().order).toEqual(order);
+      expect(service.state.getValue().query).toBe(query.asCubeQuery());
+
+      query.setLimit(10);
+      expect(query.asCubeQuery().order).toEqual(order);
+    });
+
+    test('order.reorder changes the priority with heuristics on', async () => {
+      const { client, query } = await start();
+      query.measures.set(['Orders.count', 'Orders.totalAmount']);
+      query.order.set({ 'Orders.count': 'desc', 'Orders.totalAmount': 'asc' });
+
+      query.order.reorder(0, 1);
+
+      const expected = ['Orders.totalAmount', 'Orders.count'];
+      expect(Object.keys(query.asCubeQuery().order || {})).toEqual(expected);
+      expect(Object.keys(client.dryRuns.pop()?.query.order || {})).toEqual(expected);
     });
   });
 
