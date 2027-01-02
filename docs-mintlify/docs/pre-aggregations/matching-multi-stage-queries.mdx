@@ -21,7 +21,10 @@ The inner stage of a multi-stage measure groups by the dimensions in its
 measure that averages `{revenue}` with `include: [customer_id]` needs a rollup
 that stores `revenue` by `status` and `customer_id` to serve a query by `status`.
 The inner stage also applies the filters in the measure's
-[`filter.include`][ref-filter], so store the members they filter by.
+[`filter.include`][ref-filter], so store the members they filter by. An
+`inDateRange` filter in `filter.include` that isn't inside an `or` follows the
+rules for a query's [date range][ref-matching-date-range], not the rules for date
+filters.
 
 The rollups that serve one query need the same [`external`][ref-external] value.
 If the first matches differ, Cube looks for a match for every subquery among the
@@ -41,8 +44,9 @@ Set each rollup's `time_dimension` to the one its subquery groups by:
 
 For a [rolling-window measure][ref-rolling-window], a rollup stores one value
 per period of its `granularity`, and Cube computes the window from these
-periods. So the rollup's granularity must divide each of these evenly (some
-rollups don't serve a window even then, see [Limitations](#limitations)):
+periods. So in a query that sets a granularity, the rollup's granularity must
+divide each of these evenly (some rollups don't serve a window even then, see
+[Limitations](#limitations)):
 
 - the query's granularity;
 - the unit of the window's `trailing` and `leading` intervals, not their
@@ -55,6 +59,19 @@ rollups don't serve a window even then, see [Limitations](#limitations)):
 When the query or a `to_date` window uses a [custom
 granularity][ref-custom-granularity] with an `interval`, use a standard rollup
 granularity that [serves it][ref-matching-granularity].
+
+By default, in a query that sets a granularity, the [date
+range][ref-matching-date-range] can cover only part of a rollup's period, because
+Cube computes the windows for whole periods. For example, a `month` rollup serves
+a measure with `trailing: 2 month` by month from `2024-12-15` to `2025-01-20`.
+
+Without a granularity, Cube by default checks the dates that a `to_date` window
+reads, from the start of its period to the end of the range. So a `month` rollup
+serves a month-to-date measure from `2025-01-10` to `2025-01-31`, but not from
+`2025-01-10` to `2025-01-16`. See [Limitations](#limitations) for `trailing` and
+`leading` windows, and for `to_date` windows with
+[`allow_non_strict_date_range_match`][ref-non-strict-date-range-match] set to
+`false`.
 
 When a query with a date range uses a granularity [defined with
 `sql`][ref-matching-granularity], such as a fiscal `month` of a [calendar
@@ -146,6 +163,12 @@ periods. For example, a `quarter` rollup fits a shift of `3 months` or `1 year`,
 but not `1 month`. A `week` rollup fits a shift of `52 weeks`, but not `1 year`.
 If the rollup's granularity doesn't fit the shift, use a finer one, e.g., `day`
 (see [Limitations](#limitations)).
+
+A `month` rollup [serves a range from January 1 to today][ref-matching-date-range],
+but not for a measure with a time shift of `1 year`, because the shifted range ends
+partway through a past month. To serve such a query, store the measure that the
+time-shift measure references in a `day` rollup. A rollup that stores the
+time-shift measure itself works differently (see [Limitations](#limitations)).
 
 A rollup can't shift a time dimension of a [calendar cube][ref-calendar-cubes],
 even if the time shift is defined with `interval`, because Cube applies it
@@ -327,6 +350,23 @@ without one applies to every time dimension of the rollup.
   serves a rolling window such as `trailing: 1 quarter`, or Cube shifts its time
   dimension by `interval: 1 quarter`, the query fails with *Invalid input syntax
   for type interval*. Write the interval in months, e.g., `3 months`.
+- In a query with a date range but no granularity, Cube doesn't check the dates
+  that a `trailing` or `leading` window reads, even with
+  [`allow_non_strict_date_range_match`][ref-non-strict-date-range-match] set to
+  `false`. A rollup with periods longer than a day can then return wrong values
+  without an error. For example, with `trailing: 1 month` and a range from
+  `2024-02-01` to `2024-02-29`, the window starts on January 30, but a `month`
+  rollup returns only the total for February. With the option set to `false`, Cube
+  doesn't check the dates of a `to_date` window either, so a `week` rollup can
+  serve a month-to-date measure and miss the first days of the month. Use a `day`
+  rollup in both cases. If you also keep the coarser rollup, define the `day` one
+  first, because Cube uses the [first rollup that
+  matches][ref-eligible-pre-aggregations].
+- For a rollup that stores a time-shift measure itself, Cube checks the query's
+  [date range][ref-matching-date-range], not the shifted one. So a `month` rollup
+  serves a range from January 1 to today, but its value for the current month
+  covers the whole month a year ago. Use a `day` rollup instead, and define it
+  before the coarser one if you [keep both][ref-eligible-pre-aggregations].
 - Cube doesn't check that a time shift is a whole number of the rollup's periods.
   A rollup that [doesn't fit the shift](#time-shift-measures) still serves the
   query and returns wrong values without an error. Use a rollup at a finer
@@ -342,7 +382,9 @@ without one applies to every time dimension of the rollup.
 
 [ref-eligible-pre-aggregations]: /docs/pre-aggregations/matching-pre-aggregations#eligible-pre-aggregations
 [ref-matching-algorithm]: /docs/pre-aggregations/matching-pre-aggregations#matching-algorithm
+[ref-matching-date-range]: /docs/pre-aggregations/matching-pre-aggregations#date-range
 [ref-matching-granularity]: /docs/pre-aggregations/matching-pre-aggregations#granularity
+[ref-non-strict-date-range-match]: /reference/data-modeling/pre-aggregations#allow_non_strict_date_range_match
 [ref-matching-time-dimensions]: /docs/pre-aggregations/matching-pre-aggregations#matching-time-dimensions
 [ref-multi-fact-views]: /docs/data-modeling/multi-fact-views
 [ref-shared-view-dimensions]: /docs/data-modeling/multi-fact-views#facts-with-dimensions-of-their-own

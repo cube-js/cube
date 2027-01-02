@@ -6,8 +6,9 @@ description: How Cube picks the pre-aggregation that serves a query, and how to 
 When a query arrives, Cube looks for a rollup pre-aggregation that can answer
 it and reads the result from that rollup instead of the data source. A rollup
 stores measures already aggregated by its dimensions, so Cube uses it only when
-the stored values give the same result as the source would. Knowing the rules
-lets you design rollups that your queries hit, and
+it can compute the query's result from the stored values. By default, the result
+can differ from the data source at the ends of a [date range](#date-range).
+Knowing the rules lets you design rollups that your queries hit, and
 [find out why a query misses one](#finding-out-why-a-query-misses-a-rollup).
 
 If no rollup matches, Cube queries the data source, or an
@@ -21,10 +22,10 @@ the first one that [matches](#matching-algorithm). It starts with the cube the
 query's joins start from, e.g., `orders` in a query on `orders` and `users` when
 `orders` joins `users`. Within a cube, it tries the rollups in the order the cube
 defines them. Cube doesn't look for the smallest matching rollup, so define
-smaller rollups first. Two kinds of rollups go after the others even when they
-are smaller: those that [don't fit a time shift][ref-matching-limitations], and
-those that store a time dimension that [another rollup's time dimension is
-computed from](#limitations). A query that runs as [several
+smaller rollups first. Define two kinds of rollups after the others, even when
+they are smaller: those that can [return wrong values for a rolling window or a time
+shift][ref-matching-limitations], and those that store a time dimension that
+[another rollup's time dimension is computed from](#limitations). A query that runs as [several
 subqueries][ref-matching-subqueries] gets a rollup for each subquery.
 
 A query on a [view][ref-views] uses the members of the cubes the view includes,
@@ -72,7 +73,9 @@ flowchart TB
   [dimensions and segments](#matching-dimensions-and-segments), [time
   dimensions](#matching-time-dimensions) and [`switch`
   dimensions](#matching-switch-dimensions) don't have to be stored exactly as
-  the query uses them.
+  the query uses them. The query's granularity and date range also have to fit
+  the rollup's periods (see [Matching time
+  dimensions](#matching-time-dimensions)).
 - **Does the query group by every dimension of the pre-aggregation, at its
   granularity, and apply every segment it stores?** Then Cube reads the stored
   rows as they are, so any measure works, including `count_distinct` and `avg`.
@@ -186,22 +189,42 @@ only sets how Cube splits the rollup into partitions, so a rollup with
 
 #### Date range
 
-By default, the date range doesn't have to line up with the rollup's periods:
-Cube reads the stored periods that start within it. So a `day` rollup answers
-10:00 on January 1 to 10:00 on January 31 with the whole days from January 2 to
-January 31.
+By default, a rollup whose periods are a day or shorter serves any date range,
+even one that doesn't line up with its periods: Cube reads the stored periods
+that start within the range. So a `day` rollup answers 10:00 on January 1 to
+10:00 on January 31 with the whole days from January 2 to January 31.
+
+A rollup with longer periods, such as `week`, `month`, `quarter` or `year`,
+doesn't serve a range that covers only part of a period. A `month` rollup serves
+`2024-01-01` to `2024-01-31`, but not `2024-01-01` to `2024-01-16`. Such a query
+uses a rollup with a finer granularity or runs on the data source. There are
+exceptions:
+
+- A start or an end that falls short of a period boundary by less than 12 hours
+  counts as aligned, e.g., an end at 23:59:00 on January 31. An end past the
+  boundary doesn't: `2024-02-01T00:00:00.000` is already in February, so end the
+  range at `2024-01-31` instead.
+- The end can be anywhere in a period if it's today or later, so a `month` rollup
+  serves a range from January 1 to today. If your table has rows with future
+  dates, see [Limitations](#limitations).
+- Measures with a rolling window or a time shift have rules of their own (see
+  [Rolling-window measures][ref-matching-rolling-window] and [Time-shift
+  measures][ref-matching-time-shift]).
+- A rollup at a granularity defined with `sql` serves any range, because Cube
+  can't tell where its periods start. If the range covers only part of a period,
+  the result can include rows outside the range or miss rows inside the range.
 
 When results must match the range exactly, set
 [`allow_non_strict_date_range_match`][ref-non-strict-date-range-match] to
 `false`. The rollup then serves only a range that starts at the start of one of
 its periods and ends at the end of one:
 
-- A `month` rollup serves `2024-01-01` to `2024-01-31`, but not `2024-01-01` to
-  `2024-02-01`.
+- A `month` rollup serves `2024-01-01` to `2024-01-31`, but not a range from
+  `2024-01-01` that ends at 23:59:00 on January 31.
 - 10:00 on January 1 to 09:59:59.999 on January 31 needs an `hour` or finer
   rollup.
 - A rollup at a granularity defined with `sql` serves only queries without a
-  date range, because Cube can't tell where its periods start.
+  date range.
 
 `quarter` and `week` rollups have [exceptions](#limitations).
 
@@ -221,7 +244,9 @@ filter][ref-filter-operators] on the time dimension: `inDateRange`,
 
 In the REST (JSON) API, you can also pass the range of an `inDateRange` filter
 in [`timeDimensions`][ref-time-dimensions-format] instead, where
-`allow_non_strict_date_range_match` applies.
+`allow_non_strict_date_range_match` applies. A date filter in a measure's
+`filter.include` can follow other rules (see [Queries with several
+subqueries][ref-matching-subqueries]).
 
 #### Raw values
 
@@ -473,6 +498,10 @@ shows this in its toolbar.
 
 ## Limitations
 
+- When a rollup with periods longer than a day serves a range that ends today or
+  later, it also counts rows dated after the end of the range in the same period,
+  e.g., bookings for later this month. If your table has such rows, set
+  `allow_non_strict_date_range_match` to `false` for that rollup.
 - With `allow_non_strict_date_range_match` set to `false`, a `quarter` rollup
   serves a query by quarter or by year only when the date range covers whole
   years. Use a `month` rollup instead.

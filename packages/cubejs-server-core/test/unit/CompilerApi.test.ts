@@ -236,6 +236,76 @@ views:
       expect(nextMinute).toBe(first);
     });
 
+    test('a date range in the data model is matched with rollups again on the next day', async () => {
+      const compilerApi = compilerApiFor('["2026-10-01", "2026-10-07"]');
+      const query: any = { measures: ['orders.amount_in_range'], timezone: 'America/Los_Angeles' };
+      // 23:59 in Los Angeles
+      const now = jest.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 9, 8, 6, 59));
+
+      try {
+        const first = await compilerApi.getSql(query);
+        expect(await compilerApi.getSql(query)).toBe(first);
+        now.mockReturnValue(Date.UTC(2026, 9, 8, 7, 0));
+        expect(await compilerApi.getSql(query)).not.toBe(first);
+      } finally {
+        now.mockRestore();
+        compilerApi.dispose();
+      }
+    });
+
+    test('a query with a date range is matched with rollups again on the next day', async () => {
+      const compilerApi = new CompilerApi(
+        {
+          localPath: () => '/mock/path',
+          dataSchemaFiles: () => Promise.resolve([{
+            fileName: 'events.yml',
+            content: `
+cubes:
+  - name: events
+    sql: SELECT * FROM events
+    dimensions:
+      - name: created_at
+        sql: created_at
+        type: time
+    measures:
+      - name: count
+        type: count
+    pre_aggregations:
+      - name: monthly
+        measures: [count]
+        time_dimension: created_at
+        granularity: month
+`,
+          }]),
+        },
+        async () => 'postgres',
+        {
+          logger: () => {}, // eslint-disable-line @typescript-eslint/no-empty-function
+          sqlCache: true,
+        }
+      );
+      // The planner reads the system clock, which a mock of Date doesn't change
+      const realNow = Date.now();
+      const isoDay = (time: number) => new Date(time).toISOString().slice(0, 10);
+      const query: any = {
+        measures: ['events.count'],
+        timeDimensions: [{ dimension: 'events.created_at', dateRange: ['2020-01-01', isoDay(realNow)] }],
+        timezone: 'UTC',
+      };
+      const now = jest.spyOn(Date, 'now').mockReturnValue(realNow);
+
+      try {
+        const first = await compilerApi.getSql(query);
+        expect(first.preAggregations).toHaveLength(1);
+        expect(await compilerApi.getSql(query)).toBe(first);
+        now.mockReturnValue(realNow + 24 * 60 * 60 * 1000);
+        expect(await compilerApi.getSql(query)).not.toBe(first);
+      } finally {
+        now.mockRestore();
+        compilerApi.dispose();
+      }
+    });
+
     // Counts the queries planned, which is most of the cost of getSql
     class PlanCountingCompilerApi extends CompilerApi {
       public plans = 0;

@@ -2,10 +2,15 @@ use super::{GranularityHelper, QueryDateTime, QueryDateTimeHelper, SqlInterval};
 use crate::planner::sql_templates::PlanSqlTemplates;
 use crate::planner::symbols::deps::symbol_deps;
 use crate::planner::SqlCall;
+use chrono::Duration;
 use chrono_tz::Tz;
 use cubenativeutils::CubeError;
 use std::rc::Rc;
 use std::str::FromStr;
+
+/// Compared on the wall clock, where a missing day is always 24 hours, so it is
+/// never tolerated.
+const COARSE_BUCKET_TOLERANCE_HOURS: i64 = 12;
 
 #[derive(Clone)]
 pub struct Granularity {
@@ -283,6 +288,92 @@ impl Granularity {
         Ok(on_grain(start)? && on_grain(end)?)
     }
 
+    /// Starts of the bucket `date` is in and of the one after it, as
+    /// `apply_to_input_sql` computes them.
+    fn bucket_around(
+        &self,
+        date: &QueryDateTime,
+    ) -> Result<(QueryDateTime, QueryDateTime), CubeError> {
+        // SQL works on the wall clock, while hours are added in absolute time
+        // here: compute in a zone without DST changes.
+        let wall_clock =
+            |date: &QueryDateTime| QueryDateTime::from_local_date_time(Tz::UTC, date.naive_local());
+        let interval = &self.granularity_interval;
+        let local = wall_clock(date)?;
+        let (start, next) = if self.is_predefined_granularity {
+            let start = local.start_of(&self.granularity)?;
+            let next = start.add_interval(interval)?;
+            (start, next)
+        } else if let (true, Some(offset)) = (self.is_natural_aligned, &self.granularity_offset) {
+            // Stepping from the origin would keep a day clamped by a short month.
+            let offset = offset.parse::<SqlInterval>()?;
+            let truncated = local
+                .sub_interval(&offset)?
+                .start_of(&interval.min_granularity()?)?;
+            let next = truncated.add_interval(interval)?;
+            (
+                truncated.add_interval(&offset)?,
+                next.add_interval(&offset)?,
+            )
+        } else {
+            let start = local.align_to_origin(&wall_clock(&self.origin)?, interval)?;
+            let next = start.add_interval(interval)?;
+            (start, next)
+        };
+        let tz = date.date_time().timezone();
+        Ok((
+            QueryDateTime::from_local_date_time(tz, start.naive_local())?,
+            QueryDateTime::from_local_date_time(tz, next.naive_local())?,
+        ))
+    }
+
+    /// Whether the buckets starting within `[from, to]` stand for that range. Its
+    /// end may fall inside a bucket that is still open: one that, moved back by
+    /// `shift`, is on the day of `now` or later.
+    pub fn bucket_starts_cover_range(
+        &self,
+        from: &str,
+        to: &str,
+        shift: Option<&SqlInterval>,
+        tz: Tz,
+        now: &QueryDateTime,
+    ) -> Result<bool, CubeError> {
+        // The boundaries of a `sql` grain aren't known here.
+        if self.calendar_sql.is_some() || !self.granularity_interval.is_longer_than_day() {
+            return Ok(true);
+        }
+        let tolerance = Duration::hours(COARSE_BUCKET_TOLERANCE_HOURS);
+        let bucket_start_at = |date: &QueryDateTime| -> Result<Option<QueryDateTime>, CubeError> {
+            let (start, next) = self.bucket_around(date)?;
+            if &start == date {
+                return Ok(Some(start));
+            }
+            Ok((next.naive_local() - date.naive_local() < tolerance).then_some(next))
+        };
+        let start =
+            QueryDateTime::from_date_str(tz, &QueryDateTimeHelper::format_from_date(from, 3)?)?;
+        let end = QueryDateTime::from_date_str(tz, &QueryDateTimeHelper::format_to_date(to, 3)?)?
+            .add_duration(Duration::milliseconds(1))?;
+        let Some(first) = bucket_start_at(&start)? else {
+            return Ok(false);
+        };
+        let past_last = match bucket_start_at(&end)? {
+            Some(past_last) => past_last,
+            None => {
+                let read_end = match shift {
+                    Some(shift) => end.sub_interval(shift)?,
+                    None => end.clone(),
+                };
+                let last = read_end.add_duration(Duration::milliseconds(-1))?;
+                if last.naive_local().date() < now.naive_local().date() {
+                    return Ok(false);
+                }
+                end
+            }
+        };
+        Ok(first < past_last)
+    }
+
     /// Check if the granularity is aligned with the given date range.
     /// For custom granularities, this checks if:
     /// 1. The date range duration is an exact multiple of the granularity interval
@@ -337,6 +428,179 @@ mod tests {
             None,
         )
         .unwrap()
+    }
+
+    fn covers(grain: &Granularity, tz: &str, from: &str, to: &str, now: &str) -> bool {
+        let tz = tz.parse::<Tz>().unwrap();
+        let now = QueryDateTime::from_date_str(tz, now).unwrap();
+        grain
+            .bucket_starts_cover_range(from, to, None, tz, &now)
+            .unwrap()
+    }
+
+    #[test]
+    fn coarse_buckets_cover_only_ranges_they_add_up_to() {
+        let now = "2026-06-15T10:00:00";
+        let grain = |name: &str| {
+            Granularity::try_new_predefined("UTC".parse().unwrap(), name.to_string()).unwrap()
+        };
+        for (name, from, to, expected) in [
+            ("month", "2025-11-01", "2025-11-30", true),
+            (
+                "month",
+                "2025-10-31T23:59:59.999",
+                "2025-11-30T23:59:00.000",
+                true,
+            ),
+            ("month", "2025-11-01", "2025-11-29", false),
+            ("month", "2025-11-02", "2025-11-30", false),
+            ("month", "2025-11-01T00:00:00.001", "2025-11-30", false),
+            ("month", "2025-11-01", "2025-12-01T00:00:00.000", false),
+            (
+                "month",
+                "2025-11-30T13:00:00.000",
+                "2025-11-30T15:00:00.000",
+                false,
+            ),
+            ("quarter", "2025-10-01", "2025-12-31", true),
+            ("quarter", "2025-11-01", "2025-12-31", false),
+            ("year", "2025-01-01", "2025-12-31", true),
+            ("year", "2025-01-01", "2025-06-30", false),
+            ("week", "2025-11-03", "2025-11-09", true),
+            ("week", "2025-11-03", "2025-11-07", false),
+            (
+                "day",
+                "2025-11-01T10:00:00.000",
+                "2025-11-16T10:00:00.000",
+                true,
+            ),
+            (
+                "hour",
+                "2025-11-01T10:30:00.000",
+                "2025-11-16T10:30:00.000",
+                true,
+            ),
+            // Ends on the day of `now` or later, or before it.
+            ("month", "2026-01-01", "2026-06-15T10:00:00.000", true),
+            ("month", "2026-01-01", "2026-06-15", true),
+            ("month", "2026-01-01", "2026-06-20", true),
+            ("month", "2026-01-01", "2026-06-14", false),
+            ("month", "2026-06-15", "2026-06-15", false),
+        ] {
+            assert_eq!(
+                covers(&grain(name), "UTC", from, to, now),
+                expected,
+                "{name} {from} {to}"
+            );
+        }
+        // March 31, 2024 has 23 hours in Berlin.
+        assert!(!covers(
+            &Granularity::try_new_predefined("Europe/Berlin".parse().unwrap(), "month".to_string())
+                .unwrap(),
+            "Europe/Berlin",
+            "2024-03-01",
+            "2024-03-30",
+            now
+        ));
+    }
+
+    #[test]
+    fn coarse_custom_buckets_follow_their_origin() {
+        let now = "2026-06-15T10:00:00";
+        let fiscal_year = custom("1 year", Some("2024-04-01"), None);
+        assert!(covers(&fiscal_year, "UTC", "2024-04-01", "2025-03-31", now));
+        assert!(!covers(
+            &fiscal_year,
+            "UTC",
+            "2024-01-01",
+            "2024-12-31",
+            now
+        ));
+        let two_weeks = custom("2 weeks", Some("2025-01-06"), None);
+        assert!(covers(&two_weeks, "UTC", "2025-01-06", "2025-01-19", now));
+        assert!(!covers(&two_weeks, "UTC", "2025-01-06", "2025-01-12", now));
+        for interval in ["36 hours", "1 day 12 hours"] {
+            let grain = custom(interval, Some("2025-01-01"), None);
+            assert!(!covers(&grain, "UTC", "2025-01-01", "2025-01-01", now));
+            assert!(!covers(&grain, "UTC", "2025-01-02", "2025-01-02", now));
+            assert!(covers(&grain, "UTC", "2025-01-01", "2025-01-03", now));
+        }
+        for (origin, from, to, off_from) in [
+            ("2025-07-01", "2025-12-02", "2025-12-03", "2025-12-01"),
+            ("2025-01-01", "2025-07-02", "2025-07-03", "2025-07-03"),
+        ] {
+            let tz = "America/New_York";
+            let grain = Granularity::try_new_custom(
+                tz.parse().unwrap(),
+                "two_days".to_string(),
+                Some(origin.to_string()),
+                "48 hours".to_string(),
+                None,
+                None,
+            )
+            .unwrap();
+            assert!(covers(&grain, tz, from, to, now), "{origin}");
+            assert!(!covers(&grain, tz, off_from, to, now), "{origin}");
+        }
+        let day = custom("24 hours", Some("2025-01-01"), None);
+        assert!(covers(
+            &day,
+            "UTC",
+            "2025-01-01T03:00:00",
+            "2025-01-02T03:00:00",
+            now
+        ));
+        let half_day = custom("12 hours", Some("2025-01-01"), None);
+        assert!(covers(
+            &half_day,
+            "UTC",
+            "2025-01-01T03:00:00",
+            "2025-01-02T03:00:00",
+            now
+        ));
+    }
+
+    #[test]
+    fn coarse_offset_buckets_start_where_the_sql_puts_them() {
+        let now = "2027-01-15T10:00:00";
+        for (interval, offset, from, to, expected) in [
+            ("1 month", "-1 day", "2026-03-31", "2026-04-29", true),
+            ("1 month", "-1 day", "2026-03-30", "2026-04-29", false),
+            ("1 month", "-1 day", "2026-02-28", "2026-03-30", true),
+            ("1 month", "-1 day", "2026-01-31", "2026-05-30", true),
+            ("1 month", "-7 days", "2026-02-22", "2026-03-24", true),
+            ("1 month", "-7 days", "2026-02-25", "2026-03-24", false),
+            ("1 month", "14 days", "2026-02-15", "2026-03-14", true),
+            ("1 quarter", "-1 day", "2026-03-31", "2026-06-29", true),
+            ("1 quarter", "-1 day", "2026-03-30", "2026-06-29", false),
+            ("1 week", "-1 day", "2026-03-01", "2026-03-07", true),
+            ("1 week", "-1 day", "2026-03-02", "2026-03-08", false),
+        ] {
+            let grain = custom(interval, None, Some(offset));
+            assert_eq!(
+                covers(&grain, "UTC", from, to, now),
+                expected,
+                "{interval} {offset} {from} {to}"
+            );
+        }
+        // Clocks go back on November 1, 2026.
+        let tz = "America/New_York";
+        let six_hours = Granularity::try_new_custom(
+            tz.parse().unwrap(),
+            "six_hours".to_string(),
+            None,
+            "1 month".to_string(),
+            Some("6 hours".to_string()),
+            None,
+        )
+        .unwrap();
+        for (from, to, expected) in [
+            ("2026-10-01T06:00:00.000", "2026-11-01T05:59:59.999", true),
+            ("2026-11-01T06:00:00.000", "2026-12-01T05:59:59.999", true),
+            ("2026-11-02T06:00:00.000", "2026-12-01T05:59:59.999", false),
+        ] {
+            assert_eq!(covers(&six_hours, tz, from, to, now), expected, "{from}");
+        }
     }
 
     fn offset_of(interval: &str, origin: &str) -> Option<String> {

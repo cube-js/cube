@@ -1,6 +1,6 @@
 cubes:
   - name: activity
-    sql: "SELECT * FROM mg_activity"
+    sql: "SELECT *, cohort_date AS recorded_at FROM mg_activity"
 
     dimensions:
       - name: id
@@ -19,6 +19,10 @@ cubes:
           - name: half_day
             interval: 12 hours
             origin: "2024-07-01"
+
+      - name: recorded_at
+        sql: recorded_at
+        type: time
 
       - name: cohort_date_alias
         sql: "{cohort_date}"
@@ -65,6 +69,57 @@ cubes:
             - member: activity.cohort_date
               operator: inDateRange
               values: ["2024-10-01", "2024-12-31"]
+
+      - name: amount_trailing_2_months
+        type: sum
+        sql: amount
+        rolling_window:
+          trailing: 2 month
+
+      - name: amount_month_to_date
+        type: sum
+        sql: amount
+        rolling_window:
+          type: to_date
+          granularity: month
+
+      - name: amount_rank_all_time
+        type: rank
+        multi_stage: true
+        order_by:
+          - sql: "{amount}"
+            dir: desc
+        filter:
+          exclude:
+            - activity.cohort_date
+
+      - name: amount_month_ago
+        type: number
+        multi_stage: true
+        sql: "{amount}"
+        time_shift:
+          - interval: 1 month
+            type: prior
+            time_dimension: activity.cohort_date
+
+      - name: amount_974_years_ago
+        type: number
+        multi_stage: true
+        sql: "{amount}"
+        time_shift:
+          - interval: 974 year
+            type: prior
+            time_dimension: activity.cohort_date
+
+      - name: amount_early_january_utc
+        type: number
+        multi_stage: true
+        sql: "{amount}"
+        filter:
+          include:
+            - member: activity.cohort_date
+              operator: inDateRange
+              values: ["2025-01-04T00:00:00Z", "2025-01-06T23:59:59Z"]
 
       - name: amount_early_january
         type: number
@@ -229,6 +284,63 @@ cubes:
           - cohort_date
         time_dimension: cohort_date
         granularity: month
+        allow_non_strict_date_range_match: true
+
+      - name: non_strict_day
+        type: rollup
+        measures:
+          - count
+          - amount
+        dimensions:
+          - app_name
+        time_dimension: cohort_date
+        granularity: day
+        allow_non_strict_date_range_match: true
+
+      - name: non_strict_week
+        type: rollup
+        measures:
+          - count
+          - amount
+        dimensions:
+          - app_name
+        time_dimension: cohort_date
+        granularity: week
+        allow_non_strict_date_range_match: true
+
+      - name: non_strict_month
+        type: rollup
+        measures:
+          - count
+          - amount
+        dimensions:
+          - app_name
+        time_dimension: cohort_date
+        granularity: month
+        allow_non_strict_date_range_match: true
+
+      - name: non_strict_month_windows
+        type: rollup
+        measures:
+          - amount_trailing_2_months
+          - amount_month_to_date
+        dimensions:
+          - app_name
+        time_dimension: cohort_date
+        granularity: month
+        allow_non_strict_date_range_match: true
+
+      - name: non_strict_two_months
+        type: rollup
+        measures:
+          - amount_trailing_2_months
+        dimensions:
+          - app_name
+        time_dimensions:
+          - dimension: cohort_date
+            granularity: month
+          - dimension: recorded_at
+            granularity: month
         allow_non_strict_date_range_match: true
 
       - name: raw_week_and_month
