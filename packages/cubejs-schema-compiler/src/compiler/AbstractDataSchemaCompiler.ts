@@ -119,6 +119,40 @@ const getSharedVmContext = (): vm.Context => {
   return sharedVmContext;
 };
 
+// Properties that `await` and `JSON.stringify` probe on any value
+const PROBED_PROPS = new Set(['then', 'toJSON']);
+
+// A reference such as `{cube}` in a YAML model, or `${cube}` in a JavaScript one, that doesn't
+// name a cube resolves to the compiler's function of that name: without this, the function's
+// source code would end up in the SQL or the description
+const guardCompilerFunctions = <T extends Record<string, unknown>>(globals: T): T => Object.fromEntries(
+  Object.entries(globals).map(([name, value]) => {
+    if (typeof value !== 'function') {
+      return [name, value];
+    }
+
+    const hint = name === 'cube' ? ': use CUBE to reference the current cube' : '';
+    const notAValue = (reference: string) => new UserError(
+      `'${reference}' refers to the ${name}() function of the data model, not to a cube or a member${hint}`
+    );
+
+    return [name, new Proxy(value, {
+      get: (target, prop, receiver) => {
+        if (prop === Symbol.toPrimitive) {
+          return () => {
+            throw notAValue(name);
+          };
+        }
+        // `{cube.status}`, a typo of `{CUBE.status}`, would otherwise read as `undefined`
+        if (name === 'cube' && typeof prop === 'string' && !PROBED_PROPS.has(prop) && !(prop in target)) {
+          throw notAValue(`${name}.${prop}`);
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    })];
+  })
+) as T;
+
 // Names the compile assigns (implicit globals, `globalThis.x`, `this.x`, even `JSON = ...`) land
 // in `vars`; reads fall back to the realm's built-ins. Unknown names throw a ReferenceError, also
 // under `typeof` (except PROBED_GLOBALS).
@@ -536,7 +570,7 @@ export abstract class AbstractDataSchemaCompiler {
       asyncModules = [];
     };
 
-    const compileGlobals = {
+    const compileGlobals = guardCompilerFunctions({
       // `name` is the definition itself when `cube` is omitted
       view: (name: any, cube?: any) => {
         const file = ctxFileStorage.getStore();
@@ -696,7 +730,7 @@ export abstract class AbstractDataSchemaCompiler {
         }
       },
       COMPILE_CONTEXT: this.standalone ? this.standaloneCompileContextProxy() : this.cloneCompileContextWithGetterAlias(this.compileContext || {}),
-    };
+    });
 
     if (this.sharedVmContext) {
       this.compileScope = createSharedCompileScope(compileGlobals);
