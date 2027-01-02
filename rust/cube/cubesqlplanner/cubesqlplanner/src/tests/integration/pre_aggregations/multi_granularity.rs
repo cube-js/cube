@@ -936,3 +936,97 @@ async fn date_range_on_a_member_computed_from_the_stored_one() {
         }
     }
 }
+
+fn range_without_granularity(from: &str, to: &str) -> String {
+    formatdoc! {r#"
+        measures:
+          - activity.count
+          - activity.amount
+        dimensions:
+          - activity.app_name
+        time_dimensions:
+          - dimension: activity.cohort_date
+            dateRange:
+              - "{from}"
+              - "{to}"
+        order:
+          - id: activity.app_name
+    "#}
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn range_over_part_of_a_period_skips_a_coarse_non_strict_rollup() {
+    for (pre_agg, from, to) in [
+        // Holds the start of the month, so the rollup would count all of it.
+        ("non_strict_month", "2025-01-01", "2025-01-16"),
+        // Holds no start of a month, so the rollup would count nothing.
+        ("non_strict_month", "2025-01-06", "2025-01-12"),
+        ("non_strict_month", "2025-01-15", "2025-01-15"),
+        ("non_strict_month", "2024-12-17", "2025-01-31"),
+        // The inclusive end is the first instant of February.
+        ("non_strict_month", "2025-01-01", "2025-02-01T00:00:00.000"),
+        // Both ends are close to the same start of a month.
+        (
+            "non_strict_month",
+            "2024-12-31T12:30:00.000",
+            "2024-12-31T15:00:00.000",
+        ),
+        ("non_strict_week", "2025-01-06", "2025-01-10"),
+        ("non_strict_week", "2025-01-08", "2025-01-19"),
+    ] {
+        let query = range_without_granularity(from, to);
+        if let Some((rollup, source)) = fallback_vs_source(&query, pre_agg).await {
+            assert_eq!(rollup, source, "{pre_agg} {from} {to}");
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn monthly_query_over_part_of_a_month_skips_a_non_strict_month_rollup() {
+    let query = query("month", "2024-12-17", "2025-01-16");
+    if let Some((rollup, source)) = fallback_vs_source(&query, "non_strict_month").await {
+        assert_eq!(rollup, source);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn range_slightly_short_of_a_period_start_reads_a_coarse_non_strict_rollup() {
+    for (pre_agg, from, to) in [
+        ("non_strict_month", "2024-12-01", "2025-01-31"),
+        (
+            "non_strict_month",
+            "2024-11-30T23:59:59.999",
+            "2025-01-31T23:59:00.000",
+        ),
+        ("non_strict_week", "2025-01-06", "2025-01-19"),
+        (
+            "non_strict_week",
+            "2025-01-05T23:59:59.999",
+            "2025-01-19T23:59:59.000",
+        ),
+    ] {
+        let query = range_without_granularity(from, to);
+        if let Some((rollup, source)) = rollup_vs_source(&query, pre_agg).await {
+            assert_eq!(rollup, source, "{pre_agg} {from} {to}");
+        }
+    }
+}
+
+// Nothing is stored past the current moment, so the open period holds only
+// rows of the range.
+#[tokio::test(flavor = "multi_thread")]
+async fn range_ending_in_an_open_period_reads_a_coarse_non_strict_rollup() {
+    let query = range_without_granularity("2025-01-01", "2999-01-16");
+    if let Some((rollup, source)) = rollup_vs_source(&query, "non_strict_month").await {
+        assert_eq!(rollup, source);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn range_off_the_day_still_reads_a_non_strict_day_rollup() {
+    let query = range_without_granularity("2025-01-01T10:00:00.000", "2025-01-16T10:00:00.000");
+    let (sql, usages) = ctx_with(&["non_strict_day"])
+        .build_sql_with_used_pre_aggregations(&query)
+        .unwrap();
+    assert_eq!(usages.len(), 1, "SQL:\n{sql}");
+}

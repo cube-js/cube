@@ -3,8 +3,10 @@ use crate::planner::filter::{BaseFilter, FilterGroupOperator, FilterItem};
 use crate::planner::query_tools::QueryTools;
 use crate::planner::DimensionSymbol;
 use crate::planner::GranularityHelper;
+use crate::planner::QueryDateTime;
 use crate::planner::TimeDimensionSymbol;
 use crate::planner::{MemberId, MemberSymbol};
+use chrono::Utc;
 use cubenativeutils::CubeError;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -349,7 +351,7 @@ impl<'a> DimensionMatcher<'a> {
         }
     }
 
-    // `strict_range` keeps the range alignment check under a non-strict
+    // `strict_range` keeps the exact range alignment check under a non-strict
     // pre-aggregation, whose opt-in covers a time dimension's own date range.
     fn try_match_time_dimension(
         &mut self,
@@ -405,11 +407,20 @@ impl<'a> DimensionMatcher<'a> {
                     || (td.granularity() == &granularity
                         && is_sql_granularity(td) == is_sql_defined_granularity)
             };
+            let date_range = time_dimension.date_range_vec();
             // A range read without a granularity is served by a column whose
             // grain both its bounds fall on.
-            let range = match time_dimension.date_range_vec().as_deref() {
+            let range = match date_range.as_deref() {
                 Some([from, to]) if time_dimension.granularity().is_none() && !non_strict => {
                     Some((from.clone(), to.clone()))
+                }
+                _ => None,
+            };
+            // A non-strict range still has to be about the periods that start in
+            // it, or a coarse column answers for rows outside of it.
+            let non_strict_range = match date_range.as_deref() {
+                Some([from, to]) if non_strict => {
+                    Some((from, to, QueryDateTime::new(Utc::now().with_timezone(&tz))))
                 }
                 _ => None,
             };
@@ -439,7 +450,13 @@ impl<'a> DimensionMatcher<'a> {
                         min => min? == *td.granularity(),
                     }
                 };
-                serves.push(derives);
+                let covers_range = match (&non_strict_range, td.granularity_obj()) {
+                    (Some((from, to, now)), Some(grain)) => grain
+                        .bucket_starts_cover_range(from, to, tz, now)
+                        .unwrap_or(false),
+                    _ => true,
+                };
+                serves.push(derives && covers_range);
             }
 
             let exact = entries

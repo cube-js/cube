@@ -1674,7 +1674,7 @@ describe('pre-aggregations', () => {
             dimension: 'orders.created_at',
             dateRange: [
               '2017-05-01',
-              '2025-05-01'
+              '2025-04-30'
             ]
           }
         ]
@@ -1696,7 +1696,7 @@ describe('pre-aggregations', () => {
             dimension: 'orders.created_at',
             dateRange: [
               '2017-05-01',
-              '2025-05-01'
+              '2025-04-30'
             ],
             granularity: 'month'
           }
@@ -1721,7 +1721,7 @@ describe('pre-aggregations', () => {
             dimension: 'orders.created_at',
             dateRange: [
               '2017-05-01',
-              '2025-05-01'
+              '2025-04-30'
             ],
             granularity: 'month'
           }
@@ -1746,7 +1746,7 @@ describe('pre-aggregations', () => {
             dimension: 'orders.created_at',
             dateRange: [
               '2017-05-01',
-              '2025-05-01'
+              '2025-04-30'
             ],
             granularity: 'month'
           }
@@ -1772,7 +1772,7 @@ describe('pre-aggregations', () => {
             dimension: 'orders.created_at',
             dateRange: [
               '2017-05-01',
-              '2025-05-01'
+              '2025-04-30'
             ]
           }
         ]
@@ -1797,7 +1797,7 @@ describe('pre-aggregations', () => {
             dimension: 'orders.created_at',
             dateRange: [
               '2017-05-01',
-              '2025-05-01'
+              '2025-04-30'
             ],
             granularity: 'month'
           }

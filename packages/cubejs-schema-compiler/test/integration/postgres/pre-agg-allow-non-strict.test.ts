@@ -1,3 +1,4 @@
+import { getEnv } from '@cubejs-backend/shared';
 import { PostgresQuery } from '../../../src/adapter/PostgresQuery';
 import { prepareJsCompiler } from '../../unit/PrepareCompiler';
 import type { Compilers } from '../../../src/compiler/PrepareCompiler';
@@ -206,6 +207,16 @@ const getQueries = (compilers: Compilers) => ([
     }],
     timezone: 'America/Los_Angeles',
   }),
+  // no granularity, whole months
+  compilers.createQuery(PostgresQuery, {
+    measures: ['cube.totalQuantity', 'cube.totalProfit'],
+    dimensions: ['cube.city'],
+    timeDimensions: [{
+      dimension: 'cube.orderDate',
+      dateRange: ['2020-01-01 00:00:00.000', '2020-03-31 23:59:00.000'],
+    }],
+    timezone: 'America/Los_Angeles',
+  }),
 ]);
 
 describe(
@@ -270,9 +281,22 @@ describe(
         expect(query.indexOf('cube__hourly_data')).toEqual(-1);
       });
 
-      it('query with no granularity match MonthlyData', async () => {
+      // The legacy planner reads the whole months that start in the range.
+      (getEnv('nativeSqlPlanner') ? it : it.skip)(
+        'query with no granularity over a part of a month does not match any pre-aggregation',
+        async () => {
+          await compilers.compile();
+          const [,,,,,, request] = getQueries(compilers);
+          const [query] = request.buildSqlAndParams();
+          expect(query.indexOf('cube__monthly_data')).toEqual(-1);
+          expect(query.indexOf('cube__daily_data')).toEqual(-1);
+          expect(query.indexOf('cube__hourly_data')).toEqual(-1);
+        }
+      );
+
+      it('query with no granularity over whole months match `MonthlyData`', async () => {
         await compilers.compile();
-        const [,,,,,, request] = getQueries(compilers);
+        const [,,,,,,, request] = getQueries(compilers);
         const [query] = request.buildSqlAndParams();
         expect(query.indexOf('cube__monthly_data')).toBeGreaterThanOrEqual(0);
         expect(query.indexOf('cube__daily_data')).toEqual(-1);

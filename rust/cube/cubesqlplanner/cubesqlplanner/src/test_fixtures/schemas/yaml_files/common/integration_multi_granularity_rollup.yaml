@@ -231,6 +231,39 @@ cubes:
         granularity: month
         allow_non_strict_date_range_match: true
 
+      - name: non_strict_day
+        type: rollup
+        measures:
+          - count
+          - amount
+        dimensions:
+          - app_name
+        time_dimension: cohort_date
+        granularity: day
+        allow_non_strict_date_range_match: true
+
+      - name: non_strict_week
+        type: rollup
+        measures:
+          - count
+          - amount
+        dimensions:
+          - app_name
+        time_dimension: cohort_date
+        granularity: week
+        allow_non_strict_date_range_match: true
+
+      - name: non_strict_month
+        type: rollup
+        measures:
+          - count
+          - amount
+        dimensions:
+          - app_name
+        time_dimension: cohort_date
+        granularity: month
+        allow_non_strict_date_range_match: true
+
       - name: raw_week_and_month
         type: rollup
         measures:

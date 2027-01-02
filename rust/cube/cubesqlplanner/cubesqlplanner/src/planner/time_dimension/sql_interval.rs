@@ -33,6 +33,10 @@ impl SqlInterval {
         self.hour != 0 || self.minute != 0 || self.second != 0
     }
 
+    pub fn is_longer_than_day(&self) -> bool {
+        self.year != 0 || self.quarter != 0 || self.month != 0 || self.week != 0 || self.day > 1
+    }
+
     pub fn new(
         year: i32,
         quarter: i32,
