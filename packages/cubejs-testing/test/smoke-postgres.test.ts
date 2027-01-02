@@ -2,8 +2,9 @@ import fetch from 'node-fetch';
 import { StartedTestContainer } from 'testcontainers';
 // eslint-disable-next-line import/no-extraneous-dependencies
 import { afterAll, beforeAll, expect, jest } from '@jest/globals';
-import cubejs, { CubeApi, Query } from '@cubejs-client/core';
+import cubejs, { CubeApi, LoadMethodOptions, Query } from '@cubejs-client/core';
 import WebSocketTransport from '@cubejs-client/ws-transport';
+import { pausePromise } from '@cubejs-backend/shared';
 import { PostgresDBRunner } from '@cubejs-backend/testing-shared';
 import { BirdBox, getBirdbox } from '../src';
 import {
@@ -362,5 +363,54 @@ describe('postgres over WebSocket', () => {
       signal: controller.signal,
       progressCallback: () => controller.abort(),
     })).rejects.toThrow('aborted');
+  });
+
+  const withSubscription = async (
+    query: Query,
+    options: LoadMethodOptions,
+    check: (results: any[]) => Promise<void>,
+  ) => {
+    const results: any[] = [];
+    const subscription = client.subscribe(query, options, (error, resultSet) => {
+      results.push(error ?? resultSet.rawData()[0]);
+    });
+    try {
+      await check(results);
+    } finally {
+      await subscription.unsubscribe();
+    }
+  };
+
+  const waitForResults = async (results: any[], count: number) => {
+    const deadline = Date.now() + 60 * 1000;
+    while (results.length < count && Date.now() < deadline) {
+      await pausePromise(250);
+    }
+    expect(results.length).toBeGreaterThanOrEqual(count);
+  };
+
+  test('subscribe() with no-cache runs the query on every refresh, and by default reads the cache', async () => {
+    const query = { dimensions: ['RandomValue.value'] };
+
+    await withSubscription(query, {}, async (results) => {
+      await waitForResults(results, 1);
+      // Long enough for two more refreshes, one runs every 5 seconds
+      await pausePromise(12 * 1000);
+      expect(results).toHaveLength(1);
+    });
+
+    await withSubscription(query, { cache: 'no-cache' }, async (results) => {
+      await waitForResults(results, 3);
+      expect(new Set(results.map((row) => row['RandomValue.value'])).size).toBe(results.length);
+    });
+  });
+
+  test('subscribe() with no-cache sends an unchanged result of a slow query once', async () => {
+    await withSubscription({ measures: ['SlowOrders.count'] }, { cache: 'no-cache' }, async (results) => {
+      await waitForResults(results, 1);
+      // The query takes about 4 seconds and a refresh runs every 5
+      await pausePromise(25 * 1000);
+      expect(results).toEqual([{ 'SlowOrders.count': '1' }]);
+    });
   });
 });
