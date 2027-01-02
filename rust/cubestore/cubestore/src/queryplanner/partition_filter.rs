@@ -1,4 +1,4 @@
-use crate::table::{cmp_same_types, TableValue};
+use crate::table::{cmp_same_types, TableValue, TimestampValue};
 use crate::util::decimal::Decimal;
 use datafusion::arrow::datatypes::{DataType, Schema};
 use datafusion::common::Column;
@@ -171,8 +171,7 @@ impl Builder<'_> {
                 op,
                 right: Expr::Column(c),
             }) if Self::is_comparison(*op) => {
-                if let Some(cc) = self.extract_column_compare(c, Self::invert_comparison(*op), left)
-                {
+                if let Some(cc) = self.extract_column_compare(c, Self::swap_operands(*op), left) {
                     self.apply_stat(&cc, &mut r);
                 }
 
@@ -359,6 +358,8 @@ impl Builder<'_> {
             }
             _ => panic!("unhandled comparison operator"),
         }
+        cc.min_val = cc.min_val.map(|v| Self::widen_zero(v, -0.0));
+        cc.max_val = cc.max_val.map(|v| Self::widen_zero(v, 0.0));
 
         Some(cc)
     }
@@ -415,8 +416,53 @@ impl Builder<'_> {
             DataType::Decimal128(_precision, scale) => Self::extract_decimal(v, *scale),
             DataType::Boolean => Self::extract_bool(v),
             DataType::Utf8 => Self::extract_string(v),
+            DataType::Timestamp(_, _) => Self::extract_timestamp(v),
+            DataType::Float64 => Self::extract_float(v),
             _ => None,
             // TODO: more data types
+        }
+    }
+
+    /// Strings are not parsed here: DataFusion casts them to the column type before planning,
+    /// and parsing them differently from that cast could prune matching partitions.
+    fn extract_timestamp(v: &ScalarValue) -> Option<TableValue> {
+        let nanos = match v {
+            ScalarValue::TimestampSecond(Some(v), _) => v.checked_mul(1_000_000_000)?,
+            ScalarValue::TimestampMillisecond(Some(v), _) => v.checked_mul(1_000_000)?,
+            ScalarValue::TimestampMicrosecond(Some(v), _) => v.checked_mul(1_000)?,
+            ScalarValue::TimestampNanosecond(Some(v), _) => *v,
+            _ => return None,
+        };
+        // `TimestampValue::new` truncates to whole microseconds, toward zero. Stored values are
+        // whole microseconds, so that never excludes a matching value from an inclusive bound.
+        Some(TableValue::Timestamp(TimestampValue::new(nanos)))
+    }
+
+    fn extract_float(v: &ScalarValue) -> Option<TableValue> {
+        // Integers beyond 2^53 don't convert to f64 exactly.
+        const MAX_EXACT_INT: u64 = 1 << 53;
+        let f = match v {
+            ScalarValue::Float64(Some(v)) => *v,
+            ScalarValue::Float32(Some(v)) => *v as f64,
+            ScalarValue::Int8(Some(v)) => *v as f64,
+            ScalarValue::Int16(Some(v)) => *v as f64,
+            ScalarValue::Int32(Some(v)) => *v as f64,
+            ScalarValue::Int64(Some(v)) if v.unsigned_abs() <= MAX_EXACT_INT => *v as f64,
+            _ => return None,
+        };
+        // Comparisons with NaN differ between IEEE and total order, so don't prune on it.
+        if f.is_nan() {
+            return None;
+        }
+        Some(TableValue::Float(f.into()))
+    }
+
+    /// Total order puts -0.0 below 0.0, while SQL treats them as equal. A zero bound becomes the
+    /// signed zero that covers both: -0.0 for a lower bound, 0.0 for an upper one.
+    fn widen_zero(v: TableValue, zero: f64) -> TableValue {
+        match v {
+            TableValue::Float(f) if f.0 == 0.0 => TableValue::Float(zero.into()),
+            v => v,
         }
     }
 
@@ -559,10 +605,11 @@ impl Builder<'_> {
         }
     }
 
-    fn invert_comparison(op: Operator) -> Operator {
+    /// Unlike negation, swapping the operands keeps `=` and `!=` as they are.
+    fn swap_operands(op: Operator) -> Operator {
         match op {
-            Operator::Eq => Operator::NotEq,
-            Operator::NotEq => Operator::Eq,
+            Operator::Eq => Operator::Eq,
+            Operator::NotEq => Operator::NotEq,
             Operator::Lt => Operator::Gt,
             Operator::LtEq => Operator::GtEq,
             Operator::Gt => Operator::Lt,
@@ -645,6 +692,14 @@ mod tests {
                 max: vec![Some(TableValue::Int(10))],
             }]
         );
+        assert_eq!(
+            extract("10 = a").min_max,
+            vec![MinMaxCondition {
+                min: vec![Some(TableValue::Int(10))],
+                max: vec![Some(TableValue::Int(10))],
+            }]
+        );
+        assert_eq!(extract("10 != a").min_max, vec![]);
 
         // `IN` and `NOT IN` expressions.
         assert_eq!(
@@ -1394,6 +1449,138 @@ mod tests {
                 max: vec![Some(TableValue::Int(1))],
             }]
         );
+    }
+
+    #[test]
+    fn test_timestamps() {
+        use datafusion::arrow::datatypes::TimeUnit;
+        use datafusion::logical_expr::{col, lit};
+
+        let s = schema(&[("t", DataType::Timestamp(TimeUnit::Microsecond, None))]);
+        let extract = |e: Expr| PartitionFilter::extract(&s, &[e]).min_max;
+        let ts = |nanos: i64| TableValue::Timestamp(TimestampValue::new(nanos));
+        let day = 86_400_000_000_000i64;
+
+        // Every unit converts to the same bound; a time zone doesn't change the instant.
+        for v in [
+            ScalarValue::TimestampSecond(Some(day / 1_000_000_000), None),
+            ScalarValue::TimestampMillisecond(Some(day / 1_000_000), None),
+            ScalarValue::TimestampMicrosecond(Some(day / 1_000), None),
+            ScalarValue::TimestampNanosecond(Some(day), None),
+            ScalarValue::TimestampNanosecond(Some(day), Some("America/New_York".into())),
+        ] {
+            assert_eq!(
+                extract(col("t").gt_eq(lit(v.clone()))),
+                vec![MinMaxCondition {
+                    min: vec![Some(ts(day))],
+                    max: vec![None],
+                }],
+                "{:?}",
+                v
+            );
+        }
+
+        // Strict bounds stay inclusive: subtracting a nanosecond would truncate a whole
+        // microsecond away.
+        let t = lit(ScalarValue::TimestampNanosecond(Some(day), None));
+        assert_eq!(
+            extract(col("t").lt(t.clone())),
+            vec![MinMaxCondition {
+                min: vec![None],
+                max: vec![Some(ts(day))],
+            }]
+        );
+        assert_eq!(
+            extract(col("t").gt(t.clone())),
+            vec![MinMaxCondition {
+                min: vec![Some(ts(day))],
+                max: vec![None],
+            }]
+        );
+
+        // A range prunes partitions outside of it.
+        let f = PartitionFilter::extract(
+            &s,
+            &[col("t")
+                .gt_eq(lit(ScalarValue::TimestampNanosecond(Some(day), None)))
+                .and(col("t").lt(lit(ScalarValue::TimestampNanosecond(Some(2 * day), None))))],
+        );
+        assert!(!f.can_match(Some(&[ts(0)]), Some(&[ts(day - 1_000)])));
+        assert!(f.can_match(Some(&[ts(0)]), Some(&[ts(day)])));
+        assert!(f.can_match(Some(&[ts(2 * day - 1_000)]), Some(&[ts(3 * day)])));
+        assert!(f.can_match(Some(&[ts(2 * day)]), Some(&[ts(3 * day)])));
+        assert!(!f.can_match(Some(&[ts(2 * day + 1_000)]), Some(&[ts(3 * day)])));
+
+        // A sub-microsecond literal still matches the microsecond values around it.
+        let f = PartitionFilter::extract(
+            &s,
+            &[col("t").lt_eq(lit(ScalarValue::TimestampNanosecond(Some(1_500), None)))],
+        );
+        assert!(f.can_match(Some(&[ts(1_000)]), Some(&[ts(1_000)])));
+        assert!(!f.can_match(Some(&[ts(2_000)]), Some(&[ts(2_000)])));
+        let f = PartitionFilter::extract(
+            &s,
+            &[col("t").gt_eq(lit(ScalarValue::TimestampNanosecond(Some(-1_500), None)))],
+        );
+        assert!(f.can_match(Some(&[ts(-1_000)]), Some(&[ts(-1_000)])));
+        assert!(!f.can_match(Some(&[ts(-2_000)]), Some(&[ts(-2_000)])));
+
+        // Overflow, strings and other types don't prune.
+        assert_eq!(
+            extract(col("t").gt_eq(lit(ScalarValue::TimestampSecond(Some(i64::MAX), None)))),
+            vec![]
+        );
+        assert_eq!(extract(col("t").gt_eq(lit("2024-01-01T00:00:00Z"))), vec![]);
+        assert_eq!(extract(col("t").gt_eq(lit(1i64))), vec![]);
+    }
+
+    #[test]
+    fn test_floats() {
+        use datafusion::logical_expr::{col, lit};
+
+        let s = schema(&[("f", DataType::Float64)]);
+        let extract = |e: Expr| PartitionFilter::extract(&s, &[e]).min_max;
+        let fv = |v: f64| TableValue::Float(v.into());
+
+        assert_eq!(
+            extract(col("f").gt(lit(1.5f64))),
+            vec![MinMaxCondition {
+                min: vec![Some(fv(1.5))],
+                max: vec![None],
+            }]
+        );
+        assert_eq!(
+            extract(col("f").lt(lit(1.5f32))),
+            vec![MinMaxCondition {
+                min: vec![None],
+                max: vec![Some(fv(1.5))],
+            }]
+        );
+        assert_eq!(
+            extract(col("f").eq(lit(3i32))),
+            vec![MinMaxCondition {
+                min: vec![Some(fv(3.0))],
+                max: vec![Some(fv(3.0))],
+            }]
+        );
+
+        let f = PartitionFilter::extract(&s, &[col("f").gt(lit(100.5f64))]);
+        assert!(!f.can_match(Some(&[fv(0.0)]), Some(&[fv(100.0)])));
+        assert!(f.can_match(Some(&[fv(0.0)]), Some(&[fv(100.5)])));
+        assert!(f.can_match(Some(&[fv(200.0)]), Some(&[fv(300.0)])));
+
+        // Zero bounds cover both signed zeros.
+        for zero in [0.0f64, -0.0f64] {
+            let f = PartitionFilter::extract(&s, &[col("f").eq(lit(zero))]);
+            assert!(f.can_match(Some(&[fv(-0.0)]), Some(&[fv(-0.0)])));
+            assert!(f.can_match(Some(&[fv(0.0)]), Some(&[fv(0.0)])));
+            assert!(!f.can_match(Some(&[fv(1.0)]), Some(&[fv(2.0)])));
+        }
+
+        // NaN and integers that don't convert exactly don't prune.
+        assert_eq!(extract(col("f").gt(lit(f64::NAN))), vec![]);
+        assert_eq!(extract(col("f").gt(lit(i64::MAX))), vec![]);
+        assert_eq!(extract(col("f").gt(lit("1.5"))), vec![]);
     }
 
     #[test]
