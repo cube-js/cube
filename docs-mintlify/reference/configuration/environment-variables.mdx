@@ -3342,6 +3342,9 @@ starts, in the background, so later queries don't wait for downloads. If
 `false`, a restarted worker starts with fewer downloads, and a query waits for
 the files it needs that aren't downloaded yet.
 
+With [`CUBESTORE_LOCAL_FILES_EVICTION`](#cubestore_local_files_eviction), the
+downloads stop before the disk is full.
+
 | Possible values | Default |
 | --------------- | ------- |
 | `true`, `false` | `true`  |
@@ -3634,10 +3637,14 @@ Past it, a build that writes to that worker fails. See [storage
 limits][ref-cubestore-storage-limits]. `0` turns the limit off.
 
 The [files of Iceberg and Hive tables that a node keeps on its disk][ref-cubestore-iceberg-files]
-can use what the partitions on that disk leave of this limit. They never make a build fail: Cube
-Store deletes them when partitions need the space. On workers, the space for these files is
+can use what everything else on that disk leaves of this limit: partitions, temporary files of
+queries and [kept results](#cubestore_iceberg_stage_cache_size). They never make a build fail: Cube
+Store deletes them when the rest needs the space. On workers, the space for these files is
 [divided between queries and writes](/docs/pre-aggregations/iceberg-query-performance#keep-files-on-local-disks).
 To limit the files on the router too, set the variable there as well.
+
+With [`CUBESTORE_LOCAL_FILES_EVICTION`](#cubestore_local_files_eviction), this is the limit for
+everything a node has on its disk, and it doesn't make builds fail.
 
 | Possible values        | Default |
 | ---------------------- | ------- |
@@ -3896,6 +3903,21 @@ and the file location, regardless of load.
 | Possible values | Default |
 | --------------- | ------- |
 | `true`, `false` | `true`  |
+
+### `CUBESTORE_LOCAL_FILES_EVICTION`
+
+If `true`, each node removes local copies of files that are also in remote storage when
+its disk gets full, and downloads them again when a query needs them. Use it when workers
+have less disk space than the pre-aggregations need. See
+[Keep only recently used files on disk](/docs/pre-aggregations/cube-store-architecture#local-files-eviction).
+
+With `true`, [`CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`](#cubestore_max_disk_space_per_worker_gb)
+limits what a node has on its disk, and builds don't fail when more is stored. Set both
+variables on the router and every worker. It has no effect without remote storage.
+
+| Possible values | Default |
+| --------------- | ------- |
+| `true`, `false` | `false` |
 
 ### `CUBESTORE_LOCATION_ALLOW_HOSTS`
 

@@ -45,6 +45,7 @@ use crate::metastore::{
 use crate::queryplanner::planning::get_worker_plan;
 use crate::queryplanner::query_executor::{QueryExecutor, SerializedRecordBatchStream};
 use crate::queryplanner::serialized_plan::SerializedPlan;
+use crate::remotefs::local_disk::LocalDisk;
 use crate::remotefs::queue::QueueRemoteFs;
 use crate::remotefs::RemoteFs;
 use crate::store::ChunkDataStore;
@@ -2394,7 +2395,7 @@ impl ClusterImpl {
         }
 
         log::debug!("Requesting partitions for startup warmup");
-        let partitions = match self.meta_store.get_warmup_partitions().await {
+        let mut partitions = match self.meta_store.get_warmup_partitions().await {
             Ok(p) => p,
             Err(e) => {
                 log::error!("Failed to get warmup partitions: {}", e);
@@ -2403,9 +2404,24 @@ impl ClusterImpl {
         };
         log::debug!("Got {} partitions, running the warmup", partitions.len());
 
+        let config = self.config_obj.as_ref();
+        let disk = config
+            .evicts_local_files()
+            .then(|| Arc::new(LocalDisk::new(config)));
+        if disk.is_some() {
+            // Not all of them may fit, and queries mostly need new ones.
+            partitions.sort_by_key(|(p, _)| std::cmp::Reverse(p.get_id()));
+        }
+
         for (p, chunks) in partitions {
             if self.node_name_by_partition(&p) != self.server_name {
                 continue;
+            }
+            if let Some(disk) = &disk {
+                if !disk.has_room_for_warmup().await {
+                    log::info!("Startup warmup stopped: the local disk has no room for more files");
+                    return;
+                }
             }
             if let Some(file) = p.get_row().get_full_name(p.get_id()) {
                 if self.stop_token.is_cancelled() {

@@ -263,6 +263,13 @@ pub static REMOTE_FS_FILES_SIZE_TO_REMOVE: Gauge =
     metrics::gauge("cs.remote_fs.files_to_remove.size");
 pub static REMOTE_FS_FILES_REMOVED: Counter = metrics::counter("cs.remote_fs.files_removed.count");
 
+/// Bytes on the local disk, without kept files of Iceberg tables. Reported where
+/// `CUBESTORE_LOCAL_FILES_EVICTION` is on.
+pub static LOCAL_DISK_USED: Gauge = metrics::gauge("cs.local_disk.used");
+/// Local copies that were removed to make room.
+pub static LOCAL_FILES_EVICTED: Counter = metrics::counter("cs.local_disk.evicted.count");
+pub static LOCAL_FILES_EVICTED_BYTES: Counter = metrics::counter("cs.local_disk.evicted.bytes");
+
 /// Startup warmup files that were gone by the time the pass reached them, which says how far
 /// behind its snapshot a pass ran rather than that anything is wrong.
 pub static WARMUP_MISSING: Counter = metrics::counter("cs.warmup.missing");

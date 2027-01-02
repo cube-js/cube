@@ -372,6 +372,35 @@ table and fails with
 `Exceeded available storage space: <used> GB out of <limit> GB allowed`
 followed by the same advice. It's also `0`, no limit, by default.
 
+### Keep only recently used files on disk {#local-files-eviction}
+
+By default, a worker keeps a local copy of every partition file it has used, so its
+disk has to be large enough for everything assigned to it. To run workers with smaller
+disks, set
+[`CUBESTORE_LOCAL_FILES_EVICTION`](/reference/configuration/environment-variables#cubestore_local_files_eviction)
+to `true` on the router and every worker. Each node then removes the local copies that
+no query used for the longest time, and downloads them from remote storage when a query
+needs them again. That query takes longer.
+
+`CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB` is then the limit for everything in the data
+directory of a node, and builds no longer fail when more than that is stored for a
+worker. `CUBESTORE_MAX_DISK_SPACE_GB` still limits what is stored in total.
+
+- **What counts:** partitions, files of Iceberg tables, kept results of query stages,
+  temporary files of queries and builds, and files being downloaded or uploaded.
+  Temporary files that [`CUBESTORE_ICEBERG_SPILL_DIR`](/reference/configuration/environment-variables#cubestore_iceberg_spill_dir)
+  places elsewhere don't count.
+- **When copies are removed:** at 95% of the limit, until 90% is left. With or without a
+  limit, also when less than 15% of the disk is free, until 17% is. Files of Iceberg
+  tables go first.
+- **What stays:** files used within the longer of
+  [`CUBESTORE_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubestore_query_timeout)
+  and [`CUBESTORE_IMPORT_JOB_TIMEOUT`](/reference/configuration/environment-variables#cubestore_import_job_timeout),
+  because a query or job can still read them, and temporary files. So a node can go over
+  the limit for a while when queries need more than that at once.
+- **After a restart:** workers download the newest partitions first, and stop at 80% of
+  the limit, or when less than 20% of the disk is free.
+
 ## Query planning
 
 The router plans every query. It picks an index and the partitions to read

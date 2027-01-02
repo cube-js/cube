@@ -797,6 +797,13 @@ pub trait ConfigObj: DIService {
 
     fn max_disk_space(&self) -> u64;
     fn max_disk_space_per_worker(&self) -> u64;
+    /// Whether local copies of remote files are removed when `max_disk_space_per_worker` or the
+    /// end of the disk is near. The limit is then for what is on the disk, not for what is stored.
+    fn evicts_local_files(&self) -> bool;
+    /// Has the data directories of all tenants, which share one limit if local files are evicted.
+    fn shared_data_dir(&self) -> Option<PathBuf>;
+    /// The remote storage, if it is a directory.
+    fn remote_dir(&self) -> Option<PathBuf>;
 
     fn disk_space_cache_duration_secs(&self) -> u64;
 
@@ -957,6 +964,8 @@ pub struct ConfigObjImpl {
     pub cachestore_snapshots_lifetime: u64,
     pub max_disk_space: u64,
     pub max_disk_space_per_worker: u64,
+    pub local_files_eviction: bool,
+    pub shared_data_dir: Option<PathBuf>,
     pub disk_space_cache_duration_secs: u64,
     pub disk_space_compute_lock_timeout_ms: u64,
     pub metastore_batch_rpc: bool,
@@ -1441,6 +1450,28 @@ impl ConfigObj for ConfigObjImpl {
 
     fn max_disk_space_per_worker(&self) -> u64 {
         self.max_disk_space_per_worker
+    }
+
+    fn evicts_local_files(&self) -> bool {
+        let has_remote = match &self.store_provider {
+            FileStoreProvider::Local => false,
+            FileStoreProvider::Filesystem { remote_dir } => remote_dir.is_some(),
+            FileStoreProvider::S3 { .. }
+            | FileStoreProvider::GCS { .. }
+            | FileStoreProvider::MINIO { .. } => true,
+        };
+        self.local_files_eviction && self.upload_to_remote && has_remote
+    }
+
+    fn shared_data_dir(&self) -> Option<PathBuf> {
+        self.shared_data_dir.clone()
+    }
+
+    fn remote_dir(&self) -> Option<PathBuf> {
+        match &self.store_provider {
+            FileStoreProvider::Filesystem { remote_dir } => remote_dir.clone(),
+            _ => None,
+        }
     }
 
     fn disk_space_cache_duration_secs(&self) -> u64 {
@@ -2532,6 +2563,8 @@ impl Config {
                     * 1024
                     * 1024
                     * 1024,
+                local_files_eviction: env_bool("CUBESTORE_LOCAL_FILES_EVICTION", false),
+                shared_data_dir: None,
                 disk_space_cache_duration_secs: 300,
                 disk_space_compute_lock_timeout_ms: env_parse_duration(
                     "CUBESTORE_DISK_SPACE_LOCK_WAIT_MS",
@@ -2781,6 +2814,8 @@ impl Config {
                 cachestore_snapshots_lifetime: 3600,
                 max_disk_space: 0,
                 max_disk_space_per_worker: 0,
+                local_files_eviction: false,
+                shared_data_dir: None,
                 disk_space_cache_duration_secs: 0,
                 disk_space_compute_lock_timeout_ms: 1000,
                 metastore_batch_rpc: true,

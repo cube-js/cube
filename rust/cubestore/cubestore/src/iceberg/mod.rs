@@ -136,6 +136,7 @@ use crate::queryplanner::optimizations::compare_intervals::CompareIntervalsRule;
 use crate::queryplanner::optimizations::is_not_distinct_from_join_keys::IsNotDistinctFromJoinKeysRule;
 use crate::queryplanner::query_executor::InlineTableProvider;
 use crate::queryplanner::{QueryPlannerImpl, StateTables};
+use crate::remotefs::local_disk::LocalDisk;
 use crate::remotefs::{ExtendedRemoteFs, RemoteFs};
 use crate::sql::alter_table::TableAlteration;
 use crate::sql::branches::ReferenceStatement;
@@ -391,7 +392,11 @@ fn hosts_queries(config: &dyn ConfigObj) -> bool {
 
 /// The settings of the queries that run in this process.
 fn process_settings(config: &dyn ConfigObj) -> IcebergConfig {
-    let settings = config.iceberg_config().clone();
+    let mut settings = config.iceberg_config().clone();
+    let max_disk_space = config.max_disk_space_per_worker();
+    if config.evicts_local_files() && max_disk_space > 0 {
+        settings.max_spill_size = settings.max_spill_size.min(max_disk_space as usize);
+    }
     if is_subprocess() {
         return settings.with_places(1);
     }
@@ -816,8 +821,7 @@ impl IcebergServiceImpl {
         let files = settings.file_cache.then(|| {
             Arc::new(FileCache::new(
                 files_directories(config.as_ref()),
-                config.data_dir().clone(),
-                Some(config.max_disk_space_per_worker()).filter(|size| *size > 0),
+                LocalDisk::new(config.as_ref()),
                 settings.file_cache_free_percent,
             ))
         });
