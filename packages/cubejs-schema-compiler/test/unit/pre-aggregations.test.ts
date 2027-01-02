@@ -1831,20 +1831,41 @@ describe('pre-aggregations', () => {
             sql: \`status\`,
             type: \`string\`,
           },
-          created_at: {
-            sql: \`created_at\`,
-            type: \`time\`,
-          },
         },
 
         preAggregations: {
           main: {
             type: \`originalSql\`,
           },
+        },
+      });
+
+      cube(\`payments\`, {
+        sqlTable: \`public.payments\`,
+
+        measures: {
+          count: {
+            type: \`count\`,
+          },
+        },
+
+        dimensions: {
+          id: {
+            sql: \`id\`,
+            type: \`number\`,
+            primaryKey: true,
+          },
+          paid_at: {
+            sql: \`paid_at\`,
+            type: \`time\`,
+          },
+        },
+
+        preAggregations: {
           partitioned: {
             type: \`originalSql\`,
             partitionGranularity: \`month\`,
-            timeDimension: CUBE.created_at,
+            timeDimension: CUBE.paid_at,
           },
         },
       });
@@ -1874,9 +1895,9 @@ describe('pre-aggregations', () => {
 
     it('generates sql and loadSql for partitioned originalSql pre-aggregation', async () => {
       const query = compilers.createQuery(PostgresQuery, {
-        measures: ['orders.count'],
+        measures: ['payments.count'],
         timeDimensions: [{
-          dimension: 'orders.created_at',
+          dimension: 'payments.paid_at',
           granularity: 'month',
           dateRange: ['2017-01-01', '2017-03-31'],
         }],
@@ -1889,9 +1910,13 @@ describe('pre-aggregations', () => {
       expect(originalSqlDesc).toBeDefined();
 
       // preAggregationSql() must produce a valid SELECT from the sqlTable
-      expect(originalSqlDesc.sql[0]).toMatch(/SELECT \* FROM public\.orders/);
+      expect(originalSqlDesc.sql[0]).toMatch(/SELECT \* FROM public\.payments AS "payments"/);
       expect(originalSqlDesc.loadSql[0]).toMatch(/CREATE TABLE/);
-      expect(originalSqlDesc.loadSql[0]).toMatch(/SELECT \* FROM public\.orders/);
+      expect(originalSqlDesc.loadSql[0]).toMatch(/SELECT \* FROM public\.payments AS "payments"/);
+
+      // Each partition stores only the rows of its dates
+      expect(originalSqlDesc.sql[0]).toMatch(/WHERE \("payments"\.paid_at >= \$1::timestamptz AND "payments"\.paid_at <= \$2::timestamptz\)$/);
+      expect(originalSqlDesc.sql[1]).toEqual(['__FROM_PARTITION_RANGE', '__TO_PARTITION_RANGE']);
     });
   });
 

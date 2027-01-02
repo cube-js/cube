@@ -140,6 +140,11 @@ export class KsqlQuery extends BaseQuery {
     return res;
   }
 
+  // A filter would wrap a cube's SQL that has its own WHERE, and Cube Store can't read a stream through a nested SELECT
+  protected originalSqlPreAggregationSql(cube: string) {
+    return this.unfilteredOriginalSql(cube);
+  }
+
   public preAggregationReadOnly(cube: string, preAggregation: any) {
     const [sql] = this.preAggregationSql(cube, preAggregation);
     return preAggregation.type === 'originalSql' && Boolean(KsqlQuery.extractTableFromSimpleSelectAsteriskQuery(sql)) ||

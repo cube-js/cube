@@ -1659,12 +1659,14 @@ export class PreAggregations {
   }
 
   public originalSqlPreAggregationQuery(cube: string, aggregation: EvaluatedPreAggregationDefinition): BaseQuery {
+    // The partition dimension has the join path of the user query, whose other cubes aren't read here
+    const { timeDimensions: [timeDimension] } = this.query.cubeEvaluator.evaluatePreAggregationReferences(cube, aggregation);
     return this.query.newSubQueryForCube(
       cube,
       {
         rowLimit: null,
         offset: null,
-        timeDimensions: aggregation.partitionTimeDimensions,
+        timeDimensions: aggregation.partitionTimeDimensions?.map(td => ({ ...td, dimension: timeDimension.dimension })),
         preAggregationQuery: true,
         dataSource: this.query.cubeDataSource(cube),
       }
