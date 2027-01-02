@@ -156,8 +156,14 @@ On Multi-cluster deployments only, **Number of clusters** (`numberOfBuckets`) an
 [Multi-cluster][ref-deployment-types-multi-cluster].
 
 To set flags from a script, send them in `templateVariables`, by the keys in
-parentheses above. Flags you leave out keep their values. To see the current
-values and their types, read the deployment's settings first:
+parentheses above. [Update a deployment][ref-api-update] in the API reference
+lists each flag's type and allowed values. You can also set flags when you create
+a deployment, with the [CLI][ref-cli-create] or the [API][ref-api-create].
+
+To change the flags of an existing deployment, read the current values, then send
+the flags you want to change. Flags you leave out keep their values. Cube saves
+what you send without checking it, so compare each key and value with the API
+reference before you send them:
 
 <Tabs>
 <Tab title="CLI">
@@ -366,6 +372,7 @@ the variable and use the flag.
 
 
 [ref-agents-default]: /admin/ai/multi-agent#default-agent-and-auto
+[ref-api-create]: /api-reference/deployment-creation/create-a-deployment-with-an-empty-starter-project-and-trigger-its-first-build
 [ref-api-credentials]: /admin/deployment/environments#find-an-environments-endpoints
 [ref-api-delete-env-var]: /api-reference/env-variables/delete-an-environment-variable
 [ref-api-list-env-vars]: /api-reference/env-variables/list-environment-variables-including-the-database-connection-settings
@@ -377,6 +384,7 @@ the variable and use the flag.
 [ref-auto-sus-config]: /admin/deployment/auto-suspension#configuration
 [ref-chat-api-auth]: /reference/embed-apis/chat-api#cube-token-authentication
 [ref-cli-api]: /reference/cli#find-and-call-api-endpoints
+[ref-cli-create]: /reference/cli/deployments#deployments-create
 [ref-cloud-auth]: /docs/data-modeling/access-control/context#authentication-integration
 [ref-continuous-deployment]: /admin/deployment/continuous-deployment
 [ref-csps]: /admin/deployment/dedicated/pre-aggregation-storage
