@@ -49,6 +49,8 @@ fn main() {
         "--skip".to_string(),
         "approx_set".to_string(),
         "--skip".to_string(),
+        "join_union_without_alias".to_string(),
+        "--skip".to_string(),
         "trino_functions".to_string(),
         "--skip".to_string(),
         "rolling_window_one_period".to_string(),
