@@ -1,0 +1,92 @@
+import ResultSet from '../src/ResultSet.js';
+
+const emptyResultSet = (measures: string[]) => new ResultSet({
+  query: {
+    measures,
+    timeDimensions: [{
+      dimension: 'Orders.createdAt',
+      granularity: 'day',
+      dateRange: ['2020-01-01T00:00:00.000', '2020-01-02T23:59:59.999'],
+    }],
+    dimensions: [],
+    filters: [],
+    timezone: 'UTC',
+  },
+  data: [],
+  lastRefreshTime: '2020-01-03T00:00:00.000Z',
+  external: null,
+  dbType: 'postgres',
+  extDbType: 'cubestore',
+  annotation: {
+    measures: {
+      'Orders.count': { title: 'Orders Count', shortTitle: 'Count', type: 'number' },
+      'Orders.amount': { title: 'Orders Amount', shortTitle: 'Amount', type: 'number' },
+    },
+    dimensions: {},
+    segments: {},
+    timeDimensions: {
+      'Orders.createdAt.day': { title: 'Orders Created at', shortTitle: 'Created at', type: 'time' },
+      'Orders.createdAt': { title: 'Orders Created at', shortTitle: 'Created at', type: 'time' },
+    },
+  },
+});
+
+describe('fillMissingDates on a result with no rows', () => {
+  test('tablePivot fills the measures with 0', () => {
+    expect(emptyResultSet(['Orders.count']).tablePivot()).toEqual([
+      { 'Orders.createdAt.day': '2020-01-01T00:00:00.000', 'Orders.count': 0 },
+      { 'Orders.createdAt.day': '2020-01-02T00:00:00.000', 'Orders.count': 0 },
+    ]);
+  });
+
+  test('tablePivot uses fillWithValue', () => {
+    expect(emptyResultSet(['Orders.count']).tablePivot({ fillWithValue: 'n/a' })).toEqual([
+      { 'Orders.createdAt.day': '2020-01-01T00:00:00.000', 'Orders.count': 'n/a' },
+      { 'Orders.createdAt.day': '2020-01-02T00:00:00.000', 'Orders.count': 'n/a' },
+    ]);
+  });
+
+  test('tableColumns has the measures', () => {
+    expect(emptyResultSet(['Orders.count', 'Orders.amount']).tableColumns().map(c => c.key)).toEqual([
+      'Orders.createdAt.day',
+      'Orders.count',
+      'Orders.amount',
+    ]);
+  });
+
+  test('series has one series of zeros per measure', () => {
+    expect(emptyResultSet(['Orders.count', 'Orders.amount']).series()).toEqual([
+      {
+        key: 'Orders.count',
+        title: 'Orders Count',
+        shortTitle: 'Count',
+        series: [
+          { x: '2020-01-01T00:00:00.000', value: 0 },
+          { x: '2020-01-02T00:00:00.000', value: 0 },
+        ],
+      },
+      {
+        key: 'Orders.amount',
+        title: 'Orders Amount',
+        shortTitle: 'Amount',
+        series: [
+          { x: '2020-01-01T00:00:00.000', value: 0 },
+          { x: '2020-01-02T00:00:00.000', value: 0 },
+        ],
+      },
+    ]);
+  });
+
+  test('chartPivot has the measures', () => {
+    expect(emptyResultSet(['Orders.count']).chartPivot()).toEqual([
+      expect.objectContaining({ x: '2020-01-01T00:00:00.000', 'Orders.count': 0 }),
+      expect.objectContaining({ x: '2020-01-02T00:00:00.000', 'Orders.count': 0 }),
+    ]);
+  });
+
+  test('without fillMissingDates there are no rows and no series', () => {
+    const resultSet = emptyResultSet(['Orders.count']);
+    expect(resultSet.tablePivot({ fillMissingDates: false })).toEqual([]);
+    expect(resultSet.series({ fillMissingDates: false })).toEqual([]);
+  });
+});
