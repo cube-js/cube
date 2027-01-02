@@ -32,8 +32,9 @@ after you add it.
 - The **Edit deployment**
   [permission](/admin/users-and-permissions/custom-roles#deployment-permissions).
 - The **Query data sources with SQL** permission, to
-  [check which key a partition or table uses](#check-which-key-a-partition-uses), and
-  to [create your own tables again](#create-your-own-tables-again).
+  [check which key a partition or table uses](#check-which-key-a-partition-uses), to
+  drop the old tables after you [load CSV files again](#load-csv-files-again), and to
+  [create your own tables again](#create-your-own-tables-again).
 - The Large or a larger
   [Cube Store Worker size](/admin/account-billing/pricing#cube-store-worker-tiers).
   To switch from Standard, change **Cube Store Worker Size** in the
@@ -105,8 +106,7 @@ Keep a copy of the key in your key management system, then add the key:
 4. Wait a few minutes for the key to take effect.
 5. If your project loads CSV files into Cube Store,
    [load them again](#load-csv-files-again). If you created tables yourself,
-   [create them again](#create-your-own-tables-again) too. Drop each old table once
-   its replacement is ready and nothing uses the old one.
+   [create them again](#create-your-own-tables-again) too.
 6. [Rebuild all partitions](#rebuild-partitions).
 
 Each key you add or delete is recorded in [Audit Log][ref-audit-log], without
@@ -161,8 +161,10 @@ you rebuild the partitions:
 
 While the deployment has a key, `CREATE TABLE ... AS` fails. To create a
 [copy of another table][ref-copy-table] again, list its columns in `CREATE TABLE`
-instead, and insert its rows. If you have no other source for the rows of a copy that was
-made without a key, you have to [stop using encryption](#drop-a-key) to read them.
+instead, and insert its rows.
+
+If a table that you created without a key has rows that you have no other source for, you
+have to [stop using encryption](#drop-a-key) to read them.
 
 ## Rebuild partitions
 
