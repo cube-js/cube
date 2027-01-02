@@ -3,7 +3,7 @@
 # another, which leaves most of the 4 cores of a runner idle.
 #
 #   cubestore-tests.sh integration <shard> <shards>   Two slices of the integration tests, see CUBESTORE_TEST_SLICE
-#   cubestore-tests.sh unit-iceberg                   The unit tests of Iceberg
+#   cubestore-tests.sh unit|unit-iceberg|unit-sql     A third of the unit tests
 #
 # Each part has its own TMPDIR, because tests write files with fixed names there. Its path has to stay short: Unix sockets
 # in it can't have more than about 100 characters.
@@ -20,6 +20,10 @@ start() {
   DIR="$(mktemp -d)"
   TMPDIR="$DIR" "$@" 2>&1 | sed -u "s/^/[$NAME] /" &
   PIDS+=($!)
+}
+
+unit_tests() {
+  cargo test --lib --bins -- --test-threads=1 "$@"
 }
 
 finish() {
@@ -42,11 +46,24 @@ case "$1" in
     done
     finish
     ;;
-  unit-iceberg)
+  unit | unit-iceberg | unit-sql)
     cargo test --lib --bins --no-run
-    # The names are complementary, so that a new test always runs in one of them
-    start services cargo test --lib --bins -- --test-threads=1 iceberg::service_tests::
-    start others cargo test --lib --bins -- --test-threads=1 iceberg:: --skip iceberg::service_tests::
+    # Cargo takes them as parts of the names of tests. The shards and their parts use the same names, one to run its tests and
+    # the others to skip them, so that a new test always runs in one of them.
+    case "$1" in
+      unit)
+        start network unit_tests http:: streaming:: --skip iceberg:: --skip sql:: --skip metastore::
+        start others unit_tests --skip http:: --skip streaming:: --skip iceberg:: --skip sql:: --skip metastore::
+        ;;
+      unit-iceberg)
+        start services unit_tests iceberg::service_tests::
+        start others unit_tests iceberg:: --skip iceberg::service_tests::
+        ;;
+      unit-sql)
+        start sql unit_tests sql:: --skip iceberg::
+        start metastore unit_tests metastore:: --skip iceberg:: --skip sql::
+        ;;
+    esac
     finish
     ;;
   *)
