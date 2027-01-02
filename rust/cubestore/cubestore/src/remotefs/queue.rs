@@ -546,7 +546,7 @@ impl QueueRemoteFs {
 }
 
 #[cfg(test)]
-mod test {
+pub mod test {
 
     use super::*;
     use crate::config::injection::Injector;
@@ -935,63 +935,63 @@ mod test {
         }
     }
 
+    /// Makes downloads of files in `slow/` never end.
+    pub async fn add_slow_downloads(injector: Arc<Injector>) {
+        injector
+            .register_typed_with_default::<dyn RemoteFs, QueueRemoteFs, _, _>(async move |i| {
+                let fs = MockFs {
+                    base_fs: i.get_service("original_remote_fs").await,
+                    error: MockFSError::None,
+                    download_error: false,
+                };
+                QueueRemoteFs::new(i.get_service_typed().await, Arc::new(fs))
+            })
+            .await;
+    }
+
+    /// Queues more downloads of jobs than there are places, all of them slow, and `files` behind
+    /// them. Removes the local copies of `files` first.
+    pub async fn block_jobs(services: &CubeServices, files: Vec<String>) -> Result<(), CubeError> {
+        let fs = services.injector.get_service_typed::<QueueRemoteFs>().await;
+        for file in &files {
+            tokio::fs::remove_file(fs.local_file(file.clone()).await?).await?;
+        }
+        let slow = (0..20).map(|i| format!("slow/{}", i));
+        let queued = slow.chain(files).collect::<Vec<_>>();
+        for file in &queued {
+            let (fs, file) = (fs.clone(), file.clone());
+            cube_ext::spawn(async move { fs.download_file(file, None).await });
+        }
+        while fs.download_queue.state.lock().files.len() < queued.len() {
+            tokio::task::yield_now().await;
+        }
+        Ok(())
+    }
+
     #[tokio::test]
     async fn a_select_does_not_wait_for_downloads_of_jobs() {
-        let configure = async move |injector: Arc<Injector>| {
-            injector
-                .register_typed_with_default::<dyn RemoteFs, QueueRemoteFs, _, _>(async move |i| {
-                    let fs = MockFs {
-                        base_fs: i.get_service("original_remote_fs").await,
-                        error: MockFSError::None,
-                        download_error: false,
-                    };
-                    QueueRemoteFs::new(i.get_service_typed().await, Arc::new(fs))
-                })
-                .await;
-        };
         let test = async move |services: CubeServices| {
-            let sql = services.sql_service;
+            let sql = services.sql_service.clone();
             sql.exec_query("CREATE SCHEMA s").await?;
             sql.exec_query("CREATE TABLE s.t (a int)").await?;
             sql.exec_query("INSERT INTO s.t (a) VALUES (1), (2)")
                 .await?;
 
-            let fs = services.injector.get_service_typed::<QueueRemoteFs>().await;
-            let files = fs.list("".to_string()).await?;
-            let chunks = files
-                .into_iter()
-                .filter(|f| f.ends_with(".chunk.parquet"))
-                .collect::<Vec<_>>();
+            let fs = services.injector.get_service_typed::<dyn RemoteFs>().await;
+            let mut chunks = fs.list("".to_string()).await?;
+            chunks.retain(|f| f.ends_with(".chunk.parquet"));
             assert!(!chunks.is_empty());
-            for chunk in &chunks {
-                tokio::fs::remove_file(fs.local_file(chunk.clone()).await?).await?;
-            }
-
-            // More than there are places. A job waits for the files of the query, too.
-            let slow = (0..20).map(|i| format!("slow/{}", i));
-            let jobs = slow
-                .chain(chunks)
-                .map(|file| {
-                    let fs = fs.clone();
-                    cube_ext::spawn(async move { fs.download_file(file, None).await })
-                })
-                .collect::<Vec<_>>();
-            while fs.download_queue.state.lock().files.len() < jobs.len() {
-                tokio::task::yield_now().await;
-            }
+            block_jobs(&services, chunks).await?;
 
             let select = async { sql.exec_query("SELECT a FROM s.t").await?.collect().await };
             let rows = tokio::time::timeout(Duration::from_secs(60), select)
                 .await
                 .expect("the select waits for downloads of jobs")?;
             assert_eq!(rows.len(), 2);
-            for job in jobs {
-                job.abort();
-            }
             Ok(())
         };
         Config::test("select_before_jobs")
-            .start_with_injector_override(configure, test)
+            .start_with_injector_override(add_slow_downloads, test)
             .await;
     }
 }
