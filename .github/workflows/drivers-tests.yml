@@ -96,7 +96,7 @@ on:
 
 env:
   # testcontainers pulls another image (Ryuk) to remove containers that tests leave behind, and doesn't retry it.
-  # The runners are discarded after a job.
+  # The runners are discarded after a job. Steps that retry tests remove the containers themselves.
   TESTCONTAINERS_RYUK_DISABLED: 'true'
 
 permissions:
@@ -645,6 +645,8 @@ jobs:
           retry_wait_seconds: 15
           # Redshift runs two suites. A timeout isn't retried, so one hung test (15 minutes) has to fit.
           timeout_minutes: ${{ matrix.database == 'redshift' && 25 || 20 }}
+          # The containers have fixed names, and a failed attempt can leave them running
+          on_retry_command: docker ps -aq --filter label=com.docker.compose.project | xargs -r docker rm -fv
           command: |
             cd ./packages/cubejs-testing-drivers
             export DEBUG=testcontainers

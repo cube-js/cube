@@ -62,7 +62,7 @@ env:
   # Current user version for Python. Should be aligned between build-native & docker-dev
   PYTHON_VERSION_CURRENT: 3.13
   # testcontainers pulls another image (Ryuk) to remove containers that tests leave behind, and doesn't retry it.
-  # The runners are discarded after a job.
+  # The runners are discarded after a job. Steps that retry tests remove the containers themselves.
   TESTCONTAINERS_RYUK_DISABLED: 'true'
 
 permissions:
@@ -729,6 +729,8 @@ jobs:
           retry_on: error
           retry_wait_seconds: 15
           timeout_minutes: 30
+          # The containers have fixed names, and a failed attempt can leave them running
+          on_retry_command: docker ps -aq --filter label=com.docker.compose.project | xargs -r docker rm -fv
           command: ./.github/actions/integration/${{ matrix.db }}.sh
         # It's enough to test for any one secret because they are set all at once or not set all
         if: |
