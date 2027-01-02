@@ -646,6 +646,7 @@ impl LocalDirRemoteFs {
 }
 
 // CI sets CUBESTORE_TEST_AWS_S3 with a GitHub OIDC session in AWS_*; S3RemoteFs falls back to it.
+// A test that checks this has to be listed in rust-cubestore-master.yml, or it never runs against S3.
 #[cfg(test)]
 pub(crate) fn aws_s3_tests_enabled() -> bool {
     std::env::var("CUBESTORE_AWS_ACCESS_KEY_ID").is_ok()

@@ -1,14 +1,9 @@
 name: Cube Store tests
 
 # One definition for PRs (rust-cubestore.yml) and master (rust-cubestore-master.yml). A PR can only reuse
-# dependencies compiled on master or in the same PR, so master runs this with deps-only.
+# dependencies compiled on master or in the same PR.
 on:
   workflow_call:
-    inputs:
-      deps-only:
-        description: 'Only compile and keep the dependencies if there are none to reuse, and run no tests'
-        type: boolean
-        default: false
 
 env:
   CARGO_INCREMENTAL: 0
@@ -21,14 +16,14 @@ permissions:
 
 jobs:
   tests:
-    name: Debian Rust nightly-2026-11-07 (${{ inputs.deps-only && 'dependencies' || matrix.shard }})
+    name: Debian Rust nightly-2026-11-07 (${{ matrix.shard }})
     # 22.04 has gcc 11, new binutils (ld)
     runs-on: ubuntu-22.04
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(inputs.deps-only && '["unit"]' || '["unit", "unit-iceberg", "integration-1", "integration-2", "integration-3", "integration-4", "check"]') }}
+        shard: [unit, unit-iceberg, integration-1, integration-2, integration-3, integration-4, check]
     container:
       image: cubejs/rust-builder:trixie-llvm-22
     env:
@@ -90,12 +85,14 @@ jobs:
         if: steps.download-deps.outcome == 'success'
         continue-on-error: true
         run: ./.github/actions/cubestore-deps.sh restore
-      - name: Compile dependencies
-        if: inputs.deps-only && steps.restore-deps.outputs.exact != 'true'
+      # Not in the step of the tests, so that a failed test doesn't discard the dependencies
+      - name: Compile unit tests
+        id: compile-unit
+        if: startsWith(matrix.shard, 'unit')
         run: cargo test --lib --bins --no-run
         working-directory: rust/cubestore
       - name: Run unit tests
-        if: (startsWith(matrix.shard, 'unit') || matrix.shard == 'check') && !inputs.deps-only
+        if: startsWith(matrix.shard, 'unit') || matrix.shard == 'check'
         env:
           # LocalDirRemoteFs expect that std::env::temp_dir and its local dir is on same FS, to use `rename`
           # On Unix it's controlled by TMPDIR
@@ -134,11 +131,13 @@ jobs:
       # The shards compile the same dependencies, so one of them keeps them
       - name: Pack dependencies
         id: pack-deps
-        if: matrix.shard == 'unit' && steps.restore-deps.outputs.exact != 'true'
+        if: >-
+          !cancelled() && matrix.shard == 'unit' && steps.compile-unit.outcome == 'success'
+          && steps.restore-deps.outputs.exact != 'true'
         continue-on-error: true
         run: ./.github/actions/cubestore-deps.sh pack
       - name: Upload dependencies
-        if: steps.pack-deps.outcome == 'success'
+        if: ${{ !cancelled() && steps.pack-deps.outcome == 'success' }}
         continue-on-error: true
         timeout-minutes: 10
         uses: actions/upload-artifact@v7

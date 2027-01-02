@@ -32,7 +32,14 @@ permissions:
 
 jobs:
   debian:
-    name: Debian Rust ${{ matrix.rust }}
+    uses: ./.github/workflows/rust-cubestore-tests.yml
+    permissions:
+      contents: read
+      actions: read # find and download dependencies from earlier runs
+
+  # Not in the workflow above: PRs run that one, and can't assume the AWS role
+  debian-remote:
+    name: Debian Rust ${{ matrix.rust }} (S3 and GCS)
     # 22.04 has gcc 11, new binutils (ld)
     runs-on: ubuntu-22.04
     timeout-minutes: 90
@@ -56,7 +63,6 @@ jobs:
           toolchain: ${{ matrix.rust }}
           # override: true # this is by default on
           rustflags: ""
-          components: rustfmt
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ./rust/cubestore -> target
@@ -64,13 +70,6 @@ jobs:
           # match is never saved again, so every run would compile the dependencies again
           shared-key: cubestore-opt
           key: ubuntu-22.04
-      - name: Run cargo fmt
-        run: cargo fmt --check
-        working-directory: rust/cubestore
-      - name: Run cargo check
-        # Re-using test profile to speedup builds
-        run: cargo check --benches --profile test
-        working-directory: rust/cubestore
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v6
         with:
@@ -78,25 +77,22 @@ jobs:
           aws-region: us-west-2
           role-duration-seconds: 7200
           mask-aws-account-id: true
-      - name: Run cargo test
+      - name: Run S3 and GCS tests
         env:
           CUBESTORE_TEST_AWS_S3: "true"
           SERVICE_ACCOUNT_JSON: ${{ secrets.SERVICE_ACCOUNT_JSON }}
-          TEST_KSQL_USER: ${{ secrets.TEST_KSQL_USER }}
-          TEST_KSQL_PASS: ${{ secrets.TEST_KSQL_PASS }}
-          TEST_KSQL_URL: ${{ secrets.TEST_KSQL_URL }}
-        run: cargo test -- --test-threads=1
+        run: |
+          TESTS=(
+            remotefs::tests::aws_s3
+            sql::tests::create_table_with_location_cluster
+            sql::tests::high_frequency_inserts_gcs
+            sql::tests::high_frequency_inserts_s3
+          )
+          # A renamed test would match nothing and pass
+          FOUND="$(cargo test --lib -- --list --exact "${TESTS[@]}" | grep -c ': test$')"
+          test "$FOUND" = "${#TESTS[@]}"
+          cargo test --lib -- --test-threads=1 --exact "${TESTS[@]}"
         working-directory: rust/cubestore
-
-  # The tests above run outside of a container, so PRs can't reuse what they compile
-  debian-deps:
-    name: Dependencies for the tests of PRs
-    uses: ./.github/workflows/rust-cubestore-tests.yml
-    permissions:
-      contents: read
-      actions: read # find dependencies from earlier runs
-    with:
-      deps-only: true
 
   # The :dev image is built with full optimization, so PRs can't reuse what it compiles
   image-deps:
