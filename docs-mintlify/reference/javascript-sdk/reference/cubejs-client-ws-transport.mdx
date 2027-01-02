@@ -65,9 +65,12 @@ The transport closes its connection. If a subscription is active or a request is
 
 ### `close`
 
-Closes the connection, for example when the user signs out. Unsubscribe from
-every subscription first: while a subscription is active or a request, such as a
-`load`, is pending, the transport [reconnects][ref-core-reconnect]. A request after `close` also opens a new connection.
+Closes the connection, for example when the user signs out. First, unsubscribe from
+every subscription, and let pending requests, such as a `load`, finish. To drop a
+pending request instead, call it with a [callback][ref-core-cube-api], and call
+`unsubscribe()` on the object it returns. If anything is still active or pending, the
+transport [reconnects][ref-core-reconnect]. A request after `close` also opens a new
+connection.
 
 ```javascript
 await subscription.unsubscribe()
@@ -85,6 +88,7 @@ await transport.close()
 
 
 [ref-core-subscribe]: /reference/javascript-sdk/reference/cubejs-client-core#subscribe
+[ref-core-cube-api]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapi
 [ref-core-reconnect]: /reference/javascript-sdk/reference/cubejs-client-core#requests-and-subscriptions
 [ref-react-usecubequery]: /reference/javascript-sdk/reference/cubejs-client-react#usecubequery
 [ref-real-time]: /recipes/core-data-api/real-time-data-fetch
