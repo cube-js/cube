@@ -113,7 +113,7 @@ jobs:
       - name: Build with Cargo
         env:
           TARGET: ${{ matrix.target }}
-          # One target always gets full optimization. PRs only leave out ThinLTO there, which makes the build about 30% shorter.
+          # One target always gets full optimization. PRs only leave out ThinLTO there, which makes the build about 30% shorter. They also use the parallel frontend of rustc.
           OPT_LEVEL: ${{ matrix.target == 'x86_64-unknown-linux-gnu' && 3 || inputs.opt-level }}
           RUSTC_WORKSPACE_WRAPPER: ${{ inputs.opt-level != 3 && '/__w/cube/cube/.github/actions/rustc-no-lto.sh' || '' }}
         run: |

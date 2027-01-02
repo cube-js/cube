@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(inputs.deps-only && '["unit"]' || '["unit", "unit-iceberg", "integration-1", "integration-2", "integration-3", "integration-4", "check"]') }}
+        shard: ${{ fromJSON(inputs.deps-only && '["unit"]' || '["unit", "unit-iceberg", "integration-1", "integration-2", "integration-3", "check"]') }}
     container:
       image: cubejs/rust-builder:trixie-llvm-22
     env:
@@ -106,7 +106,7 @@ jobs:
           # Split by the name of the test and not with -p, which can change the features of the dependencies and compile them again.
           # The shards use the same patterns, so that a new test always runs in one of them.
           case "$SHARD" in
-            unit-iceberg) cargo test --lib --bins -- --test-threads=1 iceberg:: ;;
+            unit-iceberg) ../../.github/actions/cubestore-tests.sh unit-iceberg ;;
             check) cargo test --lib --bins -- --test-threads=1 sql:: --skip iceberg:: ;;
             unit) cargo test --lib --bins -- --test-threads=1 --skip iceberg:: --skip sql:: ;;
             *) echo "Unknown shard: $SHARD" >&2; exit 1 ;;
@@ -114,29 +114,11 @@ jobs:
         working-directory: rust/cubestore
       - name: Run integration tests
         if: startsWith(matrix.shard, 'integration')
-        # The default in a container is sh, which has no arrays
-        shell: bash
         env:
           TMPDIR: /__w/tmp # see above
           SHARD: ${{ matrix.shard }}
-        run: |
-          # Integration tests are split by the first and last letter of the target name, because cargo can't exclude
-          # a target. Keep the patterns complementary, so that a new target always runs in one of them.
-          # Most of the time goes to Iceberg tests, so integration-4 runs the other tests of integration-2 and integration-3.
-          CLUSTER_ICEBERG_IN_SHARD_4=(cluster::iceberg_g cluster::iceberg_s)
-          case "$SHARD" in
-            integration-1) cargo test --test 'i*s' -- --test-threads=1 ;; # in-process
-            integration-2) cargo test --test '*[!s]' -- --test-threads=1 iceberg_ "${CLUSTER_ICEBERG_IN_SHARD_4[@]/#/--skip=}" ;; # cluster, migration
-            integration-3) cargo test --test '[!i]*s' -- --test-threads=1 iceberg_ ;; # multi-process
-            # Without --no-fail-fast, a failed cluster test hides the results of the other targets
-            integration-4)
-              STATUS=0
-              cargo test --no-fail-fast --test '*[!s]' --test '[!i]*s' -- --test-threads=1 --skip iceberg_ || STATUS=$?
-              cargo test --test cluster -- --test-threads=1 "${CLUSTER_ICEBERG_IN_SHARD_4[@]}" || STATUS=$?
-              exit "$STATUS" ;;
-            *) echo "Unknown shard: $SHARD" >&2; exit 1 ;;
-          esac
-        working-directory: rust/cubestore
+        # The second number is how many of these shards the matrix has
+        run: ./.github/actions/cubestore-tests.sh integration "${SHARD#integration-}" 3
       # No other shard compiles the benchmarks. Not cargo check: it can't reuse the compiled dependencies.
       - name: Compile benchmarks
         if: matrix.shard == 'check'
