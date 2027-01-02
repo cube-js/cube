@@ -230,14 +230,16 @@ production:
 1. If someone edited the generated cubes on the deploy branch, move the edits you want to keep
    into your dbt project, or into a file outside the output folder. The next sync overwrites
    the generated files.
-2. Run the script again. It syncs into a new branch, created from the current deploy branch.
-3. Delete the old sync branch with [`cube data-model
+2. If you changed your dbt project, regenerate `target/manifest.json`, for example with
+   `dbt parse`. The script uploads this file as it is.
+3. Run the script again. It syncs into a new branch, created from the current deploy branch.
+4. Delete the old sync branch with [`cube data-model
    delete-branch`](/reference/cli/data-model#data-model-delete-branch). To also delete it on
    your Git provider, add `--remove-on-upstream`.
 
 <Warning>
 
-This merges without a human review. Use it only when your dbt pipeline is the review
+The script merges without a human review. Use it only when your dbt pipeline is the review
 gate.
 
 </Warning>
