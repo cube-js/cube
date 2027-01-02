@@ -1,9 +1,9 @@
 import { pipeline, Writable } from 'stream';
 import { createGzip } from 'zlib';
-import { randomUUID } from 'crypto';
+import { createHash } from 'crypto';
 import { createReadStream, createWriteStream } from 'fs';
 import { resolve as resolvePath } from 'path';
-import { access, unlink } from 'fs-extra';
+import { unlink } from 'fs-extra';
 import tempy from 'tempy';
 import csvWriter from 'csv-write-stream';
 import {
@@ -33,7 +33,7 @@ import {
 import { AsyncDebounce, escapeStringMySql, formatCubeStore, formatPostgres, getEnv, isVersionGte } from '@cubejs-backend/shared';
 import fetch from 'node-fetch';
 
-import { redactUrls, replaceProjectFiles, splitStatements, tableCreatedIfNotExists } from './initSql';
+import { projectFiles, redactUrls, replaceProjectFiles, splitStatements, tableCreatedIfNotExists } from './initSql';
 import { ConnectionConfig } from './types';
 import { QueryParameter, ServerRequirement, WebSocketConnection, WebSocketQueryOptions } from './WebSocketConnection';
 import { QueryResultFormat, SqlDialect } from '../codegen';
@@ -303,7 +303,7 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
         await this.runInitStatement(statement);
       } catch (e: any) {
         // Whoever runs a query gets this error, and the statement may have credentials
-        throw new Error(`Statement ${i + 1} of initSql failed: ${redactUrls(String(e.message ?? e))}`);
+        throw new Error(`Statement ${i + 1} of initSql failed: ${redactUrls(String(e.message ?? e), statement)}`);
       }
     }
   }
@@ -323,17 +323,40 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
       }
     }
 
-    const query = await replaceProjectFiles(statement, async path => {
-      const file = resolvePath(path);
-      await access(file).catch(() => {
-        throw new Error(`Can't read the file ${path}`);
-      });
-      // Cube Store tells compressed files by the name
-      const fileName = `${randomUUID()}.csv${file.endsWith('.gz') ? '.gz' : ''}`;
-      await this.uploadTempFile(fileName, file);
-      return `temp://${fileName}`;
-    });
-    await this.query(query, [], { skipInit: true });
+    const uploads = new Map<string, string>();
+
+    for (const path of projectFiles(statement)) {
+      uploads.set(path, await this.initFileName(statement, path));
+    }
+
+    for (const [path, fileName] of uploads) {
+      await this.uploadTempFile(fileName, resolvePath(path));
+    }
+
+    await this.query(
+      replaceProjectFiles(statement, path => `temp://${uploads.get(path)}`),
+      [],
+      { skipInit: true }
+    );
+  }
+
+  /**
+   * The same for the same content, so that retries of a statement that fails replace its upload:
+   * Cube Store deletes uploads only after an import.
+   */
+  protected async initFileName(statement: string, path: string): Promise<string> {
+    const hash = createHash('sha256').update(JSON.stringify([statement, path]));
+
+    try {
+      for await (const chunk of createReadStream(resolvePath(path))) {
+        hash.update(chunk);
+      }
+    } catch {
+      throw new Error(`Can't read the file ${path}`);
+    }
+
+    // Cube Store tells compressed files by the name
+    return `${hash.digest('hex')}.csv${path.endsWith('.gz') ? '.gz' : ''}`;
   }
 
   public async hasCapability(capability: CubeStoreCapability): Promise<boolean> {

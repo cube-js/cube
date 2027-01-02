@@ -200,10 +200,20 @@ fail with `Statement 2 of initSql failed` and the reason, and the next query run
 
 With `IF NOT EXISTS`, Cube creates and loads each table once. It doesn't load the table again when you
 change the file, or the columns or indexes in the statement. To apply any of these changes, give the
-table a new name, such as `files.orders_2`, in `initSql` and in the cube.
+table a new name, such as `files.orders_2`, in `initSql` and in the cube. The old table stays in Cube
+Store. Once no cube uses it, run `DROP TABLE files.orders` against Cube Store, as described in
+[Connecting][ref-sql-connecting]. To run it in a [Source SQL tab][ref-source-sql], first turn on
+**Enable DDL operations in SQL** in the deployment's **Settings → Configuration**.
 
-If you return different files for different tenants, use a schema or table name of its own for each
-tenant. Tenants that share a Cube Store and a table name all read the file that was loaded first.
+If you return different files for different tenants:
+
+- Return an orchestrator id of its own for each tenant from
+  [`context_to_orchestrator_id`](/reference/configuration/config#context_to_orchestrator_id).
+  Otherwise, Cube runs only the statements of the tenant whose request came first.
+- Use a schema or table name of its own for each tenant. Tenants that share a Cube Store and a table
+  name all read the file that was loaded first.
+- To use the tenant's name in `sql_table` of the cube, return an app id of its own for each tenant from
+  [`context_to_app_id`](/reference/configuration/config#context_to_app_id).
 
 ## Write SQL for your cubes
 
@@ -565,12 +575,12 @@ differently. They stay in the Cube Store that has the tables, which builds them 
   and [**Generate Cube**](/docs/data-modeling/visual-modeler#add-a-cube) can't list tables in
   Cube Store yet, Iceberg and Hive tables included.
   [Write the cubes](/docs/pre-aggregations/iceberg-data-models#write-a-cube) instead.
-- In Cube, queries of tables that [`initSql` loaded](#load-csv-files) fail after you
-  [add the first encryption key](/admin/deployment/encryption-keys#add-a-key), or
-  [delete the key](/admin/deployment/encryption-keys#drop-a-key) that the tables were encrypted with.
-  Rebuilding pre-aggregations doesn't load these tables again. Once the change to the keys takes
-  effect, give each table a new name in `initSql` and in the cube. When you rotate a key, do this
-  before you delete the old one.
+- In Cube, queries of tables that [`initSql` loaded](#load-csv-files) fail if the tables were loaded
+  before the deployment had an [encryption key](/admin/deployment/encryption-keys), or while its Cube
+  Store Worker size was Standard. They also fail after you delete the key that the tables were
+  encrypted with, or switch to Standard. Rebuilding pre-aggregations doesn't load these tables again.
+  Once the change takes effect, give each table a new name in `initSql` and in the cube, then
+  [drop the old tables](#load-csv-files). When you rotate a key, do both before you delete the old one.
 - A statement with more than about 4,000 operators such as `+`, `AND` or `OR` in a row fails. For how
   Cube Store counts them and what to do instead, see
   [Limitations of Iceberg queries](/docs/pre-aggregations/iceberg-queries#limits-of-statements).

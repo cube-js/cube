@@ -109,15 +109,27 @@ describe('CubeStoreDriver with initSql', () => {
     expect(queries).toEqual(['SELECT 1', 'SELECT \'secret\'', 'SELECT 3']);
   });
 
-  it('leaves keys of signed URLs out of the error', async () => {
-    const source = new TestDriver({ host: 'localhost', dataSource: 'default', initSql: 'SELECT 2' });
-    mockConnection(source, () => {
-      throw new Error('error sending request for url (https://user:pass@example.com/orders.csv?sv=1&sig=secret): timed out');
+  it.each([
+    ['orders.csv', 'orders.csv'],
+    ['orders(1).csv', 'orders(1).csv'],
+    ['it\'s.csv', 'it\'s.csv'],
+    // In a request error, the URL is encoded
+    ['my orders.csv', 'my orders.csv'],
+    ['my orders.csv', 'my%20orders.csv'],
+  ])('leaves keys of signed URLs out of the error: %s, %s', async (file, fileInError) => {
+    const url = (name: string) => `https://user:pass@example.com/${name}?sv=1&sig=secret`;
+    const initSql = createOrders(url(file).replace(/'/g, '\'\''));
+    const source = new TestDriver({ host: 'localhost', dataSource: 'default', initSql });
+    mockConnection(source, query => {
+      if (query.includes('CREATE TABLE')) {
+        throw new Error(`error sending request for url (${url(fileInError)}): timed out`);
+      }
+      return [];
     });
 
-    await expect(source.query('SELECT 3', [])).rejects.toThrow(
-      /^Statement 1 of initSql failed: error sending request for url \(https:\/\/example\.com\/orders\.csv\?\.\.\.\): timed out$/
-    );
+    const error = await source.query('SELECT 3', []).catch(e => e.message);
+    expect(error).toContain(`Statement 1 of initSql failed: error sending request for url (https://example.com/${fileInError}?...`);
+    expect(error).not.toMatch(/secret|pass/);
   });
 
   it('uploads files of the project', async () => {
@@ -131,6 +143,40 @@ describe('CubeStoreDriver with initSql', () => {
 
     expect(source.uploads).toEqual([{ name: expect.stringMatching(/^[\w-]+\.csv\.gz$/), path }]);
     expect(queries).toContain(createOrders(`temp://${source.uploads[0].name}`));
+  });
+
+  it('replaces the upload when a statement that failed runs again', async () => {
+    const path = join(dir, 'orders.csv');
+    const source = new TestDriver({ host: 'localhost', dataSource: 'default', initSql: createOrders(`file://${path}`) });
+    mockConnection(source, query => {
+      if (query.includes('CREATE TABLE')) {
+        throw new Error('Wrong type');
+      }
+      return [];
+    });
+    const uploadAgain = async (content: string) => {
+      await writeFile(path, content);
+      await expect(source.query('SELECT 3', [])).rejects.toThrow('Wrong type');
+    };
+
+    await uploadAgain('id\nabc\n');
+    await uploadAgain('id\nabc\n');
+    await uploadAgain('id\n1\n');
+
+    const [first, second, changed] = source.uploads.map(({ name }) => name);
+    expect(second).toEqual(first);
+    expect(changed).not.toEqual(first);
+  });
+
+  it('uploads nothing when one of the files of a statement is missing', async () => {
+    const path = join(dir, 'orders.csv');
+    await writeFile(path, 'id\n1\n');
+    const initSql = `${createOrders(`file://${path}`)}, 'file://data/missing.csv'`;
+    const source = new TestDriver({ host: 'localhost', dataSource: 'default', initSql });
+    mockConnection(source);
+
+    await expect(source.query('SELECT 3', [])).rejects.toThrow('Can\'t read the file data/missing.csv');
+    expect(source.uploads).toEqual([]);
   });
 
   it('leaves other locations to Cube Store', async () => {

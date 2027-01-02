@@ -14,6 +14,12 @@ const CREATE_TABLE_IF_NOT_EXISTS = new RegExp(
 
 const isComment = (token: string) => token.startsWith('--') || token.startsWith('/*');
 
+function stringLiterals(sql: string): { token: string, value: string }[] {
+  return (sql.match(SQL_TOKENS) ?? [])
+    .filter(token => token.startsWith('\''))
+    .map(token => ({ token, value: token.slice(1, -1).replace(/''/g, '\'') }));
+}
+
 /** Comments are left out of the statements. */
 export function splitStatements(sql: string): string[] {
   const statements = [''];
@@ -34,11 +40,22 @@ export function splitStatements(sql: string): string[] {
   return statements.map(statement => statement.trim()).filter(Boolean);
 }
 
-/** Drops user names, passwords and query strings, which is where signed URLs have their keys. */
-export function redactUrls(text: string): string {
-  return text.replace(/:\/\/[^\s'")]*/g, url => url
-    .replace(/\?.*$/, '?...')
-    .replace(/^:\/\/[^/]*@/, '://'));
+const redactUrl = (url: string) => url
+  .replace(/\?[^]*$/, '?...')
+  .replace(/^([^:]*:\/\/)[^/]*@/, '$1');
+
+/**
+ * Drops user names, passwords and query strings, which is where signed URLs have their keys, from
+ * an error about `statement`. Its own URLs can have spaces, which end any other URL.
+ */
+export function redactUrls(error: string, statement: string): string {
+  return stringLiterals(statement)
+    .filter(({ value }) => value.includes('://'))
+    .reduce((text, { token, value }) => [value, token.slice(1, -1)].reduce(
+      (redacted, url) => redacted.split(url).join(redactUrl(url)),
+      text
+    ), error)
+    .replace(/:\/\/\S+/g, redactUrl);
 }
 
 /** The name as the Postgres dialect reads it */
@@ -53,18 +70,18 @@ export function tableCreatedIfNotExists(statement: string): { schema: string, ta
   return match ? { schema: identifierValue(match[1]), table: identifierValue(match[2]) } : undefined;
 }
 
-/** Replaces `'file://path'` strings of a statement with the locations that `upload` returns for the paths. */
-export async function replaceProjectFiles(statement: string, upload: (path: string) => Promise<string>): Promise<string> {
-  let replaced = '';
-  let position = 0;
+/** Paths in the `'file://path'` strings of a statement */
+export function projectFiles(statement: string): string[] {
+  return stringLiterals(statement)
+    .filter(({ value }) => value.startsWith(PROJECT_FILE_PREFIX))
+    .map(({ value }) => value.slice(PROJECT_FILE_PREFIX.length));
+}
 
-  for (const { 0: token, index } of statement.matchAll(SQL_TOKENS)) {
-    if (token.startsWith(`'${PROJECT_FILE_PREFIX}`)) {
-      const path = token.slice(1 + PROJECT_FILE_PREFIX.length, -1).replace(/''/g, '\'');
-      replaced += `${statement.slice(position, index)}'${await upload(path)}'`;
-      position = index + token.length;
-    }
-  }
+/** Replaces `'file://path'` strings of a statement with the locations of the paths. */
+export function replaceProjectFiles(statement: string, locationOf: (path: string) => string): string {
+  return statement.replace(SQL_TOKENS, token => {
+    const [path] = projectFiles(token);
 
-  return replaced + statement.slice(position);
+    return path === undefined ? token : `'${locationOf(path)}'`;
+  });
 }

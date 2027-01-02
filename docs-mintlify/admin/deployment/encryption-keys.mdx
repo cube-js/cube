@@ -157,7 +157,8 @@ that version for one day by default (see
 [`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`][ref-env-touch-timeout]), then drops it the next
 time a pre-aggregation build finishes. If the query still lists tables after
 that, [rebuild](#rebuild-partitions) their pre-aggregations for every security
-context and time zone.
+context and time zone. If the query lists a table that your project loaded from a
+[CSV file][ref-csv-files], [load the file again][ref-cube-store-limitations] and drop the old table.
 
 ## Delete a key {#drop-a-key}
 
@@ -169,13 +170,15 @@ click the delete button in the key's row.
 
 Cube deletes the key at once, without asking you to confirm, and keeps no copy.
 Queries that need partitions encrypted with it fail. To fix them,
-[rebuild those partitions](#rebuild-partitions).
+[rebuild those partitions](#rebuild-partitions). If your project [loads CSV files][ref-csv-files] into Cube Store,
+[load them again][ref-cube-store-limitations] too.
 
 </Warning>
 
 To stop using encryption, delete all keys, wait a few minutes, then
 [rebuild all partitions](#rebuild-partitions). Cube Store builds them without a
-key. Until then, queries that need the encrypted partitions fail.
+key. Until then, queries that need the encrypted partitions fail. If your project [loads CSV files][ref-csv-files] into Cube Store,
+[load them again][ref-cube-store-limitations] too.
 
 ## Troubleshooting
 
@@ -187,7 +190,8 @@ Invalid Parquet file in encrypted mode.  File (or at least the Parquet footer) i
 
 The query needs a partition that was built before the deployment had a key, or
 while its Cube Store Worker size was Standard.
-[Rebuild the pre-aggregation's partitions](#rebuild-partitions).
+[Rebuild the pre-aggregation's partitions](#rebuild-partitions). If the query reads a table that your project loaded from a [CSV file][ref-csv-files],
+[load the file again][ref-cube-store-limitations] instead.
 
 ### Create fails with "The value must be 32 bytes in size and encoded in Base64"
 
@@ -212,6 +216,10 @@ longer gets any keys. What to do depends on the cause:
   they [have no key](#check-which-key-a-partition-uses). To stay on Standard,
   rebuild the encrypted partitions, which leaves them unencrypted.
 
+In both cases, if the query reads a table that your project loaded from a
+[CSV file][ref-csv-files], [load the file again][ref-cube-store-limitations] instead of rebuilding
+partitions.
+
 ### Queries fail with "Parquet file is encrypted with an unknown or out-of-rotation key"
 
 ```text
@@ -219,7 +227,8 @@ Parquet file is encrypted with an unknown or out-of-rotation key
 ```
 
 You deleted a key while a partition still used it, and the deployment has other
-keys. [Rebuild the pre-aggregation's partitions](#rebuild-partitions).
+keys. [Rebuild the pre-aggregation's partitions](#rebuild-partitions). If the query reads a table that your project loaded from a [CSV file][ref-csv-files],
+[load the file again][ref-cube-store-limitations] instead.
 
 [link-base64]: https://datatracker.ietf.org/doc/html/rfc4648#section-4
 [ref-pre-aggs-refresh-strategy]: /docs/pre-aggregations/using-pre-aggregations#refresh-strategy
