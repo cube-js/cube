@@ -520,6 +520,154 @@ describe('pre-aggregations', () => {
     });
   });
 
+  describe('rollupLambda over rollups with a time dimension of a joined cube', () => {
+    const customers = (joins = '') => `
+  - name: customers
+    sql: SELECT * FROM customers
+    ${joins}
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: tier
+        type: string
+        sql: tier
+      - name: signed_up_at
+        type: time
+        sql: signed_up_at
+`;
+
+    const orders = (name: string, preAggregations: string) => `
+  - name: ${name}
+    sql: SELECT * FROM ${name}
+    joins:
+      - name: customers
+        relationship: many_to_one
+        sql: "{CUBE}.customer_id = {customers.id}"
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: created_at
+        type: time
+        sql: created_at
+    measures:
+      - name: count
+        type: count
+    pre_aggregations:
+${preAggregations}
+`;
+
+    const lambda = (rollups: string, unionWithSourceData: boolean) => `
+      - name: lambda
+        type: rollup_lambda
+        union_with_source_data: ${unionWithSourceData}
+        rollups: [${rollups}]
+`;
+
+    const rollup = (name: string, timeDimension: string, measures = '[count]') => `
+      - name: ${name}
+        type: rollup
+        measures: ${measures}
+        dimensions: [customers.tier]
+        time_dimension: ${timeDimension}
+        granularity: day
+        partition_granularity: month
+`;
+
+    const build = async (model: string, timeDimension: string, measures: string[], useNativeSqlPlanner: boolean) => {
+      const compilers = prepareYamlCompiler(`cubes:${model}`);
+      await compilers.compiler.compile();
+
+      const query = compilers.createQuery(PostgresQuery, {
+        measures,
+        dimensions: ['customers.tier'],
+        timeDimensions: [{
+          dimension: timeDimension,
+          granularity: 'day',
+          dateRange: ['2024-01-01', '2024-02-29'],
+        }],
+        timezone: 'UTC',
+        preAggregationsSchema: '',
+        useNativeSqlPlanner,
+      });
+      const [sql] = query.buildSqlAndParams();
+
+      return {
+        sql,
+        rollups: query.preAggregations.preAggregationsDescription()
+          .map((d: FullPreAggregationDescription) => [d.preAggregationId, d.rollupLambdaId]),
+        sourceQueries: query.buildLambdaQuery() as Record<string, any>,
+      };
+    };
+
+    for (const useNativeSqlPlanner of [true, false]) {
+      const planner = useNativeSqlPlanner ? 'tesseract' : 'legacy';
+
+      it(`[${planner}] serves the query and reads the source`, async () => {
+        const { sql, rollups, sourceQueries } = await build(
+          customers() + orders('orders', lambda('batch', true) + rollup('batch', 'customers.signed_up_at')),
+          'customers.signed_up_at',
+          ['orders.count'],
+          useNativeSqlPlanner
+        );
+
+        expect(rollups).toEqual([['orders.batch', 'orders.lambda']]);
+        expect(sql).toContain('orders_batch');
+        expect(Object.keys(sourceQueries)).toEqual(['orders.batch']);
+        const [sourceSql, sourceParams] = sourceQueries['orders.batch'].sqlAndParams;
+        expect(sourceSql).toContain('"customers".signed_up_at >');
+        expect(sourceParams).toContain(FROM_PARTITION_RANGE);
+      });
+
+      // Without measures the build query starts from `customers`, the first cube by name, so
+      // the lambda's own cube is the joined one
+      it(`[${planner}] serves the query when the cubes join each other`, async () => {
+        const { sql, rollups, sourceQueries } = await build(
+          customers(`joins:
+      - name: orders
+        relationship: one_to_many
+        sql: "{CUBE.id} = {orders}.customer_id"`) +
+            orders('orders', lambda('batch', true) + rollup('batch', 'created_at', '[]')),
+          'orders.created_at',
+          [],
+          useNativeSqlPlanner
+        );
+
+        expect(rollups).toEqual([['orders.batch', 'orders.lambda']]);
+        expect(sql).toContain('orders_batch');
+        expect(Object.keys(sourceQueries)).toEqual(['orders.batch']);
+      });
+
+      it(`[${planner}] serves the query from rollups of different cubes`, async () => {
+        const { sql, rollups } = await build(
+          customers() +
+            orders('orders', lambda('batch, orders_stream.stream', false) + rollup('batch', 'customers.signed_up_at')) +
+            orders('orders_stream', rollup('stream', 'customers.signed_up_at')),
+          'customers.signed_up_at',
+          ['orders.count'],
+          useNativeSqlPlanner
+        );
+
+        expect(rollups).toEqual([['orders.batch', 'orders.lambda'], ['orders_stream.stream', 'orders.lambda']]);
+        expect(sql).toMatch(/orders_batch.* UNION ALL .*orders_stream_stream/s);
+      });
+
+      it(`[${planner}] rejects rollups with different time dimensions`, async () => {
+        await expect(build(
+          customers() +
+            orders('orders', lambda('batch, orders_stream.stream', false) + rollup('batch', 'customers.signed_up_at')) +
+            orders('orders_stream', rollup('stream', 'created_at')),
+          'customers.signed_up_at',
+          ['orders.count'],
+          useNativeSqlPlanner
+        )).rejects.toThrow('["signed_up_at.day"] does not equal to ["created_at.day"]');
+      });
+    }
+  });
+
   // @link https://github.com/cube-js/cube/issues/6623
   it('view and pre-aggregation granularity', async () => {
     const compilers = prepareYamlCompiler(

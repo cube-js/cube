@@ -1607,14 +1607,13 @@ export class PreAggregations {
     }
   }
 
-  private static memberShortNames(memberArray: (string | PreAggregationTimeDimensionReference)[]): string[] {
-    return memberArray.map(member => {
-      if (typeof member !== 'string') {
-        return `${member.dimension.split('.')[1]}.${member.granularity}`;
-      } else {
-        return member.split('.').at(-1)!;
-      }
-    });
+  protected static memberShortNames(memberArray: (string | PreAggregationTimeDimensionReference)[]): string[] {
+    // A member of a joined cube can carry its join path: `orders.users.created_at`
+    const shortName = (member: string) => member.split('.').at(-1)!;
+
+    return memberArray.map(member => (
+      typeof member === 'string' ? shortName(member) : `${shortName(member.dimension)}.${member.granularity}`
+    ));
   }
 
   public rollupMatchResultDescriptions() {
