@@ -2012,8 +2012,9 @@ Serverless MySQL cluster, for the `mysqlauroraserverless` data source type.
 ### `CUBEJS_DB_MYSQL_USE_GENERATED_TIME_SERIES`
 
 If `true`, the SQL that Cube generates builds time series with a recursive
-common table expression. Set it to `false` for MySQL versions before 8.0, which
-don't support them.
+common table expression, so that rolling windows work without a date range. If
+`false`, a query that groups a rolling window measure by a granularity needs a
+date range. With either value, rolling windows need MySQL 8.0 or later.
 
 | Possible values | Default |
 | --------------- | ------- |
