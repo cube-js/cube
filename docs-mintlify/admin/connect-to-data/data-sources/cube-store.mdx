@@ -595,7 +595,7 @@ and don't use `original_sql` pre-aggregations.
   [`initSql` loaded](#load-csv-files) unreadable. Deployments that never had a key
   aren't affected, whatever their Cube Store Worker size. Queries of a table fail if:
   - The table was loaded without a key, and the deployment now uses one. Tables are loaded without a
-    key before you add the first key, and while the worker size is Standard.
+    key while the deployment has no keys, and while the worker size is Standard.
   - You deleted the key that the table was encrypted with.
   - The table was encrypted, and you switched the worker size to Standard.
 
