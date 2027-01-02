@@ -164,7 +164,8 @@ or the task's page for a scheduled task.
 
 **Replace** swaps the broken reference for one that exists, in the report's
 saved query. Pick the replacement in the dialog: a member of the same view for
-a missing field, or another view for a missing view.
+a missing field, or, for a missing view, another view that has the fields the
+report uses.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/content-validator/replace-dialog-light.png" alt="Replace field dialog with the replacement picker and the Replace in all affected reports checkbox" />
@@ -172,17 +173,28 @@ a missing field, or another view for a missing view.
 </Frame>
 
 When several draft reports share the broken reference, **Replace in all N
-affected reports** fixes them all at once. It's selected by default; clear it
-to fix only this report. If a published dashboard has the same broken
-reference, it keeps its snapshot until you republish it.
+affected reports** replaces it in every report where Cube can do so safely.
+It's selected by default; clear it to fix only this report. If a published
+dashboard has the same broken reference, it keeps its snapshot until you
+republish it.
+
+If Cube can't replace the reference safely in a report, it leaves that report
+unchanged and names it. To fix a skipped report:
+
+- **For a missing view,** the query may already use the view you picked. Pick
+  another view that has the fields the report uses, or edit the report's
+  [Semantic SQL by hand][ref-edit-semantic-sql].
+- **For a missing field,** the query may use the field's name as an alias for
+  something else. Edit the report's Semantic SQL by hand.
 
 Cube saves each fixed report and validates again, so fixed rows leave the
-table. Only references to the broken member change: a member with the same
-name in another view stays as it is.
+table. An alias that repeats the missing field, as in
+`MEASURE(orders.total) AS total`, changes too. A member with the same name in
+another view stays as it is.
 
 Reports aren't on a branch, so a replacement is saved for everyone right away.
-On a branch, replace a reference only with a member that production has too, or
-wait until your change is deployed.
+On a branch, replace a reference only with a field or view that production has
+too, or wait until your change is deployed.
 
 ### Deleting a report
 
