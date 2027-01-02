@@ -125,12 +125,15 @@ seconds, and timestamps to `time` dimensions.
 
 `user_email` tells you who made the request:
 
-- For a Cube user, it is their email.
-- For [signed embedding][ref-signed-embedding], it is the email of the embedded
-  user. If Cube has no email for that user, it is a generated address ending in
+- For a Cube user, it is their email, also when an [API key acts as
+  them][ref-query-history-filters].
+- For [signed embedding][ref-signed-embedding] and the [Chat API with an API
+  key][ref-chat-api-key], when you pass `externalId`, it is the email of the user
+  of your app. If Cube has no email for that user, it is a generated address ending in
   `@cubecloud.dev`.
-- For a request with an API key or a custom token, it is `NULL`, unless your
-  token sets `cubeCloud.userAttributes.email` in the [security
+- For other requests with an API key or a custom token, including the [Chat API
+  with a Cube token][ref-chat-api-cube-token], it is `NULL`, unless your token
+  sets `cubeCloud.userAttributes.email` in the [security
   context][ref-security-context]. Set it to see usage per user of your own app.
 
 The export covers every [environment][ref-environments] of the deployment, and
@@ -458,6 +461,7 @@ to the queries it sends to the data source.
 [ref-query-history-tiers]: /admin/account-billing/pricing#query-history-tiers
 [ref-environments]: /admin/deployment/environments
 [ref-query-history]: /admin/monitoring/query-history
+[ref-query-history-filters]: /admin/monitoring/query-history#filtering
 [ref-vector-configuration]: /admin/monitoring/monitoring-integrations#configuration
 [ref-vector-agent-logs]: /admin/monitoring/monitoring-integrations#vector-agent-logs
 [ref-keyless-auth]: /admin/monitoring/monitoring-integrations/cloudwatch#keyless-authentication
@@ -465,6 +469,8 @@ to the queries it sends to the data source.
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
 [ref-security-context]: /docs/data-modeling/access-control/context
 [ref-signed-embedding]: /embedding/iframe/auth/signed
+[ref-chat-api-key]: /reference/embed-apis/chat-api#api-key-authentication
+[ref-chat-api-cube-token]: /reference/embed-apis/chat-api#cube-token-authentication
 [ref-deployment-types]: /admin/deployment/deployment-types
 [ref-support]: /admin/account-billing/support
 [ref-preaggs]: /docs/pre-aggregations/getting-started-pre-aggregations

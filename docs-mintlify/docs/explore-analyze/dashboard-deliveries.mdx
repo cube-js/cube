@@ -20,7 +20,7 @@ scheduled task. Cube is moving some refreshes, dashboard deliveries, and schedul
 tasks to [Automations](/docs/explore-analyze/automations) account by account;
 when it moves one, it pauses the original. See which
 [schedules](#replace-a-schedule-with-an-automation) and
-[tasks](#where-to-find-existing-tasks) it moves.
+[tasks](#replace-a-task) it moves.
 
 </Note>
 
@@ -223,7 +223,8 @@ To change a schedule, such as its recipients or time, create an
 dashboard**, **Deliver a dashboard**, or
 [**Alert when a metric changes**](/docs/explore-analyze/automations/create#set-up-a-metric-alert)
 template. Then pause or delete the old schedule, so people don't get both
-notifications.
+notifications. Before you replace an alert, read
+[how the automation differs](/docs/explore-analyze/alerts#editing-duplicating-and-deleting).
 
 An automation delivers the dashboard with the published defaults of its
 controls. To keep a schedule's control values, change those defaults or make a
@@ -359,13 +360,30 @@ They can also do this with the Platform API:
 [delete one](/api-reference/scheduled-tasks/delete-a-scheduled-task), or
 [list its runs](/api-reference/scheduled-tasks/list-a-scheduled-tasks-runs).
 
+### Replace a task with an automation {#replace-a-task}
+
 Cube moves a task to Automations only when the task has no condition, uses the
 default agent, and notifies nobody, or only its owner in Inbox. It creates an
 automation from scratch, not from a template, with the task's name,
 instructions, and schedule, and pauses the task.
-To replace any other task, create an
-[automation](/docs/explore-analyze/automations/create) first, then pause or
-delete the task.
+
+To replace any other task, open it to see its settings, and
+[create an automation](/docs/explore-analyze/automations/create) with the same
+instructions, schedule and agent. The task keeps its recipients and its
+condition outside its instructions, so add them to the automation's
+instructions:
+
+- **Recipients.** Say whom to email and which Slack channels to post to. On a
+  schedule, an automation can send **Inbox** messages only to its owner, so have
+  it email everyone else. The owner's [email permissions][ref-agent-permissions]
+  must allow that. The emails can include any data that the owner can see.
+- **[Condition](/docs/explore-analyze/alerts#rule-types), if the task has one.**
+  For example: "If revenue in the last complete month is below 10,000, do the
+  following. Otherwise, send nothing." The task runs only when its condition
+  starts to hold. The automation does the work on every run that finds the
+  condition met.
+
+Then pause or delete the task.
 
 ## Stop receiving a schedule's emails {#subscribing-to-notifications}
 
@@ -403,6 +421,7 @@ answer about what's scheduled on a dashboard leaves them out. To find, run,
 pause or delete them, [open the dashboard's schedules](#accessing-scheduled-refreshes).
 
 [ref-access-levels]: /docs/organize-content/sharing#access-levels
+[ref-agent-permissions]: /admin/users-and-permissions/roles-and-permissions#what-the-agent-can-do-for-a-user
 [ref-alerts]: /docs/explore-analyze/alerts
 [ref-chat]: /docs/explore-analyze/analytics-chat
 [ref-controls]: /docs/explore-analyze/dashboards/widgets/controls

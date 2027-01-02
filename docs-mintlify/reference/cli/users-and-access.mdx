@@ -48,12 +48,14 @@ cube roles assign "$ROLE_ID" USER_ID
 ```
 
 `--tier` sets the role's [Base role](/admin/users-and-permissions/custom-roles#base-role),
-its license tier. A role without `--tier` confers no tier, and a user's tier is
-the highest across their roles. So give the role a tier unless another of its
-holders' roles supplies one. Most deployment actions work without a tier, but a
-user with no tier can't view dashboards shared with them or chat with the agent
-in Cube. Nothing warns you when you create a role without a tier. Pick a tier
-that covers the actions you grant: `view`, `explore` or `develop`.
+its license tier. A role without `--tier` confers no tier. A user's tier is the
+highest across their roles, or the tier of the role in use if they [choose a role
+at sign-in](/admin/sso#choose-a-role-at-sign-in), a preview feature. So give every
+role a tier. You can skip it only if each holder gets a tier from another role and
+nobody chooses a role at sign-in. Most deployment actions work without a tier, but
+a user with no tier can't view dashboards shared with them or chat with the agent
+in Cube. Nothing warns you when you create a role without a tier. Pick a tier that
+covers the actions you grant: `view`, `explore` or `develop`.
 
 `--tier` also grants `SignIn`, which lets the role's holders [sign in to
 Cube](/admin/users-and-permissions/custom-roles#console-access). For a role
@@ -346,7 +348,10 @@ shell keeps the backslash: `--value 'Paris\, France,Berlin'`.
 
 <Note>
 
-Available on the [Enterprise plan](https://cube.dev/pricing).
+Custom roles are available on the [Enterprise plan](https://cube.dev/pricing). On
+any plan, [`roles assign` and `roles unassign`](#roles-assign-roles-unassign) work
+with the built-in roles [your plan
+offers](/admin/users-and-permissions/manage-users#changing-a-users-role).
 
 </Note>
 

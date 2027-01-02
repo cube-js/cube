@@ -296,6 +296,13 @@ notifications. The automation differs from the alert:
 
 - It sends on every run that finds the rule met, not only when the condition
   starts to hold.
+- It sends all recipients the same values and the same file, made with the data
+  access of its owner or of whoever started the run. An alert emails each
+  recipient a file made with their own data access, and shows the values only in
+  its owner's email and in Slack.
+- It can email only the people whom the [email permissions][ref-agent-permissions]
+  of its owner, or of whoever started the run, allow. With a built-in role other
+  than Admin, that's only themselves.
 - It has no **is equal to** rule, and its percentage rules compare only with the
   previous day, week or month.
 - Its percentage and unusual-value rules need a chart with a time dimension.
@@ -453,6 +460,7 @@ depends on what happened to them:
 - **They were deactivated or deleted, and neither case above applies:** replace
   the alert.
 
+[ref-agent-permissions]: /admin/users-and-permissions/roles-and-permissions#what-the-agent-can-do-for-a-user
 [ref-existing-tasks]: /docs/explore-analyze/dashboard-deliveries#where-to-find-existing-tasks
 [ref-ai-summary]: /docs/explore-analyze/dashboard-deliveries#ai-summary
 [ref-chat]: /docs/explore-analyze/analytics-chat

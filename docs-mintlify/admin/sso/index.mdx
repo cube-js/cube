@@ -211,6 +211,10 @@ time they sign in with SAML, and work with only that role's permissions. You
 can use it to keep a person's duties apart, such as analyst work and data
 stewardship on the same data.
 
+That role alone also sets their [license tier][ref-license-tier] and, if your
+account is billed by seat, the [seat][ref-seats] they take. Until a user first
+signs in this way, all of their roles count.
+
 {/* TODO: video — choosing a role at SAML sign-in, and switching roles from the user menu (GTM-420) */}
 
 Keep another sign-in method, such as **Password authentication**, on for admins:
@@ -364,6 +368,8 @@ SAML sign-in when:
 [ref-entra-map-roles]: /admin/sso/microsoft-entra-id/saml#map-roles-by-group
 [ref-manage-users]: /admin/users-and-permissions/manage-users
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-license-tier]: /admin/users-and-permissions/custom-roles#base-role
+[ref-seats]: /admin/account-billing/billing-faq#how-are-seats-counted
 [ref-built-in-roles]: /admin/users-and-permissions/roles-and-permissions#built-in-role-ids
 [ref-console-access]: /admin/users-and-permissions/custom-roles#console-access
 [ref-ldap]: /admin/sso/ldap

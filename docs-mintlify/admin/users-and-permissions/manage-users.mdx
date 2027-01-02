@@ -10,30 +10,122 @@ when they no longer need access. Only admins can open this page.
 
 ## Find a user
 
-The user list shows everyone in your account with their email, status, role
-and last login. Search by name or email, and sort by name, email or last
-login. The status tells you where each user is:
+The user list shows everyone in your account with their email, status, role,
+groups and last login. Search and filter it to find the users you need to act on,
+such as [people who take a seat and don't use it](#unused-seats), and export it
+to review the list outside Cube.
+
+{/* TODO: video — filter the Users list by role, status and last login, then export it (GTM-381) */}
+
+The status tells you where each user is:
 
 - **Invited** — the user hasn't signed in yet.
 - **Active** — the user has signed in at least once.
 - **Deactivated** — the user can't sign in until you
   [reactivate](#deactivating-and-reactivating-users) them.
 
+Search by name or email, and sort by name, email or last login. To narrow the
+list down, use the filters next to the search box:
+
+- **Role**: users who have any of the roles you pick, built-in or
+  [custom][ref-custom-roles]. A custom role also matches users who get it
+  through a group. A built-in role matches only users who hold it directly.
+- **Seat**: users who take any of the seats you pick, if your account is billed
+  by seat. See [Find seats nobody uses](#unused-seats).
+- **Status**: users who have any of the statuses you pick.
+- **Last login**: users whose last login is within a period you pick, or not
+  within it, such as **Not in the last 90 days**. **Not in the last** also
+  matches users with no last login. To find only those, pick **Never**.
+  To set another period, pick **Custom…**. You can count days, weeks or months
+  back, or pick dates: between two dates, before a date or after one. The date
+  can also change [without a sign-in](#unused-seats-active).
+
+The list shows the users who match the search and every filter.
+
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/admin/users-and-permissions/manage-users/user-list-v2-light.png"
-    alt="Users page with the search bar, the Invite users button, and the user list with each user's email, status, role, and last login"
+    src="https://lgo0ecceic.ucarecd.net/8d3a7502-624a-4aba-bf7c-904c85339ecf/-/format/auto/-/quality/smart/manage-users-user-list-seats-light.png"
+    alt="Users page with the search box, the Role, Seat, Status and Last login filters, the Export CSV and Invite users buttons, and the user list with each user's email, status, role, seat, groups and last login"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/admin/users-and-permissions/manage-users/user-list-v2-dark.png"
-    alt="Users page with the search bar, the Invite users button, and the user list with each user's email, status, role, and last login"
+    src="https://lgo0ecceic.ucarecd.net/0dd92589-d0ae-4e01-be51-fba784653424/-/format/auto/-/quality/smart/manage-users-user-list-seats-dark.png"
+    alt="Users page with the search box, the Role, Seat, Status and Last login filters, the Export CSV and Invite users buttons, and the user list with each user's email, status, role, seat, groups and last login"
   />
 </Frame>
 
+To download the list, click **Export CSV**. The CSV file has each user's
+name, email, status, role, custom roles and last login, and their seat if your
+account is billed by seat. It holds every user that the search and filters
+match, in the list's sort order.
+
 Click a user to open their page, or use the actions menu at the end of their
 row.
+
+### Find seats nobody uses {#unused-seats}
+
+To free up seats, find the people who take one but don't use Cube. The **Seat**
+column shows the seat each user takes: **Developer**, **Explorer**, **Viewer**
+or **No seat**. If you don't see the column, your account isn't billed by seat.
+[How are seats counted?][ref-seats] explains who takes which seat.
+
+To find seats nobody uses:
+
+1. In the **Seat** filter, pick **Developer**, **Explorer** and **Viewer**, or
+   only the ones you want to check.
+2. Set **Last login** to **Not in the last 30 days**. The list includes people
+   who never signed in, but doesn't show when they were invited or by whom.
+   Before you deactivate one of them, ask the other admins whether the invitation
+   is recent.
+3. Check that nothing still [depends on these users](#unused-seats-check).
+4. [Deactivate](#deactivating-and-reactivating-users) the users who no longer
+   need access. To deactivate several, [select
+   them](#act-on-several-users-at-once).
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/5e9cfa32-9e71-4936-a757-905d4b47f477/-/format/auto/-/quality/smart/manage-users-unused-seats-light.png"
+    alt="Users page filtered by two seats and by Last login, Not in the last 30 days, with the Seat column between Role and Groups and users who last signed in over a month ago or never"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/5d3a664a-c38d-49e5-b947-da72d0deecc2/-/format/auto/-/quality/smart/manage-users-unused-seats-dark.png"
+    alt="Users page filtered by two seats and by Last login, Not in the last 30 days, with the Seat column between Role and Groups and users who last signed in over a month ago or never"
+  />
+</Frame>
+
+#### Check what depends on a user {#unused-seats-check}
+
+Someone who hasn't signed in for months may still use Cube from another tool or
+a script. Both lose access when you [deactivate the
+user](#deactivating-and-reactivating-users), so first look for:
+
+- **BI tools and AI clients.** Queries from a BI tool, or from an AI client
+  connected to the [MCP server][ref-mcp], don't change **Last login**. To find
+  them, open [Query History][ref-query-history-filters] in each deployment, pick
+  the user in the **User** filter, and set the longest time range that the
+  deployment's [tier][ref-query-history-tiers] keeps, from 1 to 30 days. A tool
+  that queries less often doesn't show up, so if you aren't sure, ask the people
+  who use it.
+- **API keys.** On **Admin → API keys**, look for [keys][ref-api-keys] the user
+  owns, and check **Last active** to see when each one was last used.
+- **Schedules, automations, scheduled tasks and report deliveries.** The ones the
+  user owns stop working too. **Content** on the user's page shows how many
+  schedules and report deliveries they own. For automations, check the **Owner**
+  column of the [**Automations** list][ref-find-automation] in each deployment.
+  To find their scheduled tasks and keep all this work running, see [Hand a
+  user's content to someone else](#transfer-content).
+
+#### Find users who only look active {#unused-seats-active}
+
+A recent **Last login** doesn't always mean that the person opened Cube. For
+example, a script that calls the [Platform API][ref-platform-api] with a user's
+API key changes that user's date too. To find these users, open **Admin → API
+keys**: **User** and **Last active** show whose keys are in use. If you expect
+more unused seats than the list shows, ask the owners of those keys whether they
+still open Cube.
 
 ## Invite users {#inviting-users}
 
@@ -118,7 +210,7 @@ actions are there until the user signs in for the first time.
 A user's role decides what they can do in Cube: see
 [Roles and permissions][ref-roles] for what each built-in role grants. To
 change it, pick a new role in the user's **Role** column or on their page. Cube
-saves the change right away. You can't change your own role.
+saves the change when the picker closes. You can't change your own role.
 
 Which roles you can give depends on your plan:
 
@@ -142,8 +234,9 @@ Admins are billed as [Developer seats][ref-seats].
 
 You give a user one built-in role and any number of custom roles. When [roles
 on groups][ref-group-roles] are turned on for your account (in preview), a user
-can also get roles through a group, built-in ones included, and their
-permissions add up across all of them.
+can also get roles through a group, built-in ones included. Permissions add up
+across all of a user's roles, unless users [choose a role at
+sign-in][ref-sso-role-selection].
 
 The scripts below take `USER_ID`, the user's numeric ID. `cube users create`
 prints it for a new user. For an existing user, list the users who aren't
@@ -227,9 +320,14 @@ Call [Assign a role to a user][ref-api-assign-role] with role `-3`, then
 
 ## Edit a user's settings
 
-On a user's page, you can change their name, add them to
-[groups][ref-groups], and set their [user attribute][ref-attributes] values,
-which access policies use to decide what data they see.
+To change a user's [groups][ref-groups], pick or clear groups in their
+**Groups** column on **Admin → Users**, or on their page. Cube saves the change
+right away. The column doesn't offer [system groups][ref-system-groups],
+because Cube manages their members.
+
+On a user's page, you can also change their name and set their [user
+attribute][ref-attributes] values, which access policies use to decide what
+data they see.
 
 <Frame>
   <img
@@ -343,7 +441,8 @@ access.
 Schedules on the user's own workbooks run with the new owner's data access
 from then on: a running one keeps running, and a paused one stays paused.
 Schedules they set up on other people's dashboards move paused, because the
-new owner may not be able to open those dashboards.
+new owner may not be able to open those dashboards. You can't turn a paused
+schedule back on, so [replace it with an automation][ref-replace-schedule].
 
 Report deliveries can't change owner, so they stay with the user. A delivery
 stops running once the user is deactivated or deleted, or can no longer read
@@ -356,23 +455,37 @@ deployment's deliveries by `ownerUserId`. To keep one working, replace it with a
 [automation][ref-delivery-replace], then pause or delete the delivery, so both
 don't write to the spreadsheet.
 
-Automations don't move either. Once the user is deactivated or deleted, their
-automations stop running, so [take over][ref-take-over] the ones that should
-keep running.
+Automations don't move either, and they stop running once the user is
+deactivated or deleted. Before that, open **Automations** in each deployment,
+find the user in the **Owner** column, and [take over][ref-take-over] the
+automations that should keep running. The column doesn't name deactivated users.
+To find the automations of a deactivated user, or to tell apart two people with
+the same name, use the [API](/api-reference/automations/list-automations) to
+filter a deployment's automations by `ownerUserId`, the number at the end of the
+user's page URL.
+
+[Scheduled tasks][ref-existing-tasks] stay with the user who created them, and
+stop working once that user is deactivated or deleted. **Scheduled → Tasks**
+doesn't show who created a task, so use the
+[API](/api-reference/scheduled-tasks/list-scheduled-tasks) to list a
+deployment's tasks, and look for the same number in `userId`. To keep a
+task's work going, [replace it with an automation][ref-replace-task].
 
 To give a single workbook or saved exploration to someone else instead,
 [transfer its ownership][ref-transfer-ownership].
 
 ## Deactivate and reactivate users {#deactivating-and-reactivating-users}
 
-Deactivate a user when they leave your team or no longer need access. They
-can't sign in, and their open sessions end right away. Their account stays, so
-you can give access back later. A deactivated user stops counting as a
-[seat][ref-seats] from the next day.
+Deactivate a user when they leave your team or no longer need access. They can't
+sign in, their open sessions end right away, and their [API keys][ref-api-keys]
+stop working. Soon after, BI tools and AI clients can't connect as the user
+either. The user's account stays, so you can give access back later. A
+deactivated user stops counting as a [seat][ref-seats] from the next day.
 
-Their workbooks, saved explorations, schedules and folders stay theirs. To give them
-to a colleague, and to see what stops running, see
-[Hand a user's content to someone else](#transfer-content).
+Their workbooks, saved explorations, schedules and folders stay theirs, but the
+schedules stop running. To give this content to a colleague, and to see what
+else stops running, see [Hand a user's content to someone
+else](#transfer-content).
 
 To deactivate a user, open the actions menu in their row and select
 **Deactivate**, or click **Deactivate user** in the **Danger zone** on their
@@ -455,10 +568,11 @@ a new owner or stays without one:
   You can [assign an owner][ref-assign-owner] to a workbook or a saved
   exploration later.
 
-Either way, the user's report deliveries and automations stop running, and
-deliveries with a schedule become [orphaned][ref-delivery-statuses]. To keep
-an automation running, [take it over][ref-take-over] before you delete the
-user.
+Either way, the user's report deliveries, automations and scheduled tasks stop
+running, and deliveries with a schedule become
+[orphaned][ref-delivery-statuses]. To keep an automation running, [take it
+over][ref-take-over] before you delete the user. To keep the work of a delivery
+or a task going, [replace it with an automation](#transfer-content).
 
 To keep the option of giving the user access again,
 [deactivate](#deactivating-and-reactivating-users) them instead.
@@ -531,21 +645,36 @@ new users** is on. You change the default role, and give some groups another
 role with **Map roles by group**, in the [Advanced settings][ref-sso-advanced]
 of the SAML section.
 
+## Limitations
+
+- **Export CSV** isn't shown on a phone. Export the user list on a computer.
+
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-role-ids]: /admin/users-and-permissions/roles-and-permissions#built-in-role-ids
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-attributes]: /admin/users-and-permissions/user-attributes
 [ref-groups]: /admin/users-and-permissions/user-groups
+[ref-system-groups]: /admin/users-and-permissions/user-groups#system-groups
 [ref-group-roles]: /admin/users-and-permissions/user-groups#assign-roles-to-a-group
 [ref-sso]: /admin/sso
 [ref-sso-advanced]: /admin/sso#advanced-settings
+[ref-sso-role-selection]: /admin/sso#choose-a-role-at-sign-in
 [ref-okta]: /admin/sso/okta/scim
 [ref-entra-id]: /admin/sso/microsoft-entra-id/scim
 [ref-seats]: /admin/account-billing/billing-faq#how-are-seats-counted
 [ref-audit-log]: /admin/monitoring/audit-log
+[ref-api-keys]: /admin/account-billing/api-keys
+[ref-query-history-filters]: /admin/monitoring/query-history#filtering
+[ref-query-history-tiers]: /admin/account-billing/pricing#query-history-tiers
+[ref-mcp]: /docs/integrations/mcp-server
+[ref-find-automation]: /docs/explore-analyze/automations#find-an-automation
+[ref-existing-tasks]: /docs/explore-analyze/dashboard-deliveries#where-to-find-existing-tasks
+[ref-replace-task]: /docs/explore-analyze/dashboard-deliveries#replace-a-task
+[ref-platform-api]: /api-reference/introduction
 [ref-deliveries]: /docs/explore-analyze/report-deliveries
 [ref-delivery-statuses]: /docs/explore-analyze/report-deliveries#statuses
 [ref-delivery-replace]: /docs/explore-analyze/automations/create#deliver-a-report-to-google-sheets
+[ref-replace-schedule]: /docs/explore-analyze/dashboard-deliveries#replace-a-schedule-with-an-automation
 [ref-assign-owner]: /docs/organize-content/sharing#assigning-an-owner
 [ref-transfer-ownership]: /docs/organize-content/sharing#transferring-ownership
 [ref-take-over]: /docs/explore-analyze/automations/monitor-runs#take-over-an-automation

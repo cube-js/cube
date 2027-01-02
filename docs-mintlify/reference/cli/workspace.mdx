@@ -538,9 +538,9 @@ cube notifications list DEPLOYMENT_ID --dashboard-public-id DASHBOARD_PUBLIC_ID 
 | --- | --- |
 | `--dashboard DASHBOARD_ID` | Only list the schedules of the dashboard with this ID. |
 | `--dashboard-public-id PUBLIC_ID` | Only list the schedules of the dashboard with this public ID. Use it or `--dashboard`, not both. |
-| `--recipient-user USER_ID` | Only list the schedules that notify this user. |
-| `--recipient-email EMAIL` | Only list the schedules that notify the user with this email. |
-| `--recipient-embed-tenant NAME`, `--recipient-external-id ID` | Only list the schedules that notify this embed user. Pass both. |
+| `--recipient-user USER_ID` | Only list the schedules that notify this user directly, not through a user group. |
+| `--recipient-email EMAIL` | Only list the schedules that notify the user with this email directly, not through a user group. Use it or `--recipient-user`, not both. |
+| `--recipient-embed-tenant NAME`, `--recipient-external-id ID` | Only list the schedules that notify this embed user. Pass both, without `--recipient-user` or `--recipient-email`. |
 | [`--first`, `--after`](/reference/cli#pagination) | Page through the results. |
 
 ### `notifications get`
@@ -583,7 +583,8 @@ cube notifications delete DEPLOYMENT_ID NOTIFICATION_ID
 
 ### `notifications recipients list`
 
-Lists who a schedule notifies: users, embed users and Slack channels. For a user,
+Lists who a schedule notifies: users, embed users and Slack channels. It leaves out
+user groups, so a schedule can also notify people who aren't listed. For a user,
 the `USER` column holds the ID that
 [`notifications recipients remove`](#notifications-recipients-remove) takes. For an
 embed user or a Slack channel, the table doesn't show that ID: read `embedUserId` or
@@ -603,6 +604,9 @@ Removes recipients from a schedule, up to 1,000 per command. Name each recipient
 its type and the ID from
 [`notifications recipients list`](#notifications-recipients-list). An embed user
 also needs its `embedTenantName`.
+
+Removing a person doesn't stop the emails they get through a user group. To stop
+those, they use the [**Unsubscribe** link][ref-unsubscribe] at the bottom of one.
 
 ```bash
 cube notifications recipients remove DEPLOYMENT_ID NOTIFICATION_ID \
@@ -641,5 +645,6 @@ cube notifications recipients remove DEPLOYMENT_ID NOTIFICATION_ID \
 [ref-default-dashboards]: /embedding/iframe/creator-mode#default-dashboards
 [ref-signed-embedding]: /embedding/iframe/auth/signed
 [ref-schedules]: /docs/explore-analyze/dashboard-deliveries
+[ref-unsubscribe]: /docs/explore-analyze/dashboard-deliveries#subscribing-to-notifications
 [ref-alerts]: /docs/explore-analyze/alerts
 [ref-automations]: /docs/explore-analyze/automations

@@ -44,10 +44,14 @@ instructions. **Next required** takes you to the next empty one.
 | **Fill missing descriptions** | Every week, describes the most-used cubes, views and members that have no description. |
 | **Clean up the data model** | Every week, proposes removing unused cubes, members and dead code. |
 
-By email, **Deliver a dashboard** sends each recipient one message. If you pick
-a PDF and a PNG image, both files are attached to it. The email says whether
-someone started the run, with **Run now** or through the API, or it ran on its
-own, so you can tell a test run from a scheduled one.
+By email, **Deliver a dashboard** can go to people and to
+[user groups](/admin/users-and-permissions/user-groups). Each person gets one
+message, including everyone who is in a chosen group when the automation runs.
+Unless you edit the template's instructions, the attached file is made with that
+person's own data access. If you pick a PDF and a PNG image, the message has both
+files attached. It also says whether someone started the run, with **Run now** or
+through the API, or it ran on its own, so you can tell a test run from a
+scheduled one.
 
 Data model templates propose their changes in a
 [change request](/docs/explore-analyze/automations/review-changes), so nothing
@@ -60,6 +64,13 @@ carried out by the agent. To change what any template does beyond its
 inputs, select **Edit instructions**. The instructions become plain text that
 the agent carries out, so each run counts toward AI usage. **Back to the
 template** drops your edits and brings back the inputs.
+
+If you edit the instructions of **Deliver a dashboard**, the agent emails all
+recipients the same file, made with the data access of the
+[person the run acts as](#choose-which-tools-a-run-can-use). Choose only
+recipients who may see that data. That person's
+[email permissions](/admin/users-and-permissions/roles-and-permissions#what-the-agent-can-do-for-a-user)
+also limit who gets the email.
 
 ## Describe it to the agent
 
@@ -106,7 +117,7 @@ covers any other pattern, such as 9:30 every day. Start from a **Preset** or
 type five fields: minute, hour, day of month, month and day of week. Both kinds
 run in the time zone you choose. For a new automation, **Next runs** shows the
 next three times, so you can check the schedule before you save it.
-Administrators can [limit schedules](#set-run-limits).
+Admins can [limit schedules](#set-run-limits).
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c6f2b4c5-0f76-4ef9-9494-a5b0cd6f1bbd/-/format/auto/-/quality/smart/automations-interval-light.png" alt="Schedule trigger set to Repeat on an interval, with the days, the time, the time zone and the next runs" />
@@ -203,7 +214,7 @@ it with **Run now** or through the API.
 
 | Group | What a run can do with it |
 | --- | --- |
-| **Email** | Send email to you, or also to other people in your account if your [email permissions](/admin/users-and-permissions/roles-and-permissions#what-the-agent-can-do-for-a-user) allow it. |
+| **Email** | Send email to you, or also to other people and [user groups](/admin/users-and-permissions/user-groups) in your account if your [email permissions](/admin/users-and-permissions/roles-and-permissions#what-the-agent-can-do-for-a-user) allow it. |
 | **Slack** | Post to Slack channels and send direct messages to you or other people in your Slack workspace. |
 | **Inbox** | Send messages to your [inbox](/docs/inbox). |
 | **Reports and dashboards** | Create, edit, refresh, publish and delete reports, dashboards and folders. |
@@ -282,10 +293,22 @@ the dashboard. Pick the dashboard, the chart and the metric, then the rule:
 - **looks unusual against its recent history**.
 
 Choose the recipients and whether they get the dashboard as a PDF or a PNG
-image. A run that finds the rule met sends the dashboard with the current
-value and the value it was compared with. Otherwise it sends nothing. After
-the first scheduled check,
-[open the run](/docs/explore-analyze/automations/monitor-runs#inspect-a-run)
+image. By email, an alert can go to people and to
+[user groups](/admin/users-and-permissions/user-groups). The agent sends these
+emails, so the
+[email permissions](/admin/users-and-permissions/roles-and-permissions#what-the-agent-can-do-for-a-user)
+of the person the run acts as limit who gets them. A run that starts on the
+automation's trigger acts as the owner. A run started with **Run now** or
+through the API acts as whoever started it. For example, if the owner has only a
+built-in role other than Admin, runs that start on the trigger can email only
+the owner.
+
+All recipients get the same values and the same file, made with the data access
+of the person the run acts as. Choose only recipients who may see that data.
+
+A run that finds the rule met sends the dashboard with the current value and
+the value it was compared with. Otherwise it sends nothing. After the first
+scheduled check, [open the run](/docs/explore-analyze/automations/monitor-runs#inspect-a-run)
 to see what it found.
 
 <Frame>
@@ -377,13 +400,13 @@ in the table, but not above it. **Reset to defaults** brings back the defaults.
 
 | Setting | What it limits | Default |
 | --- | --- | --- |
-| **Run time** | How long one run can take, in minutes. | Your account's limit: 30 minutes, or less if an administrator lowered it. |
-| **AI usage per run** | How much AI usage one run can spend, in dollars. | Your account's limit: $10, or less if an administrator lowered it. |
-| **Open change requests** | How many of its change requests can wait for review at once. When that many are open, a run updates one of them instead of opening another. Runs that work at the same time can still [exceed the limit](/docs/explore-analyze/automations/review-changes#limitations). | Your account's limit: 5, unless an administrator set it between 1 and 20. |
+| **Run time** | How long one run can take, in minutes. | Your account's limit: 30 minutes, or less if an admin lowered it. |
+| **AI usage per run** | How much AI usage one run can spend, in dollars. | Your account's limit: $10, or less if an admin lowered it. |
+| **Open change requests** | How many of its change requests can wait for review at once. When that many are open, a run updates one of them instead of opening another. Runs that work at the same time can still [exceed the limit](/docs/explore-analyze/automations/review-changes#limitations). | Your account's limit: 5, unless an admin set it between 1 and 20. |
 | **Fix merge conflicts** | When a change to the deploy branch conflicts with one of its open change requests, a run merges the deploy branch into that change request and [resolves the conflict](/docs/explore-analyze/automations/review-changes#resolve-conflicts). Each fix counts as a run. | On |
 | **Runs per day** | How many runs of any kind the automation can have in 24 hours before events, webhook calls and merge conflicts stop starting new ones, up to 50. Shows only with an event or webhook trigger. | 50 |
 
-Administrators change your account's limits with the
+Admins change your account's limits with the
 [automation settings API](/api-reference/automation-settings/update-automation-settings).
 They can also set a minimum interval for repeating schedules, and limit how
 many active schedules one person has in a deployment. Each request replaces all
