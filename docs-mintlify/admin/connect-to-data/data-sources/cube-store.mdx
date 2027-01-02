@@ -122,7 +122,11 @@ from it too.
 ### Load CSV files
 
 To build cubes on CSV files without a database, keep the files in your project and let Cube load them
-into Cube Store. Return the statements that create the tables in `initSql` from
+into Cube Store.
+
+{/* TODO: video — building cubes on CSV files of your project, without a database (GTM-450) */}
+
+Return the statements that create the tables in `initSql` from
 [`driver_factory`][ref-driver-factory], and write `file://` and the path from the root of the project
 as the location of a file:
 
