@@ -73,7 +73,7 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
 
   protected messageQueue: Message[] = [];
 
-  // Since the server last responded to a request
+  // Since a connection last stayed up for longer than `RECONNECT_MAX_DELAY_MS`
   protected reconnectAttempts: number = 0;
 
   protected reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -168,6 +168,7 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
 
         const message: any = JSON.parse(event.data.toString());
         if (message.handshake) {
+          ws.connectedAt = Date.now();
           ws.reconcile();
           ws.reconcileTimer = setInterval(() => {
             // Repeating a request the server still works on would bring a second response to it.
@@ -182,11 +183,6 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
             ws.reconcile();
           }, this.heartBeatInterval * 1000);
           resolve();
-        }
-
-        // Not on a handshake: the server can still close each connection right after it
-        if (message.messageId) {
-          this.reconnectAttempts = 0;
         }
 
         if (this.messageIdToSubscription[message.messageId]) {
@@ -229,6 +225,12 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
             return;
           }
 
+          // A handshake or a response doesn't prove that the connection works: a pending request
+          // can make the server close every connection it's sent over
+          if (ws.connectedAt && Date.now() - ws.connectedAt > RECONNECT_MAX_DELAY_MS) {
+            this.reconnectAttempts = 0;
+          }
+
           this.reconnect();
         }
       };
@@ -242,11 +244,13 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
   }
 
   /**
-   * Reconnects if anything is pending: right away after a working connection, and with a growing
-   * delay while the attempts keep failing.
+   * Reconnects if anything is pending: right away after a connection that stayed up, and with
+   * a growing delay while connections keep failing.
    */
   protected reconnect() {
     if (!Object.keys(this.messageIdToSubscription).length) {
+      // Nothing waits for this outage, so it mustn't delay a later request
+      this.reconnectAttempts = 0;
       return;
     }
 
@@ -262,12 +266,14 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
       // Everything could have been unsubscribed during the delay
       if (Object.keys(this.messageIdToSubscription).length) {
         this.initSocket();
+      } else {
+        this.reconnectAttempts = 0;
       }
       // Jitter, so that clients don't all come back at the same moment
     }, delay * (0.5 + Math.random() / 2));
   }
 
-  protected sendMessage(message: any) {
+  protected sendMessage(message: any, isNewRequest: boolean = false) {
     if (message.unsubscribe && this.messageQueue.find(m => m.messageId === message.unsubscribe)) {
       this.messageQueue = this.messageQueue.filter(m => m.messageId !== message.unsubscribe);
     } else {
@@ -275,6 +281,12 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
     }
 
     setTimeout(async () => {
+      // Only a new request doesn't wait for the delay. A subscription sends its message again
+      // after each result, which would otherwise connect again at once
+      if (this.reconnectTimer && !isNewRequest) {
+        return;
+      }
+
       await this.initSocket();
       this.ws.sendQueue();
     }, 100);
@@ -313,10 +325,12 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
     this.messageIdToSubscription[message.messageId] = subscription;
 
     const transport = this;
+    let isNewRequest = true;
 
     return {
       async subscribe(callback) {
-        transport.sendMessage(message);
+        transport.sendMessage(message, isNewRequest);
+        isNewRequest = false;
 
         const result = await new Promise<WebSocketTransportResult>((resolve) => {
           nextMessage = resolve;

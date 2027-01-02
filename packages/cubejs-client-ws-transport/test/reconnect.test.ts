@@ -1,5 +1,5 @@
 import type { AddressInfo } from 'net';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 
 import WebSocketTransport from '../src/index';
@@ -38,9 +38,14 @@ describe('Reconnect', () => {
     }
   };
 
+  // The attempts then come 0, 500, 1500, 3500 and 7500 ms after the first one
+  const withoutJitter = () => vi.spyOn(Math, 'random').mockReturnValue(1);
+
   // Counts the sockets the transport opens, the failed ones included
   class CountingTransport extends WebSocketTransport {
     public sockets = 0;
+
+    public reconnectAttempts = 0;
 
     protected initSocket() {
       if (!this.ws) {
@@ -68,6 +73,8 @@ describe('Reconnect', () => {
   };
 
   afterEach(async () => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
     await unsubscribe?.();
     unsubscribe = undefined;
     await stop();
@@ -99,7 +106,40 @@ describe('Reconnect', () => {
     expect(connections).toBeLessThanOrEqual(6);
   });
 
+  it('connects right away for a new request during the delay', async () => {
+    withoutJitter();
+    const port = await listen(0, respond);
+    await stop();
+
+    const { transport, results } = start(port);
+    await sleep(2000);
+    await listen(port, respond);
+
+    const response = await new Promise<any>((resolve) => {
+      // About 1500 ms if it waited for the next attempt
+      const timer = setTimeout(() => resolve(undefined), 800);
+      transport.request('load', { query }).subscribe(async (result) => {
+        clearTimeout(timer);
+        resolve(result);
+      });
+    });
+    expect(await response?.json()).toBe('result');
+    await expect.poll(() => results).toEqual(['result']);
+  });
+
+  it('does not carry the delay over to a request made after everything was unsubscribed', async () => {
+    const port = await listen(0, respond);
+    await stop();
+
+    const { transport } = start(port);
+    await sleep(2000);
+    await unsubscribe!();
+    await sleep(2500);
+    expect(transport.reconnectAttempts).toBe(0);
+  }, 10000);
+
   it('reconnects right away with a new token after an outage', async () => {
+    withoutJitter();
     const port = await listen(0, respond);
     await stop();
 
@@ -119,7 +159,7 @@ describe('Reconnect', () => {
     await expect.poll(() => tokens, { timeout: 5000 }).toEqual(['token']);
 
     transport.authorization = 'new token';
-    // At least 1000 ms if it counted as one more failed attempt
+    // 4000 ms if it counted as one more failed attempt
     await expect.poll(() => results, { timeout: 800 }).toEqual(['result']);
   }, 10000);
 
@@ -156,20 +196,42 @@ describe('Reconnect', () => {
     expect(upgrades).toBe(1);
   });
 
-  it('reconnects right away after a connection that worked', async () => {
+  it('waits between attempts when one request gets a response and another one closes the connection', async () => {
+    const port = await listen(0, (socket, message) => {
+      if (message.method === 'load') {
+        socket.close(1011);
+      } else {
+        respond(socket, message);
+      }
+    });
+
+    const { transport, results } = start(port, 'subscribe');
+    const load = transport.request('load', { query });
+    load.subscribe(async () => undefined);
+    await sleep(2000);
+    await load.unsubscribe!();
+
+    expect(results.length).toBeGreaterThan(1);
+    expect(connections).toBeGreaterThan(1);
+    expect(connections).toBeLessThanOrEqual(6);
+  });
+
+  it('reconnects right away after connections that stayed up', async () => {
     const port = await listen(0, respond);
 
     const { results } = start(port, 'subscribe');
     await expect.poll(() => results).toHaveLength(1);
 
-    const startedAt = Date.now();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const startedAt = performance.now();
     for (let drops = 1; drops <= 5; drops++) {
+      vi.setSystemTime(Date.now() + 11000);
       server!.clients.forEach(client => client.terminate());
       await expect.poll(() => results, { timeout: 5000 }).toHaveLength(drops + 1);
     }
 
     // With delays that grow from drop to drop, it would take at least 3750 ms
-    expect(Date.now() - startedAt).toBeLessThan(3000);
+    expect(performance.now() - startedAt).toBeLessThan(3000);
     expect(connections).toBe(6);
   }, 10000);
 });

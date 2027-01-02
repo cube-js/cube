@@ -973,9 +973,9 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
   `400`, and [`cubeSqlStream`](#cubesqlstream) throws an error. Use a second client
   with the default transport for them.
 - With [`WebSocketTransport`][ref-ws-transport], `networkErrorRetries` has no effect.
-  If a working connection closes during a call or a subscription, the transport
-  reconnects right away. While Cube is unreachable, the transport keeps trying, with a
-  delay between attempts that grows to 10 seconds, and calls stay pending until an
+  If the connection closes during a call or a subscription, the transport reconnects
+  right away. While connections keep failing, for example because Cube is unreachable,
+  the delay between attempts grows to 10 seconds, and calls stay pending until an
   attempt succeeds.
   The exception is a query larger than
   [`CUBEJS_MAX_REQUEST_SIZE`][ref-max-request-size]: all pending calls and active
