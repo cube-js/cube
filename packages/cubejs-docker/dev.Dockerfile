@@ -182,10 +182,9 @@ COPY packages/cubejs-playground/ packages/cubejs-playground/
 
 # `yarn build` in two steps, because tsc below needs only the types of the clients and not their bundles
 RUN yarn tsc packages/cubejs-client-core packages/cubejs-client-react
-# One tsc for all packages: a tsc per package parses the shared types again each time. tsconfig.json also lists packages
-# that aren't copied. The bundles, the playground and ngx aren't in it, so they build at the same time. The playground reads
-# the bundles. It runs its build script without vizard, which has its own stage, and without the first tsc, which only
-# checks what build:lib compiles.
+# One tsc for all packages: a tsc per package parses the shared types again each time. It runs next to rollup, and the
+# playground starts after rollup because it reads the bundles. The playground's build script runs without vizard, which has
+# its own stage, and without the first tsc, which only checks what build:lib compiles.
 RUN --mount=type=bind,source=tsconfig.json,target=tsconfig.json \
     --mount=type=bind,from=vizard,source=/vizard.tar,target=/vizard.tar \
     tar -xf /vizard.tar && cp -R packages/cubejs-playground/vizard/build packages/cubejs-playground/public/vizard || exit 1; \
