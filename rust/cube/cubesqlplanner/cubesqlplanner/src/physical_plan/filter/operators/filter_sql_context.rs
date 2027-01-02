@@ -70,6 +70,14 @@ impl<'a> FilterSqlContext<'a> {
         format!("({})", member_sql)
     }
 
+    /// The member's SQL as an equality or IN list compares it.
+    pub fn compared_member_sql(&self, member_type: &Option<String>) -> Result<String, CubeError> {
+        match member_type.as_deref() {
+            Some("boolean") => self.plan_templates.bool_column_cast(&self.member_sql),
+            _ => Ok(self.member_sql.clone()),
+        }
+    }
+
     pub fn allocate_param(&self, value: &str) -> String {
         self.query_tools.allocate_param(value)
     }
@@ -332,6 +340,14 @@ impl<'a> FilterSqlContext<'a> {
 
 pub trait FilterOperationSql {
     fn to_sql(&self, ctx: &FilterSqlContext) -> Result<String, CubeError>;
+}
+
+/// The member types a dialect may render IN lists of with its own `filters/<type>_in`
+/// templates, for values its plain IN mis-converts.
+pub fn typed_in_member_type(member_type: &Option<String>) -> Option<&str> {
+    member_type
+        .as_deref()
+        .filter(|member_type| matches!(*member_type, "time" | "boolean"))
 }
 
 #[cfg(test)]

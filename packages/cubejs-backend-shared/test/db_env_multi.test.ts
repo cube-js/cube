@@ -1621,6 +1621,30 @@ describe('Multiple datasources', () => {
     );
   });
 
+  test('getEnv("clickhouseStrictBooleanFilters")', () => {
+    process.env.CUBEJS_DS_POSTGRES_DB_CLICKHOUSE_STRICT_BOOLEAN_FILTERS = 'false';
+    process.env.CUBEJS_DS_WRONG_DB_CLICKHOUSE_STRICT_BOOLEAN_FILTERS = 'false';
+    expect(getEnv('clickhouseStrictBooleanFilters', { dataSource: 'default' })).toEqual(true);
+    expect(getEnv('clickhouseStrictBooleanFilters', { dataSource: 'postgres' })).toEqual(false);
+    expect(() => getEnv('clickhouseStrictBooleanFilters', { dataSource: 'wrong' })).toThrow(
+      'The wrong data source is missing in the declared CUBEJS_DATASOURCES.'
+    );
+
+    process.env.CUBEJS_DB_CLICKHOUSE_STRICT_BOOLEAN_FILTERS = 'false';
+    expect(getEnv('clickhouseStrictBooleanFilters', { dataSource: 'default' })).toEqual(false);
+
+    process.env.CUBEJS_DS_POSTGRES_DB_CLICKHOUSE_STRICT_BOOLEAN_FILTERS = 'wrong';
+    expect(() => getEnv('clickhouseStrictBooleanFilters', { dataSource: 'postgres' })).toThrow(
+      'env-var: "CUBEJS_DS_POSTGRES_DB_CLICKHOUSE_STRICT_BOOLEAN_FILTERS" should be either "true", "false", "TRUE", "FALSE", 1, or 0'
+    );
+
+    delete process.env.CUBEJS_DB_CLICKHOUSE_STRICT_BOOLEAN_FILTERS;
+    delete process.env.CUBEJS_DS_POSTGRES_DB_CLICKHOUSE_STRICT_BOOLEAN_FILTERS;
+    delete process.env.CUBEJS_DS_WRONG_DB_CLICKHOUSE_STRICT_BOOLEAN_FILTERS;
+    expect(getEnv('clickhouseStrictBooleanFilters', { dataSource: 'default' })).toEqual(true);
+    expect(getEnv('clickhouseStrictBooleanFilters', { dataSource: 'postgres' })).toEqual(true);
+  });
+
   test('getEnv("fireboltApiEndpoint")', () => {
     process.env.CUBEJS_FIREBOLT_API_ENDPOINT = 'default1';
     process.env.CUBEJS_DS_POSTGRES_FIREBOLT_API_ENDPOINT = 'postgres1';
