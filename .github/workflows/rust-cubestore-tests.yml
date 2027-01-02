@@ -107,8 +107,8 @@ jobs:
           # The shards use the same patterns, so that a new test always runs in one of them.
           case "$SHARD" in
             unit-iceberg) ../../.github/actions/cubestore-tests.sh unit-iceberg ;;
-            check) cargo test --lib --bins -- --test-threads=1 sql:: --skip iceberg:: ;;
-            unit) cargo test --lib --bins -- --test-threads=1 --skip iceberg:: --skip sql:: ;;
+            check) cargo test --lib --bins -- --test-threads=1 sql:: metastore:: --skip iceberg:: ;;
+            unit) cargo test --lib --bins -- --test-threads=1 --skip iceberg:: --skip sql:: --skip metastore:: ;;
             *) echo "Unknown shard: $SHARD" >&2; exit 1 ;;
           esac
         working-directory: rust/cubestore

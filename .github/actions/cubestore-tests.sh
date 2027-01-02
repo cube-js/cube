@@ -5,7 +5,8 @@
 #   cubestore-tests.sh integration <shard> <shards>   Two slices of the integration tests, see CUBESTORE_TEST_SLICE
 #   cubestore-tests.sh unit-iceberg                   The unit tests of Iceberg
 #
-# Each part has its own TMPDIR, because tests write files with fixed names there.
+# Each part has its own TMPDIR, because tests write files with fixed names there. Its path has to stay short: Unix sockets
+# in it can't have more than about 100 characters.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../../rust/cubestore"
