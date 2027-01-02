@@ -1,0 +1,5 @@
+views:
+  - name: products_view
+    cubes:
+      - join_path: products
+        includes: "*"

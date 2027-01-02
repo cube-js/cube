@@ -13,14 +13,14 @@ def file_repository(path):
     for (dirpath, dirnames, filenames) in os.walk(path):
         for fileName in filenames:
             if fileName.endswith(".js") or fileName.endswith(".yml") or fileName.endswith(".yaml") or fileName.endswith(".jinja") or fileName.endswith(".py"):
-                path = os.path.join(dirpath, fileName)
+                file_path = os.path.join(dirpath, fileName)
 
-                f = open(path, 'r')
-                content = f.read()
-                f.close()
+                with open(file_path, 'r', encoding='utf-8') as f:
+                    content = f.read()
 
+                # Relative to the root, like FileRepository: same-named files in different folders stay distinct
                 files.append({
-                    'fileName': fileName,
+                    'fileName': os.path.relpath(file_path, path),
                     'content': content
                 })
 
