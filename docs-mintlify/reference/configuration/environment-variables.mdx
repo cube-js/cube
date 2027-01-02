@@ -626,9 +626,10 @@ of its nested folders. The DAX API and the MDX API don't use it.
 
 ### `CUBEJS_TESSERACT_CUBESTORE_UNION_FULL_KEY_AGGREGATE`
 
-When a query has several [multi-stage measures][ref-multi-stage-calculations] that are
-computed in separate subqueries, Tesseract combines their results by the query
-dimensions. If `true`, queries to Cube Store combine them with `UNION ALL` and
+Tesseract computes some measures of a query in separate subqueries, such as several
+[multi-stage measures][ref-multi-stage-calculations] or measures of
+[several fact tables](/docs/data-modeling/multi-fact-views), and combines their results by
+the query dimensions. If `true`, queries to Cube Store combine them with `UNION ALL` and
 `GROUP BY`, which reads each subquery once. Set to `false` to combine them with joins
 instead. [Ungrouped queries][ref-ungrouped-query] always use joins, because the `GROUP BY`
 would merge rows that have the same dimensions.
