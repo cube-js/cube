@@ -413,20 +413,60 @@ class CubeApi {
       options.mutexObj[mutexKey] = mutexValue;
     }
 
-    const requestPromise = this
-      .updateTransportAuthorization()
-      .then(() => request());
-
-    let skipAuthorizationUpdate = true;
+    let isFirstResponse = true;
     let unsubscribed = false;
+    let cancelAuthorizationRetry: (() => void) | null = null;
+
+    // The same precedence as in HttpTransport
+    const signal = options.signal || this.transport.signal;
+
+    const isSuperseded = () => !!options?.mutexObj && options.mutexObj[mutexKey] !== mutexValue;
+
+    // Returns false if the token function failed and the callback took the error
+    const authorize = async () => {
+      try {
+        await this.updateTransportAuthorization();
+        return true;
+      } catch (e) {
+        if (!callback) {
+          throw e;
+        }
+        if (!unsubscribed && !isSuperseded()) {
+          callback(e);
+        }
+        return false;
+      }
+    };
+
+    // `unsubscribe()` ends this wait early
+    const waitForAuthorizationRetry = () => new Promise<void>(resolve => {
+      const timer = setTimeout(resolve, this.pollInterval * 1000);
+      cancelAuthorizationRetry = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+    });
+
+    // Resolves to null if there is no token, or `unsubscribe()` was called before the request
+    const sendRequest = async () => {
+      while (!await authorize()) {
+        if (!options?.subscribe || unsubscribed || signal?.aborted || isSuperseded()) {
+          return null;
+        }
+        await waitForAuthorizationRetry();
+        if (unsubscribed || isSuperseded()) {
+          return null;
+        }
+      }
+      return unsubscribed ? null : request();
+    };
+
+    const requestPromise = sendRequest();
 
     const checkMutex = async () => {
       const requestInstance = await requestPromise;
 
-      if (options &&
-        options.mutexObj &&
-          options.mutexObj[mutexKey] !== mutexValue
-      ) {
+      if (isSuperseded()) {
         unsubscribed = true;
         if (requestInstance.unsubscribe) {
           await requestInstance.unsubscribe();
@@ -444,6 +484,9 @@ class CubeApi {
         if (options?.subscribe && !unsubscribed) {
           if (requestInstance.unsubscribe) {
             return next();
+          } else if (signal?.aborted) {
+            // Every later poll would fail with the same signal
+            return null;
           } else {
             await new Promise<void>(resolve => setTimeout(() => resolve(), this.pollInterval * 1000));
             return next();
@@ -462,13 +505,19 @@ class CubeApi {
         return null;
       };
 
-      if (options?.subscribe && !skipAuthorizationUpdate) {
-        await this.updateTransportAuthorization();
+      // A poll is a new request, so it needs a new token. A persistent connection sends the next result
+      // by itself, and a new token makes it reconnect, so its first response doesn't ask for one
+      if (options?.subscribe && !(isFirstResponse && requestInstance.unsubscribe)) {
+        // The response came with the previous token, so it's used even if there is no new one
+        if (!await authorize() && unsubscribed) {
+          return null;
+        }
       }
 
-      skipAuthorizationUpdate = false;
+      isFirstResponse = false;
 
-      if ((('status' in response && response.status === 502) ||
+      // A retry with an aborted signal can't succeed
+      if (!signal?.aborted && (('status' in response && response.status === 502) ||
         ('error' in response && response.error?.toLowerCase() === 'network error')) &&
         --networkRetries >= 0
       ) {
@@ -511,7 +560,9 @@ class CubeApi {
       let result;
       let error: Error | null = null;
       if (response.status !== 200) {
-        error = new RequestError(body.error || (response as any).error || '', body, response.status);
+        // An abort fails the body of an error response, so there is no other message
+        const abortMessage = signal?.aborted ? unreadable : null;
+        error = new RequestError(body.error || (response as any).error || abortMessage || '', body, response.status);
       } else if (unreadable) {
         error = new RequestError(unreadable, body, response.status);
       } else {
@@ -538,15 +589,16 @@ class CubeApi {
     };
 
     const promise: Promise<any> = requestPromise
-      .then(requestInstance => mutexPromise(requestInstance.subscribe(loadImpl)));
+      .then(requestInstance => requestInstance && mutexPromise(requestInstance.subscribe(loadImpl)));
 
     if (callback) {
       return {
         unsubscribe: async () => {
-          const requestInstance = await requestPromise;
-
           unsubscribed = true;
-          if (requestInstance.unsubscribe) {
+          cancelAuthorizationRetry?.();
+
+          const requestInstance = await requestPromise;
+          if (requestInstance?.unsubscribe) {
             return requestInstance.unsubscribe();
           }
           return null;
@@ -566,20 +618,21 @@ class CubeApi {
     const tokenFetcher = this.apiToken;
 
     if (typeof tokenFetcher === 'function') {
-      const promise = (async () => {
-        try {
-          const token = await tokenFetcher();
+      this.updateAuthorizationPromise = (async () => {
+        const token = await tokenFetcher();
 
-          if (this.transport.authorization !== token) {
-            this.transport.authorization = token;
-          }
-        } finally {
-          this.updateAuthorizationPromise = null;
+        if (this.transport.authorization !== token) {
+          this.transport.authorization = token;
         }
       })();
 
-      this.updateAuthorizationPromise = promise;
-      await promise;
+      // Cleared here and not in the function above, which ends before the assignment if the
+      // token function throws synchronously
+      try {
+        await this.updateAuthorizationPromise;
+      } finally {
+        this.updateAuthorizationPromise = null;
+      }
     }
   }
 

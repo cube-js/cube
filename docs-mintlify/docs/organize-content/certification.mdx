@@ -205,7 +205,7 @@ Click a row to open its dashboard.
 | --- | --- |
 | **Name** | The workbook and its dashboard. |
 | **Location** | The folder the workbook is in, or **Workspace** for the top level. |
-| **Status** | Empty when the workbook's reports still work on the data model (**Valid**), otherwise **Broken** or **Not checked** (see [Broken dashboards and workbooks](#broken-dashboards-and-workbooks)). |
+| **Status** | Empty when Cube checked the workbook and found nothing broken (**Valid**, see [Limitations](#limitations)), otherwise **Broken** or **Not checked** (see [Broken dashboards and workbooks](#broken-dashboards-and-workbooks)). |
 | **Viewers (30d)** | How many people opened the workbook or its dashboard in the last 30 days. Hover the number to see the latest view. |
 | **Certified by** | The admin who certified the workbook, or in whose name the certification was last [renewed](#publishing-a-certified-dashboard). |
 | **Certified** | When the workbook was certified or the certification was last renewed. |
@@ -227,8 +227,9 @@ each time you open the tab, so a fix shows as soon as you reload the page. To
 see what a change breaks before you deploy it, use the Content Validator on its
 branch (see [Comparing a branch with production][ref-content-validator-branch]).
 
-A workbook is **Broken** when one of its reports uses a member or a view that
-the data model no longer has. Cube checks both the draft reports in the
+A workbook is **Broken** when Cube finds a report that uses a member or a view
+that the data model no longer has. For what Cube can miss, see
+[Limitations](#limitations). Cube checks both the draft reports in the
 workbook and the charts on its published dashboard, which keep their own copy
 until the dashboard is published again. Hover **Broken** to see what's
 missing. A measure or dimension hidden with
@@ -250,6 +251,13 @@ there only if you can open the
   makes the row **Broken**, but a missing field goes unnoticed. Open that report
   in the workbook, or its chart on the dashboard, and check it yourself. If
   something else in the workbook is broken, the row shows **Broken** instead.
+- A report uses a missing [segment][ref-segments], or a missing field only in a
+  calculation, for sorting, in a [custom SQL filter][ref-custom-sql-filters], or in
+  a filter with a [SQL parameter][ref-parameter-filters]. Some of these reports
+  make the row **Broken** instead, and some go unnoticed (see
+  [Limitations](#limitations)). The reason you see is the same as for
+  a query that can't be read. Open the workbook's reports and its dashboard to find
+  the one that fails.
 - The data model on the production branch doesn't compile or can't be loaded.
   Then every row is **Not checked**, and an alert above the table says why.
   Click **Open the data model** in the alert to fix the model.
@@ -261,6 +269,11 @@ there only if you can open the
 - The **Dashboards and workbooks** tab lists at most 500 certified workbooks
   per deployment, the most recently certified. Search and the filters work
   only on those.
+- A workbook can count as **Valid** although one of its reports is broken. For
+  example, the check can miss a report that uses a missing segment or custom
+  granularity. It has the same gaps as the Content Validator on the branch that
+  production runs, so check your change [the way that page
+  describes][ref-content-validator-limitations] before you deploy it.
 
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
@@ -279,6 +292,10 @@ there only if you can open the
 [ref-content-validator-fixing]: /docs/data-modeling/content-validator#fixing-broken-references
 [ref-content-validator-prerequisites]: /docs/data-modeling/content-validator#prerequisites
 [ref-content-validator-branch]: /docs/data-modeling/content-validator#comparing-with-production-in-dev-mode
+[ref-segments]: /reference/data-modeling/segments
+[ref-custom-sql-filters]: /docs/explore-analyze/workbooks/filtering#custom-sql-filters
+[ref-parameter-filters]: /docs/explore-analyze/workbooks/sql-parameters#using-a-parameter-in-a-filter
+[ref-content-validator-limitations]: /docs/data-modeling/content-validator#limitations
 [ref-member-public]: /reference/data-modeling/dimensions#public
 [ref-advanced-queries]: /docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries
 [self-reviewing]: #reviewing-certified-dashboards-and-workbooks

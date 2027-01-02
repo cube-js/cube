@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.52](https://github.com/cube-js/cube/compare/v1.8.51...v1.8.52) (2027-01-02)
+
+**Note:** Version bump only for package @cubejs-client/react
+
+## [1.8.51](https://github.com/cube-js/cube/compare/v1.8.50...v1.8.51) (2027-01-02)
+
+### Bug Fixes
+
+- **client-core:** Count HTTP 502 responses against networkErrorRetries ([#14897](https://github.com/cube-js/cube/issues/14897)) ([e9db5cb](https://github.com/cube-js/cube/commit/e9db5cb6d0289b638bd0cc6ee9620ec8a97867b9))
+- **client-react:** Stop loading in `QueryRenderer` when the query is empty ([#15044](https://github.com/cube-js/cube/issues/15044)) ([27edb93](https://github.com/cube-js/cube/commit/27edb930206ee57c179d47db088fc3fac58314fb))
+
 ## [1.8.50](https://github.com/cube-js/cube/compare/v1.8.49...v1.8.50) (2026-12-29)
 
 **Note:** Version bump only for package @cubejs-client/react

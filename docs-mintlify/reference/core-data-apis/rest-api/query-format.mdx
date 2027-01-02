@@ -60,6 +60,7 @@ granularity. Everything else is optional.
 | `total` | Set to `true` to also get the number of rows without `limit` and `offset`, for example to [paginate][ref-pagination]. See [Total query][ref-total-query] |
 | `timezone` | The [time zone][ref-time-zone] of the query, as a [TZ Database Name][link-tz], e.g., `America/Los_Angeles`. Date ranges, date filters and granularities use it |
 | `ungrouped` | Set to `true` to get rows without grouping. The query can't have filters on measures, except `measureFilter`. See [Ungrouped query][ref-ungrouped-query] |
+| `cache` | The [cache strategy][ref-cache-control] of the query, `stale-if-slow` by default. The `cache` parameter of the request overrides it. For WebSocket subscriptions, see [Limitations][ref-rest-limitations] |
 | `joinHints` | The joins to follow, as pairs of cube names, when there's more than one path between cubes, or when Cube can't find one. See [Join hints][ref-join-hints] |
 | `responseFormat` | The layout of the rows in the response: `default`, `compact` or `columnar`. The last two make large responses smaller. See [`/v1/load`][ref-load] |
 
@@ -389,13 +390,16 @@ Use one of these formats, with `second`, `minute`, `hour`, `day`, `week`,
 
 You can also use the formats in the first four rows inside `from … to …`. The
 range goes from the start of the first period to the end of the second:
-`from last month to yesterday` starts on the first of last month. Other words next
-to these formats can change the range: see [Limitations](#limitations).
+`from last month to yesterday` starts on the first of last month. Adding `start of`
+to the first period or `end of` to the second doesn't change the range. Any other
+words next to these formats can give wrong dates without an error: see
+[Limitations](#limitations).
 
-Cube parses any other text with the [Chrono][link-chrono] library. If the text
-names one date, it covers that day: `January 2025` is only January 1. To cover
-all of January, pass its first and last dates. If the text has `hour`, `minute`
-or `second`, it covers that hour, minute or second, as in `2 hours ago`.
+Cube parses any other text with the [Chrono][link-chrono] library. A date covers
+that day, and a month only its first day: `January 2025` is only January 1, and
+`from January 2025 to March 2025` ends on March 1. To cover whole months, pass the
+first and last dates. Text such as `2 hours ago`, with `hour`, `minute` or
+`second`, covers that hour, minute or second.
 
 ### Compare date ranges
 
@@ -425,21 +429,33 @@ The JavaScript SDK does it for you. The response has a result for each range. Se
   sorting by a measure that the query doesn't return, when a pre-aggregation
   serves the query. For a measure, add it to `measures`
   ([#12753](https://github.com/cube-js/cube/issues/12753)).
-- `measureFilter` has no effect on a measure of a view, so the query returns all
-  rows. Name the measure of the cube instead, or repeat its conditions in
-  `filters`.
+- `measureFilter` has no effect on a measure that a view includes from a cube, so
+  the query returns all rows. Name the measure of the cube instead, or repeat its
+  conditions in `filters`. For a measure included through a
+  [join alias][ref-join-alias], use its full path, such as `orders.customer.count`.
 - `measureFilter` on a calculated measure doesn't apply the filters of the measures
   it references. Repeat their conditions in `filters`.
-- A date range can't start or end partway through a relative period such as
-  `last week`, and covers that whole period instead. For example,
-  `from monday to friday last week` covers all of last week, and
-  `from now to start of next month` covers only next month. Pass the first and last
-  dates instead.
+- Cube recognizes a period such as `last week` only with `this`, `last` or `next`.
+  A number can follow only `last` or `next`, in digits. Other wording can cover a
+  single day: `last two weeks` and `past 2 weeks` cover only the day two weeks ago.
+  Write `last 2 weeks` instead.
 - Outside `from … to …`, Cube ignores the words around a period such as `yesterday`
   or `last week`. For example, `yesterday to now` covers only yesterday. Write
   `from yesterday to now` instead.
+- Inside `from … to …`, extra words next to a period such as `last week` can make
+  Cube cover one whole period and ignore the rest. For example,
+  `from friday last week to yesterday` covers all of last week, and
+  `from now to start of next month` covers only next month. Pass the first and last
+  dates instead.
+- Inside `from … to …`, extra words next to `today`, `yesterday` or `tomorrow` can
+  give wrong dates. For example, `from today to 2 weeks from today` covers only
+  today. Write `from today to 2 weeks from now`, or pass the first and last dates.
+- `from 2026-12-31 to 2 hours ago` starts at noon on December 31. Pass an array with
+  a start and an end time instead.
 
 [ref-rest-api]: /reference/core-data-apis/rest-api
+[ref-cache-control]: /reference/core-data-apis/rest-api#cache-control
+[ref-rest-limitations]: /reference/core-data-apis/rest-api#limitations
 [ref-load]: /api-reference/data/json-query
 [ref-javascript-sdk]: /reference/javascript-sdk
 [ref-join-alias]: /reference/data-modeling/joins#querying-members-through-an-alias

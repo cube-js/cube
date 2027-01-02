@@ -30,6 +30,7 @@ export function useCubeFetch<T>(
 ): UseCubeFetchInternalResult<T> {
   const context = useContext(CubeContext);
   const mutexRef = useRef<MutexObj>({});
+  const requestIdRef = useRef(0);
 
   const [response, setResponse] = useState<CubeFetchState<T>>({
     isLoading: false,
@@ -47,6 +48,10 @@ export function useCubeFetch<T>(
     const queryCondition = method === 'meta' ? true : query && isQueryPresent(query);
 
     if (cubeApi && (ignoreSkip || !skip) && queryCondition) {
+      // Only a newer request replaces this one: `CubeApi` resolves a replaced
+      // request with `null`, which must not overwrite the newer state
+      const requestId = ++requestIdRef.current;
+
       setError(null);
       setResponse({
         isLoading: true,
@@ -67,11 +72,19 @@ export function useCubeFetch<T>(
       try {
         const fetchResponse = await fetchMethod.apply(cubeApi, args) as T;
 
+        if (requestId !== requestIdRef.current) {
+          return;
+        }
+
         setResponse({
           response: fetchResponse,
           isLoading: false,
         });
       } catch (fetchError) {
+        if (requestId !== requestIdRef.current) {
+          return;
+        }
+
         setError(fetchError as Error);
         setResponse({
           isLoading: false,

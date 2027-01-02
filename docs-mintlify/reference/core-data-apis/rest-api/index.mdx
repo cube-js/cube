@@ -154,9 +154,10 @@ It's the only reply to `unsubscribe`.
 To receive updates to a query's result, send `subscribe` instead of `load`.
 Cube runs the query right away, then checks its result every
 [`process_subscriptions_interval`][ref-process-subscriptions-interval]
-milliseconds, 5000 by default. The result comes from the cache until the
-[`refresh_key`][ref-schema-ref-cube-refresh-key] changes, so set `refresh_key` to
-how fresh the updates must be. Cube replies with the first result, then each
+milliseconds (5000 by default). By default, the result comes from the cache until
+the [`refresh_key`][ref-schema-ref-cube-refresh-key] changes, so set
+`refresh_key` to how fresh the updates must be. For other cache strategies, see
+[Limitations](#limitations). Cube replies with the first result, then each
 time the result changes, and on every run while the query fails or hits
 [`Continue wait`](#continue-wait).
 
@@ -320,7 +321,10 @@ request with an invalid request ID with `400`.
 
 Set the `cache` parameter of [`/v1/load`][ref-ref-load] or
 [`/v1/cubesql`][ref-ref-cubesql] to choose how a query uses the
-[in-memory cache][ref-in-memory-cache]. It's `stale-if-slow` by default:
+[in-memory cache][ref-in-memory-cache]. For `/v1/load`, you can set `cache`
+[in the query][ref-rest-query-format] instead, for example to give each query
+in an array its own strategy. For WebSocket subscriptions, see
+[Limitations](#limitations). The strategy is `stale-if-slow` by default:
 
 | Strategy | Description |
 | --- | --- |
@@ -374,9 +378,8 @@ the same `messageId` and `requestId`, until you get the result. A subscription
 gets the same reply, but you don't need to send it again: Cube keeps re-running
 it and sends the result when it's ready.
 
-The [JavaScript SDK][ref-javascript-sdk] handles `Continue wait` for you. Its
-`load()` is slow to retry over WebSocket, and `/graphql` returns `Continue wait`
-with `500`: see [Limitations](#limitations).
+The [JavaScript SDK][ref-javascript-sdk] handles `Continue wait` for you.
+`/graphql` returns it with `500`: see [Limitations](#limitations).
 
 Retrying doesn't start a new database query while the first one runs: Cube
 returns the result of the running one. The `spanId` matters when the
@@ -528,12 +531,11 @@ policies still apply to queries.
 
 ## Limitations
 
-- Over WebSocket, `subscribe` ignores `cache` in `params`, so a subscription
-  uses `stale-if-slow`. To use another [cache strategy](#cache-control),
-  send `load` with `cache` in `params` each time you need the result.
-- Over WebSocket, when `load()` in the [JavaScript SDK][ref-javascript-sdk]
-  gets [`Continue wait`](#continue-wait), it sends the request again only after
-  up to 60 seconds. Call `load()` over HTTP instead.
+- Over WebSocket, `subscribe` ignores `cache` in `params`. To use a
+  [cache strategy](#cache-control) other than `stale-if-slow`, set `cache` in
+  `query`. With `no-cache`, a subscription runs its query every
+  [`process_subscriptions_interval`][ref-process-subscriptions-interval], even
+  when the `refresh_key` hasn't changed.
 - Some rejected requests get `500` instead of `403`: a query to a hidden member
   ([#11769](https://github.com/cube-js/cube/issues/11769)), a request without
   the `meta` scope to `/v1/convert-query` or to `/v1/sql` with `format=sql`,

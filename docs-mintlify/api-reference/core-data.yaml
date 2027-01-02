@@ -169,9 +169,10 @@ paths:
 
           Each member in `annotation` has `title`, `shortTitle` and `type`, except segments, which
           have no `type`. When the data model sets them, it also has `description`, `format`,
-          `currency` and `meta`. Measures have `drillMembers`, and the same list split into
-          `dimensions` and `measures` as `drillMembersGrouped`. A measure with
-          [drill queries](/reference/data-modeling/measures#drill_queries) lists them in
+          `currency` and `meta`. Measures have `drillMembers`, and `drillMembersGrouped` with the
+          `dimensions` and `measures` from that list. On a cube, `drillMembersGrouped` leaves out
+          members reached through a [join alias](/reference/data-modeling/joins#alias). A measure
+          with [drill queries](/reference/data-modeling/measures#drill_queries) lists them in
           `drillQueries`, in the same format as `/v1/meta`. A time dimension with a granularity
           is listed under `timeDimensions` as `<member>.<granularity>`, which carries the
           `granularity` with its `name`, `title` and `interval`, as well as `offset` or `origin`
@@ -695,12 +696,13 @@ paths:
           - **Measures** have `aggType`, the measure type in camel case (e.g., `countDistinct`),
           while
             `type` is the type of the value (e.g., `number`). They also have `cumulative`,
-            `cumulativeTotal`, and the drill-down members as `drillMembers` and
-            `drillMembersGrouped`. A measure also has `formatDescription`, unless its `type` is
-            `string`, `boolean` or `time`, or its format is
-            [dynamic](/reference/data-modeling/measures#dynamic-format). A measure with a dynamic
-            format comes with a `<measure>___format` measure of type `string` that evaluates the
-            format, marked `synthetic: true`.
+            `cumulativeTotal`, and the drill-down members as `drillMembers`.
+            `drillMembersGrouped` has the `dimensions` and `measures` from that list, but
+            [can leave some out](/reference/data-modeling/measures#limitations). A measure also
+            has `formatDescription`, unless its `type` is `string`, `boolean` or `time`, or its
+            format is [dynamic](/reference/data-modeling/measures#dynamic-format). A measure with
+            a dynamic format comes with a `<measure>___format` measure of type `string` that
+            evaluates the format, marked `synthetic: true`.
           - A measure with [drill queries](/reference/data-modeling/measures#drill_queries) lists
             them in `drillQueries`. Each has a `name`, a `title`, which defaults to the humanized
             name, and `members` with the qualified names of the members to show, also split into
@@ -3337,7 +3339,9 @@ components:
           description: The same as `public`.
     V1CubeMetaMembersGrouped:
       type: object
-      description: The same members, split into measures and dimensions.
+      description: >-
+        The measures and dimensions from the list of members. `drillMembersGrouped` [can leave some
+        out](/reference/data-modeling/measures#limitations).
       properties:
         measures:
           type: array
@@ -3562,6 +3566,8 @@ components:
           description: >-
             Set to `true` to also get the number of rows without `limit` and `offset`, as `total` in
             the response.
+        cache:
+          $ref: '#/components/schemas/CacheMode'
       title: One query
     V1LoadRequestQueryFilterBase:
       type: object

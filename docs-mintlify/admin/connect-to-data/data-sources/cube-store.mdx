@@ -1,12 +1,15 @@
 ---
 title: Cube Store
-description: Build a data model on tables that are in Cube Store, or on Iceberg and Hive tables that Cube Store reads, over the same connection that Cube uses for pre-aggregations.
+description: Build a data model on CSV files that you load into Cube Store, on tables that are already there, or on Iceberg and Hive tables that Cube Store reads, over the same connection that Cube uses for pre-aggregations.
 ---
 
 [Cube Store][ref-cube-store] keeps [pre-aggregations][ref-pre-aggs] for Cube. In Cube Core,
 where you run Cube Store yourself, it can also be a data source. Connect it to build cubes on
 tables that are already in Cube Store, with no second database to run. Cube can also build
 pre-aggregations from those cubes, in the same Cube Store.
+
+In Cube Core and in Cube, you can also [load CSV files](#load-csv-files) from your project into
+Cube Store, and build cubes on them without a database.
 
 In Cube Core and in Cube, the cubes can also read [Iceberg tables][ref-iceberg-model] and
 [Hive tables](/docs/pre-aggregations/iceberg-hive-and-hdfs#query-hive-tables) through Cube Store.
@@ -21,10 +24,11 @@ they need no activation.
   Cube Store.
 - Tables to query: Iceberg or Hive tables in a [catalog connected to Cube Store][ref-iceberg-catalog],
   [Iceberg tables in the storage of Cube Store](/docs/pre-aggregations/iceberg-external-tables)
-  or, in Cube Core only, other tables that are in Cube Store.
-- In Cube, a deployment without
-  [encryption keys](/admin/deployment/encryption-keys#how-cube-store-uses-the-keys), because Iceberg
-  and Hive tables in Cube Store don't work in a deployment that has a key.
+  or [CSV files](#load-csv-files) to load into Cube Store. In Cube Core, also other tables that are
+  in Cube Store.
+- To query Iceberg or Hive tables in Cube, a deployment without
+  [encryption keys](/admin/deployment/encryption-keys#how-cube-store-uses-the-keys), because these
+  tables don't work in a deployment that has a key.
 
 ## Setup
 
@@ -114,6 +118,109 @@ CUBEJS_DS_CUBE_STORE_DB_PORT=3030
 Cube uses the address only if a variable sets the type to `cubestore`, as in these examples. If
 [`driver_factory`][ref-driver-factory] sets the type instead, return the `host` and `port`
 from it too.
+
+### Load CSV files
+
+To build cubes on CSV files without a database, keep the files in your project and let Cube load them
+into Cube Store. Return the statements that create the tables in `initSql` from
+[`driver_factory`][ref-driver-factory], and write `file://` and the path from the root of the project
+as the location of a file:
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+INIT_SQL = """
+CREATE SCHEMA IF NOT EXISTS files;
+
+CREATE TABLE IF NOT EXISTS files.orders (id int, customer_id int, amount double, created_at timestamp)
+  WITH (input_format = 'csv')
+  INDEX by_customer (customer_id)
+  LOCATION 'file://data/orders.csv';
+
+CREATE TABLE IF NOT EXISTS files.customers (id int, city text)
+  WITH (input_format = 'csv')
+  LOCATION 'file://data/customers.csv';
+"""
+
+@config('driver_factory')
+def driver_factory(ctx: dict) -> dict:
+  return {
+    'type': 'cubestore',
+    'initSql': INIT_SQL
+  }
+```
+
+```javascript title="JavaScript"
+const initSql = `
+CREATE SCHEMA IF NOT EXISTS files;
+
+CREATE TABLE IF NOT EXISTS files.orders (id int, customer_id int, amount double, created_at timestamp)
+  WITH (input_format = 'csv')
+  INDEX by_customer (customer_id)
+  LOCATION 'file://data/orders.csv';
+
+CREATE TABLE IF NOT EXISTS files.customers (id int, city text)
+  WITH (input_format = 'csv')
+  LOCATION 'file://data/customers.csv';
+`
+
+module.exports = {
+  driverFactory: () => ({
+    type: 'cubestore',
+    initSql
+  })
+}
+```
+
+</CodeGroup>
+
+Cube calls `driver_factory` for every data source. If Cube Store is
+[next to another data source](#next-to-another-data-source), check `dataSource` in the context, and
+return `initSql` only for the name you chose for Cube Store. For the other data source, return only
+its `type`, such as `{'type': 'postgres'}`.
+
+You can then use the tables in your cubes, as in `sql_table: files.orders`. When you write the
+statements:
+
+- List every column of the file, with its name from the header, in any order. Put a name in double
+  quotes if it has uppercase letters or spaces.
+- For each join, add an index that starts with the table's columns in that join. A table needs no
+  index if these columns come first in its column list, as `id` does in `files.customers`. See
+  [Join tables](#join-tables).
+- Use `int` only for whole numbers. Any other value, such as `7.5` or `n/a`, becomes `NULL` in an
+  `int` column, with no error. Use `double` for numbers with a decimal point, and `text` for a column
+  where some values aren't numbers.
+- Use `boolean` only for a column with `true` and `false`, or `t` and `f`, in any letter case. Any
+  other value, such as `1` or `yes`, becomes `false`, with no error. Use `int` or `text` for such a
+  column.
+- Files compressed with gzip work too, if their names end in `.gz`. Cube Store can also load a file
+  from an `https://` address.
+
+Cube runs the statements before the first query of the data source, one by one. If one fails, queries
+fail with `Statement 2 of initSql failed` and the reason, and the next query runs the statements again.
+
+With `IF NOT EXISTS`, Cube creates and loads each table once. It doesn't load the table again when you
+change the file, or the columns or indexes in the statement. To apply any of these changes, give the
+table a new name, such as `files.orders_2`, in `initSql` and in the cube. The old table stays in Cube
+Store. Once no cube uses it, run `DROP TABLE files.orders` against Cube Store, as described in
+[Connecting][ref-sql-connecting]. To run it in a [Source SQL tab][ref-source-sql], first turn on
+**Enable DDL operations in SQL** in the deployment's **Settings → Configuration**.
+
+If you return different files for different tenants:
+
+- Return an orchestrator id of its own for each tenant from
+  [`context_to_orchestrator_id`](/reference/configuration/config#context_to_orchestrator_id).
+  Otherwise, Cube runs only the statements of the tenant whose request came first.
+- Use a schema or table name of its own for each tenant. Tenants that share a Cube Store and a table
+  name all read the file that was loaded first.
+- To use the tenant's name in `sql_table` of the cube, return an app id of its own for each tenant from
+  [`context_to_app_id`](/reference/configuration/config#context_to_app_id).
+- If your cubes have pre-aggregations, return a schema of its own for each tenant from
+  [`pre_aggregations_schema`](/reference/configuration/config#pre_aggregations_schema). This needs an
+  app id of its own for each tenant too. Otherwise, the pre-aggregation tables of the tenants
+  overwrite each other.
 
 ## Write SQL for your cubes
 
@@ -247,8 +354,9 @@ API, a join of two subqueries can also return a wrong result, with no error. See
 [Limitations](#limitations).
 
 Create the indexes together with the tables, because Cube Store can't add an index to a table
-that has data. If a table with data lacks the index, [copy it](#copy-a-table) into a table that
-has the index. To run these statements, [connect to Cube Store][ref-sql-connecting] with a
+that has data. For a table that `initSql` loads, add the index to its `CREATE TABLE` statement and
+[give the table a new name](#load-csv-files). If another table with data lacks the index,
+[copy it](#copy-a-table) into a table that has the index. To run these statements, [connect to Cube Store][ref-sql-connecting] with a
 MySQL client:
 
 ```sql
@@ -424,7 +532,8 @@ pre-aggregations that Cube builds from Cube Store tables.
 
 ## Pre-aggregation build strategies
 
-Cube Store builds pre-aggregations from its own tables and from Iceberg and Hive tables by itself.
+Cube Store builds pre-aggregations from its own tables and from Iceberg and Hive tables by itself,
+except in the cases under [Builds that load rows into Cube](#builds-that-load-rows-into-cube).
 In a cluster with at least two workers,
 [workers share the query](/docs/pre-aggregations/iceberg-query-performance#run-queries-on-workers),
 and each writes its part of the rows. Otherwise, the router does all the work. In both cases, no rows pass
@@ -454,8 +563,12 @@ for the disk limit.
 
 ### Builds that load rows into Cube
 
-If the tables are in [a separate Cube Store](#a-separate-cube-store), Cube builds pre-aggregations
-with the [simple][ref-build-strategies] strategy.
+Cube builds pre-aggregations with the [simple][ref-build-strategies] strategy if:
+
+- The tables are in [a separate Cube Store](#a-separate-cube-store).
+- In Cube, Iceberg tables aren't activated for your account, or the deployment has
+  [encryption keys](/admin/deployment/encryption-keys). This also applies to cubes on
+  [CSV files](#load-csv-files).
 
 Cube loads the whole result of the query into memory, and uploads it to the Cube Store with
 your pre-aggregations, so a large pre-aggregation needs a lot of memory on the Cube instance. The
@@ -466,7 +579,10 @@ Otherwise, the build fails with
 [Message size limits][ref-message-size]).
 
 Pre-aggregations with [`external: false`][ref-external], the default for `original_sql`, are built
-differently. They stay in the Cube Store that has the tables, which builds them by itself.
+differently. They stay in the Cube Store that has the tables, which builds them by itself. In Cube, their build
+fails with `Iceberg tables are not enabled for this deployment` if Iceberg tables aren't activated for
+your account, or if the deployment has encryption keys. Remove `external: false` from a rollup there,
+and don't use `original_sql` pre-aggregations.
 
 ## Limitations
 
@@ -474,6 +590,22 @@ differently. They stay in the Cube Store that has the tables, which builds them 
   and [**Generate Cube**](/docs/data-modeling/visual-modeler#add-a-cube) can't list tables in
   Cube Store yet, Iceberg and Hive tables included.
   [Write the cubes](/docs/pre-aggregations/iceberg-data-models#write-a-cube) instead.
+- In Cube, a change of the [encryption keys](/admin/deployment/encryption-keys), or of the Cube Store
+  Worker size of a deployment that has a key, can make tables that
+  [`initSql` loaded](#load-csv-files), or that you [created yourself](#copy-a-table), unreadable.
+  Deployments that never had a key aren't affected, whatever their Cube Store Worker size. Queries of
+  a table fail if:
+  - The table was written without a key, and the deployment now uses one. Tables are written without a
+    key while the deployment has no keys, and while the worker size is Standard.
+  - You deleted the key that the table was encrypted with.
+  - The table was encrypted, and you switched the worker size to Standard.
+
+  Rebuilding pre-aggregations doesn't fix these tables, and fails if it has to read one. Once the
+  change takes effect, give each table that `initSql` loads a new name in `initSql` and in the cube,
+  and [create your own tables again](/admin/deployment/encryption-keys#create-your-own-tables-again).
+  Then [rebuild the pre-aggregations](/admin/deployment/encryption-keys#rebuild-partitions) that read
+  these tables, and [drop the old tables](#load-csv-files). When you rotate a key, do all of this
+  before you delete the old one.
 - A statement with more than about 4,000 operators such as `+`, `AND` or `OR` in a row fails. For how
   Cube Store counts them and what to do instead, see
   [Limitations of Iceberg queries](/docs/pre-aggregations/iceberg-queries#limits-of-statements).

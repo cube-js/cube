@@ -3,6 +3,7 @@ use crate::iceberg::stages::spool::{CompleteFile, SpoolSpace, StageFile};
 use crate::iceberg::stages::{SharedRuns, StageTask};
 use crate::metastore::iceberg_stage::IcebergStage;
 use crate::metastore::{IdRow, MetaStore};
+use crate::remotefs::local_disk::ICEBERG_STAGES_DIR as DIRECTORY;
 use crate::remotefs::RemoteFs;
 use crate::CubeError;
 use chrono::{DateTime, Utc};
@@ -17,8 +18,6 @@ use tokio::runtime::Handle;
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 
-/// Directory of the files, in the remote storage and in the local one.
-const DIRECTORY: &str = "iceberg-stages";
 const EXTENSION: &str = ".arrow";
 /// One result may take this part of the cache.
 const FILES_IN_CACHE: u64 = 4;
@@ -423,7 +422,11 @@ impl StageStore {
                 self.remote_fs.delete_file(path).await?;
             } else {
                 let path = self.remote_fs.local_file(path).await?;
-                tokio::fs::remove_file(path).await?;
+                match tokio::fs::remove_file(path).await {
+                    // Removed to make room.
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                    removed => removed?,
+                }
             }
         }
         Ok(new)

@@ -904,8 +904,9 @@ mod tests {
     #[tokio::test]
     async fn kept_files_outlive_their_credentials() {
         let dir = tempfile::tempdir().unwrap();
-        let (files, partitions) = (dir.path().join("files"), dir.path().to_path_buf());
-        let cache = Arc::new(FileCache::new(vec![files], partitions, None, 0));
+        let files = dir.path().join("files");
+        let disk = crate::remotefs::local_disk::LocalDisk::of(dir.path(), None);
+        let cache = Arc::new(FileCache::new(vec![files], disk, 0));
         let factory = factory().as_ref().clone().with_cache(Some(cache.clone()));
         let (server, url) = Server::start(true, Duration::from_secs(2));
         let catalog = open_with(&url, HashMap::new(), Arc::new(factory)).await;

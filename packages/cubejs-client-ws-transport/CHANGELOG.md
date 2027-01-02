@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.52](https://github.com/cube-js/cube/compare/v1.8.51...v1.8.52) (2027-01-02)
+
+### Bug Fixes
+
+- **ws-transport:** Back off between attempts to reconnect ([#15080](https://github.com/cube-js/cube/issues/15080)) ([61a1f6b](https://github.com/cube-js/cube/commit/61a1f6b6987ec51ef16957bb1c074e4ce2e314bb))
+
+## [1.8.51](https://github.com/cube-js/cube/compare/v1.8.50...v1.8.51) (2027-01-02)
+
+### Bug Fixes
+
+- **ws-transport:** Retry load() right after Continue wait ([#15067](https://github.com/cube-js/cube/issues/15067)) ([e64a624](https://github.com/cube-js/cube/commit/e64a6241a7e3a4a83c46d7e02faf1290129d3bd9))
+
 ## [1.8.50](https://github.com/cube-js/cube/compare/v1.8.49...v1.8.50) (2026-12-29)
 
 **Note:** Version bump only for package @cubejs-client/ws-transport

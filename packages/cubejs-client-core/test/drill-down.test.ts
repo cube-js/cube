@@ -352,6 +352,37 @@ describe('drill down query', () => {
     });
   });
 
+  it('filters by notSet when the clicked date of a time dimension is null', () => {
+    const response: any = loadResponse({
+      timeDimensions: [{ dimension: 'Orders.ts', granularity: 'day' }],
+    });
+    response.results[0].data = [
+      { 'Orders.ts.day': null, 'Orders.ts': null, 'Orders.count': 9 },
+      { 'Orders.ts.day': '2020-08-01T00:00:00.000', 'Orders.ts': '2020-08-01T00:00:00.000', 'Orders.count': 1 },
+    ];
+    const resultSet = new ResultSet(response);
+    const [{ xValues }] = resultSet.chartPivot({ fillMissingDates: false });
+
+    expect(xValues).toEqual([null]);
+    expect(resultSet.drillDown({ xValues })).toEqual({
+      measures: [],
+      segments: [],
+      dimensions: ['Orders.id', 'Orders.title'],
+      filters: [
+        {
+          member: 'Orders.count',
+          operator: 'measureFilter',
+        },
+        {
+          member: 'Orders.ts',
+          operator: 'notSet',
+        },
+      ],
+      timeDimensions: [],
+      timezone: 'UTC',
+    });
+  });
+
   it('respects the parent time dimension date range', () => {
     const resultSet = new ResultSet(loadResponse2 as any);
 

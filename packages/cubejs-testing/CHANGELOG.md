@@ -3,6 +3,32 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.52](https://github.com/cube-js/cube/compare/v1.8.51...v1.8.52) (2027-01-02)
+
+### Bug Fixes
+
+- **api-gateway:** Match all conditions in one object of OR in the GraphQL API ([#15029](https://github.com/cube-js/cube/issues/15029)) ([a9299c0](https://github.com/cube-js/cube/commit/a9299c013fd3b24c96db6bf2d0ee6cb5e77c3751))
+
+## [1.8.51](https://github.com/cube-js/cube/compare/v1.8.50...v1.8.51) (2027-01-02)
+
+### Bug Fixes
+
+- **api-gateway:** Accept literal values in [@include](https://github.com/include) and [@skip](https://github.com/skip) of a GraphQL query ([#15027](https://github.com/cube-js/cube/issues/15027)) ([feb1295](https://github.com/cube-js/cube/commit/feb1295162aca5b1cec6ef1ec528a30fd3eba2c9))
+- **api-gateway:** Apply every inDateRange filter of a GraphQL query ([#15020](https://github.com/cube-js/cube/issues/15020)) ([700e850](https://github.com/cube-js/cube/commit/700e8507dd0777a9e93ce39a3ecc352b6b26b509))
+- **api-gateway:** Apply limit: 0 in GraphQL queries ([#15005](https://github.com/cube-js/cube/issues/15005)) ([be864a5](https://github.com/cube-js/cube/commit/be864a5791091c0c1b001539c57f322011a65459))
+- **api-gateway:** Parse named periods inside `from … to …` date ranges ([#15033](https://github.com/cube-js/cube/issues/15033)) ([24659b2](https://github.com/cube-js/cube/commit/24659b2111b00260c2e75c33636420a3b6d070bf))
+- **api-gateway:** Parse relative date ranges that end in October ([#15004](https://github.com/cube-js/cube/issues/15004)) ([35b4ef7](https://github.com/cube-js/cube/commit/35b4ef7f4d7cb86f22ed37a24666c574ff4fb21b))
+- **api-gateway:** Return an empty object for a cube when [@include](https://github.com/include) or [@skip](https://github.com/skip) leaves out all its fields ([#15049](https://github.com/cube-js/cube/issues/15049)) ([a255914](https://github.com/cube-js/cube/commit/a2559147c9b7902f60a217d1b85690bfe215fd32))
+- **client-core:** Filter by `notSet` in `drillDown` when the clicked date is empty ([#15046](https://github.com/cube-js/cube/issues/15046)) ([b214be1](https://github.com/cube-js/cube/commit/b214be1984d9131b91dd5f1f855371a3f8d93e8a))
+- **client-core:** Pass SQL API errors to the callback of `cubeSql` ([#15040](https://github.com/cube-js/cube/issues/15040)) ([fbc7a3f](https://github.com/cube-js/cube/commit/fbc7a3f84211db098184ff0333941f6cd19760e0))
+- **client-core:** Pass token function errors to the callback ([#15054](https://github.com/cube-js/cube/issues/15054)) ([0614123](https://github.com/cube-js/cube/commit/06141237785acfdbc2646feb4d7e91a33804ff77))
+- **client-core:** Send the second request of a subscription with a new token ([#15072](https://github.com/cube-js/cube/issues/15072)) ([27fbc7e](https://github.com/cube-js/cube/commit/27fbc7ef31f33709b9068c2fb2bf46719ebf653a))
+- **client-core:** Start custom granularities in weeks on Monday ([#15056](https://github.com/cube-js/cube/issues/15056)) ([381067c](https://github.com/cube-js/cube/commit/381067ce73df9f64713e15bfae9a46035932cc85))
+- **client-core:** Stop a subscription over HTTP when its signal is aborted ([#15077](https://github.com/cube-js/cube/issues/15077)) ([ee46bf7](https://github.com/cube-js/cube/commit/ee46bf7c4b1fa2ae7ed2a8f3bc065031622c5ce9))
+- **cubeorchestrator:** Return drill queries of measures in the /v1/load annotation ([#15038](https://github.com/cube-js/cube/issues/15038)) ([0c2e59d](https://github.com/cube-js/cube/commit/0c2e59d598e41c89ccd5f2ac953322205e247f76))
+- **schema-compiler:** Use each pre-aggregation's own refresh_key.sql ([#15018](https://github.com/cube-js/cube/issues/15018)) ([1d2ce69](https://github.com/cube-js/cube/commit/1d2ce69671d850e3a0cc4cbc4905e695896489ac))
+- **ws-transport:** Retry load() right after Continue wait ([#15067](https://github.com/cube-js/cube/issues/15067)) ([e64a624](https://github.com/cube-js/cube/commit/e64a6241a7e3a4a83c46d7e02faf1290129d3bd9))
+
 ## [1.8.50](https://github.com/cube-js/cube/compare/v1.8.49...v1.8.50) (2026-12-29)
 
 **Note:** Version bump only for package @cubejs-backend/testing

@@ -79,6 +79,17 @@ const granularities: GranularityOption[] = [
   { name: 'year', title: 'Year' },
 ];
 
+// The built-in granularities, then the custom ones of the dimension. A custom
+// granularity that overrides a built-in one has the same name, so it's listed once.
+function granularitiesOf(dimension: TCubeDimension): GranularityOption[] {
+  const custom = (dimension.type === 'time' && dimension.granularities) || [];
+
+  return [
+    ...granularities,
+    ...custom.filter(({ name }) => !granularities.some((g) => g.name === name)),
+  ];
+}
+
 /**
  * `<QueryBuilder />` is used to build interactive analytics query builders. It abstracts state management and API calls to Cube Backend. It uses render prop technique and doesn’t render anything itself, but calls the render function instead.
  *
@@ -211,14 +222,18 @@ export default class QueryBuilder extends React.Component<QueryBuilderProps, Que
     }
 
     if (type === 'timeDimensions') {
-      return (query.timeDimensions || []).map((m, index) => ({
-        ...m,
-        dimension: {
-          ...(meta.resolveMember(m.dimension, 'dimensions') as TCubeDimension),
-          granularities,
-        },
-        index,
-      }));
+      return (query.timeDimensions || []).map((m, index) => {
+        const dimension = meta.resolveMember(m.dimension, 'dimensions') as TCubeDimension;
+
+        return {
+          ...m,
+          dimension: {
+            ...dimension,
+            granularities: granularitiesOf(dimension),
+          },
+          index,
+        };
+      });
     }
 
     return (query[type] || []).map((m, index) => ({

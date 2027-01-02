@@ -197,3 +197,22 @@ test('wraps a repeated member inside a boolean group in an object', () => {
     'where: {OR: [{users: {OR: [{country: {set: false}}, {country: {equals: "US"}}]}}]}'
   );
 });
+
+test.each([
+  ['CubeGraphQLConverter', CubeGraphQLConverter],
+  ['QueryBuilderV2 converter', QueryBuilderV2Converter],
+])('%s gives each alternative of OR its own object, and keeps AND in one', (_, Converter) => {
+  const status = { member: 'Orders.status', operator: 'equals', values: ['shipped'] };
+  const amount = { member: 'Orders.amount', operator: 'equals', values: ['5'] };
+  const convert = (filter: Record<string, unknown>) => new Converter(
+    { measures: ['Orders.count'], filters: [filter] },
+    types
+  ).convert();
+
+  expect(convert({ or: [status, amount] })).toContain(
+    'where: {OR: [{orders: {OR: [{status: {equals: "shipped"}}, {amount: {equals: 5}}]}}]}'
+  );
+  expect(convert({ and: [status, amount] })).toContain(
+    'where: {AND: [{orders: {status: {equals: "shipped"}, amount: {equals: 5}}}]}'
+  );
+});

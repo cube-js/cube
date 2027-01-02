@@ -1697,7 +1697,8 @@ The members that a [drilldown][ref-drilldowns] into the measure shows: the rows
 behind a value, such as the orders behind a monthly revenue total. A drilldown
 query groups by the listed dimensions and computes the listed measures for each
 row. Name members of the cube as `status`, and members of a joined cube as
-`products.name`.
+`products.name`. For members reached through a [join alias][ref-join-alias], see
+[Limitations](#limitations).
 
 The measure you drill into isn't added on its own: list it to show it. Cube
 ignores other member types, such as segments. For several drilldowns on one
@@ -1757,9 +1758,10 @@ Conditions that narrow the rows of a [drilldown][ref-drilldowns] into the
 measure, without changing its value. A drilldown applies the measure's
 [`filters`](#filters) to its rows through the
 [`measureFilter`][ref-measure-filter] filter, and adds `drill_filters` to those
-filters. Each `drill_filters` entry is a SQL condition, set in `sql`. In the
-example below, the drilldown lists only the orders with a positive amount,
-though `count` counts every order.
+filters. For a measure that a view includes from a cube, see
+[Limitations](#limitations). Each `drill_filters` entry is a SQL condition, set
+in `sql`. In the example below, the drilldown lists only the orders with a
+positive amount, though `count` counts every order.
 
 <CodeGroup>
 
@@ -1903,9 +1905,10 @@ reference.
 
 A drill query runs under the access policies of every view and cube it names.
 [`/v1/meta`][ref-meta] lists the drill queries of each measure in
-`drillQueries`, with qualified member names. It leaves out a drill query that
-names a member the user can't access. A member reached through a join alias is
-checked as the joined cube's member.
+`drillQueries`, with qualified member names, and so does the `annotation` of a
+[`/v1/load`][ref-load] result. Both leave out a drill query that names a member
+the user can't access. A member reached through a join alias is checked as the
+joined cube's member.
 
 As with `drill_members`, a drilldown query on the cube fails if the drill
 query's `members` include a member that isn't [`public`][ref-public], such as
@@ -1914,6 +1917,22 @@ the primary key. Set `public: true` on those members. Members used only in
 
 ## Limitations
 
+- A drilldown into a measure reached through a [join alias][ref-join-alias],
+  such as `orders.customer.count`, fails. If `orders` also reaches the same cube
+  through joins without an alias, the drilldown can return the wrong rows
+  instead. Include the measure and its drill members in a view, and query the
+  measure there.
+- A drilldown fails if the query groups by a member reached through a join
+  alias, such as `orders.customer.city`. Include that member, the measure and
+  its drill members in a view, and query the view.
+- A drilldown from [`drill_members`](#drill_members) on a cube leaves out
+  members reached through a join alias, such as `customer.city`. Name them in a
+  [drill query](#drill_queries) instead.
+- A drilldown into a measure that a view includes from a cube doesn't apply the
+  measure's [`filters`](#filters) and [`drill_filters`](#drill_filters). Add a
+  [`measureFilter`][ref-measure-filter] on the cube's measure, such as
+  `orders.count`, to the `filters` of the drilldown query. For a measure included
+  through a join alias, use its full path, such as `orders.customer.count`.
 - [`/v1/sql`][ref-sql-endpoint] still returns the SQL of a query that selects a
   measure with `public: false`.
 - A [rolling window](#rolling_window) without a date range in the query needs
@@ -1948,6 +1967,7 @@ the primary key. Set `public: true` on those members. Members used only in
 [ref-public]: /reference/data-modeling/dimensions#public
 [ref-client-drilldown]: /reference/javascript-sdk/reference/cubejs-client-core#drilldown
 [ref-meta]: /api-reference/data/load-metadata
+[ref-load]: /api-reference/data/json-query
 [ref-sql-endpoint]: /api-reference/data/generate-sql
 [ref-view-includes]: /reference/data-modeling/view#includes-and-excludes
 [ref-naming]: /docs/data-modeling/concepts/syntax#naming

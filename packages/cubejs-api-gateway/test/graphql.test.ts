@@ -462,6 +462,102 @@ describe('GraphQL Schema', () => {
     });
   });
 
+  describe('cubes without selected members', () => {
+    const loadedQueries: any[] = [];
+
+    const sendQuery = (cubes: any[], data: any[], selection: string) => {
+      loadedQueries.length = 0;
+
+      const app = express();
+      app.use('/graphql', jsonParser, (req: any, res: any) => graphqlHTTP({
+        schema: makeSchema(cubes),
+        context: {
+          req,
+          res,
+          apiGateway: {
+            async load({ query, res: response }) {
+              loadedQueries.push(query);
+              response({ query, annotation: { measures: {}, dimensions: {}, timeDimensions: {} }, data });
+            },
+          },
+        },
+      })(req, res));
+
+      return request(app)
+        .post('/graphql')
+        .set('Content-Type', 'application/json')
+        .send(JSON.stringify({
+          query: `{ cube { ${selection} } }`,
+        }));
+    };
+
+    it.each([
+      ['@include', 'users { city @include(if: false) count @include(if: false) }'],
+      ['@skip', 'users { city @skip(if: true) }'],
+      ['a directive on a time dimension', 'users { createdAt @include(if: false) { day } }'],
+    ])('returns an empty object when %s leaves out every member', async (_name, users) => {
+      const { status, body } = await sendQuery(
+        metaConfig,
+        [{ 'Orders.count': 4 }, { 'Orders.count': 5 }],
+        `orders { count } ${users}`
+      );
+
+      expect(body).toEqual({
+        data: {
+          cube: [
+            { orders: { count: '4' }, users: {} },
+            { orders: { count: '5' }, users: {} },
+          ],
+        },
+      });
+      expect(status).toBe(200);
+      expect(loadedQueries).toEqual([{ measures: ['Orders.count'] }]);
+    });
+
+    it('returns an empty object for a cube in snake_case', async () => {
+      const { body } = await sendQuery(
+        metaConfigSnakeCase,
+        [{ 'orders.count': 4 }],
+        'orders { count } users { city @include(if: false) }'
+      );
+
+      expect(body).toEqual({ data: { cube: [{ orders: { count: '4' }, users: {} }] } });
+    });
+
+    it('returns __typename when it is the only field of a cube', async () => {
+      const { body } = await sendQuery(
+        metaConfig,
+        [{ 'Orders.count': 4 }],
+        'orders { count } users { __typename city @include(if: false) }'
+      );
+
+      expect(body).toEqual({
+        data: { cube: [{ orders: { count: '4' }, users: { __typename: 'UsersMembers' } }] },
+      });
+    });
+
+    it('leaves out a cube with a directive of its own', async () => {
+      const { body } = await sendQuery(
+        metaConfig,
+        [{ 'Orders.count': 4 }],
+        'orders { count } users @include(if: false) { city }'
+      );
+
+      expect(body).toEqual({ data: { cube: [{ orders: { count: '4' } }] } });
+    });
+
+    // Members in a fragment aren't loaded, so an object of nulls would hide that they're missing
+    it('still fails when the members of a cube are in a fragment', async () => {
+      const { body } = await sendQuery(
+        metaConfig,
+        [{ 'Orders.count': 4 }],
+        'orders { count } users { ... on UsersMembers { city } }'
+      );
+
+      expect(body.errors[0].message).toBe('Cannot return null for non-nullable field Result.users.');
+    });
+  });
+
   describe('without queryable members', () => {
     const queryField = (cubes: any[]) => {
       const fields = (makeSchema(cubes).getQueryType() as GraphQLObjectType).getFields();
@@ -645,6 +741,65 @@ describe('getJsonQueryFromGraphQLQuery', () => {
       metaConfig,
       { flag: literal }
     )).toEqual(expected);
+  });
+
+  describe('conditions in one object of OR', () => {
+    const shipped = { member: 'Orders.status', operator: 'equals', values: ['shipped'] };
+    const id = (operator: string, value: string) => ({ member: 'Orders.id', operator, values: [value] });
+    const paris = { member: 'Users.city', operator: 'equals', values: ['Paris'] };
+
+    it.each([
+      [
+        'on several members',
+        '{ cube { orders(where: { OR: [{ status: { equals: "shipped" }, id: { equals: 2 } }] }) { count } } }',
+        [{ or: [{ and: [shipped, id('equals', '2')] }] }],
+      ],
+      [
+        'with several operators on one member',
+        '{ cube { orders(where: { OR: [{ id: { gte: 2, lte: 3 } }, { status: { equals: "shipped" } }] }) { count } } }',
+        [{ or: [{ and: [id('gte', '2'), id('lte', '3')] }, shipped] }],
+      ],
+      [
+        'of one cube in the where of cube',
+        '{ cube(where: { OR: [{ orders: { status: { equals: "shipped" }, id: { equals: 2 } } }] }) { orders { count } } }',
+        [{ or: [{ and: [shipped, id('equals', '2')] }] }],
+      ],
+      [
+        'of several cubes in the where of cube',
+        `{ cube(where: { OR: [{
+          orders: { status: { equals: "shipped" } }
+          users: { city: { equals: "Paris" } }
+        }] }) { orders { count } } }`,
+        [{ or: [{ and: [shipped, paris] }] }],
+      ],
+      [
+        'next to a nested OR',
+        `{ cube { orders(where: { OR: [{
+          status: { equals: "shipped" }
+          OR: [{ id: { equals: 2 } }, { id: { equals: 3 } }]
+        }] }) { count } } }`,
+        [{ or: [{ and: [shipped, { or: [id('equals', '2'), id('equals', '3')] }] }] }],
+      ],
+    ])('match together %s', (_name, query, filters) => {
+      expect(getJsonQueryFromGraphQLQuery(query, metaConfig)).toEqual({ measures: ['Orders.count'], filters });
+    });
+
+    it('keeps objects with one condition as they are, and the conditions of AND in one list', () => {
+      expect(getJsonQueryFromGraphQLQuery(`{
+        cube {
+          orders(where: {
+            OR: [{ status: { equals: "shipped" } }, { id: { equals: 2 } }]
+            AND: [{ status: { equals: "shipped" }, id: { equals: 2 } }]
+          }) { count }
+        }
+      }`, metaConfig)).toEqual({
+        measures: ['Orders.count'],
+        filters: [
+          { or: [shipped, id('equals', '2')] },
+          { and: [shipped, id('equals', '2')] },
+        ],
+      });
+    });
   });
 
   it('accepts a query wrapped in an array', () => {

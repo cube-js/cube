@@ -7,6 +7,7 @@ on:
       - '.github/actions/integration/**'
       - '.github/actions/attest-image/**'
       - '.github/actions/find-artifact/**'
+      - '.github/actions/local-registry.sh'
       - '.github/actions/native-artifact.sh'
       - '.github/actions/native-deps.sh'
       - '.github/actions/native-deps/**'
@@ -35,6 +36,7 @@ on:
       - '.github/actions/integration/**'
       - '.github/actions/attest-image/**'
       - '.github/actions/find-artifact/**'
+      - '.github/actions/local-registry.sh'
       - '.github/actions/native-artifact.sh'
       - '.github/actions/native-deps.sh'
       - '.github/actions/native-deps/**'
@@ -59,6 +61,9 @@ on:
 env:
   # Current user version for Python. Should be aligned between build-native & docker-dev
   PYTHON_VERSION_CURRENT: 3.13
+  # testcontainers pulls another image (Ryuk) to remove containers that tests leave behind, and doesn't retry it.
+  # The runners are discarded after a job. Steps that retry tests remove the containers themselves.
+  TESTCONTAINERS_RYUK_DISABLED: 'true'
 
 permissions:
   contents: read
@@ -67,10 +72,74 @@ jobs:
   latest-tag-sha:
     uses: ./.github/workflows/latest-tag-sha.yml
 
+  # The jobs of unit, integration, integration-cubestore and integration-smoke unpack this instead of installing and
+  # compiling the same packages each, after they have waited for the native module.
+  compile-tests:
+    needs: [latest-tag-sha]
+    if: (needs['latest-tag-sha'].outputs.sha != github.sha)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        # The versions that those jobs use: the install compiles native addons for one version of Node.js
+        node-version: [22.x, 24.x, 26.x]
+      fail-fast: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Install Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node-version }}
+      - name: Get yarn cache directory path
+        id: yarn-cache-dir-path
+        run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
+        shell: bash
+      - name: Restore yarn cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
+          key: ${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-yarn4-
+      - name: Yarn install
+        uses: nick-fields/retry@v4
+        env:
+          CUBESTORE_SKIP_POST_INSTALL: true
+          # Nothing here runs Cypress
+          CYPRESS_INSTALL_BINARY: 0
+          # In PRs, Yarn compares the whole yarn.lock with the registry, which takes 15 s. The lint job does it.
+          YARN_ENABLE_HARDENED_MODE: 0
+        with:
+          max_attempts: 3
+          retry_on: error
+          retry_wait_seconds: 15
+          timeout_minutes: 20
+          command: yarn install --immutable
+      - name: Compile the packages and their tests
+        run: yarn tsc
+      - name: Build client
+        run: yarn build
+      - name: Pack everything that isn't in the repository
+        run: |
+          set -o pipefail
+          git ls-files -z --others --directory > "$RUNNER_TEMP/files"
+          tar --null -T "$RUNNER_TEMP/files" -cf - | zstd -T0 -3 -o "$RUNNER_TEMP/compiled-tests.tar.zst"
+      - name: Upload compiled tests
+        uses: actions/upload-artifact@v7
+        with:
+          name: compiled-tests-node-${{ matrix.node-version }}
+          path: ${{ runner.temp }}/compiled-tests.tar.zst
+          # Already zstd-compressed
+          compression-level: 0
+          # Like the native module, so failed test jobs can be re-run days later
+          retention-days: 5
+          overwrite: true
+
   unit:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    needs: [latest-tag-sha, build-native-linux]
+    needs: [latest-tag-sha, compile-tests, build-native-linux]
     if: (needs['latest-tag-sha'].outputs.sha != github.sha)
 
     strategy:
@@ -106,33 +175,29 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Get yarn cache directory path
-        id: yarn-cache-dir-path
-        run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
-        shell: bash
-      - name: Restore yarn cache
-        uses: actions/cache@v6
+      # It takes seconds, but a stalled download hangs until the job times out
+      - &download-compiled-tests
+        name: Download compiled tests
+        id: download-tests
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/download-artifact@v8
         with:
-          path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
-          key: ${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-yarn4-
-      - name: Yarn install
-        uses: nick-fields/retry@v4
-        env:
-          CUBESTORE_SKIP_POST_INSTALL: true
-          # Nothing here runs Cypress
-          CYPRESS_INSTALL_BINARY: 0
+          name: compiled-tests-node-${{ matrix.node-version }}
+          path: ${{ runner.temp }}/compiled-tests
+      - &download-compiled-tests-again
+        name: Download compiled tests (retry)
+        if: steps.download-tests.outcome != 'success'
+        timeout-minutes: 10
+        uses: actions/download-artifact@v8
         with:
-          max_attempts: 3
-          retry_on: error
-          retry_wait_seconds: 15
-          timeout_minutes: 20
-          command: yarn install --immutable
-      - name: Lerna tsc
-        run: yarn tsc
-      - name: Build client
-        run: yarn build
+          name: compiled-tests-node-${{ matrix.node-version }}
+          path: ${{ runner.temp }}/compiled-tests
+      - &unpack-compiled-tests
+        name: Unpack compiled tests
+        run: |
+          set -o pipefail
+          zstd -dc "$RUNNER_TEMP/compiled-tests/compiled-tests.tar.zst" | tar -xf -
       - name: Lerna test
         # @cubejs-backend/cubestore needs a Cube Store binary, so it runs in integration-cubestore
         run: |
@@ -145,7 +210,9 @@ jobs:
               --ignore @cubejs-backend/server --ignore @cubejs-backend/api-gateway --ignore @cubejs-backend/model-schema) ;;
             *) echo "Unknown shard: $SHARD"; exit 1 ;;
           esac
-          yarn lerna run --concurrency 1 --stream --no-prefix "${FILTER[@]}" unit
+          # Two packages at once, because server-core and query-orchestrator run their tests one after another.
+          # Without --no-sort, a package waits for the tests of those it depends on. Everything is compiled already.
+          yarn lerna run --concurrency 2 --no-sort --stream --no-prefix "${FILTER[@]}" unit
         env:
           SHARD: ${{ matrix.shard }}
           # Coverage is only uploaded from the 24.x leg
@@ -496,7 +563,7 @@ jobs:
           profile: release
 
   integration-cubestore:
-    needs: [latest-tag-sha, build-cubestore, build-native-linux]
+    needs: [latest-tag-sha, compile-tests, build-cubestore, build-native-linux]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     if: (needs['latest-tag-sha'].outputs.sha != github.sha)
@@ -521,37 +588,9 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: ${{ env.PYTHON_VERSION_CURRENT }}
-      - name: Get yarn cache directory path
-        id: yarn-cache-dir-path
-        run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
-        shell: bash
-      # Never saved here: the install below is partial, and other jobs share this key
-      - name: Restore yarn cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
-          key: ${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-yarn4-
-      # Only what the suites need. client-react brings react for the build of the clients.
-      - name: Yarn install
-        uses: nick-fields/retry@v4
-        env:
-          CUBESTORE_SKIP_POST_INSTALL: true
-          # Nothing here runs Cypress
-          CYPRESS_INSTALL_BINARY: 0
-        with:
-          max_attempts: 3
-          retry_on: error
-          retry_wait_seconds: 15
-          timeout_minutes: 20
-          command: >-
-            yarn workspaces focus cubejs @cubejs-backend/testing @cubejs-backend/server @cubejs-client/react
-            @cubejs-backend/cubestore @cubejs-backend/snowflake-driver
-      - name: Build client
-        run: yarn build
-      - name: Compile the tests
-        run: yarn tsc packages/cubejs-testing packages/cubejs-server rust/cubestore packages/cubejs-snowflake-driver
+      - *download-compiled-tests
+      - *download-compiled-tests-again
+      - *unpack-compiled-tests
       - name: Download backend-native artifact
         uses: actions/download-artifact@v8
         with:
@@ -594,9 +633,10 @@ jobs:
           yarn lerna run --concurrency 1 --stream --no-prefix integration:cubestore
 
   integration:
-    needs: [latest-tag-sha, build-native-linux]
+    needs: [latest-tag-sha, compile-tests, build-native-linux]
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # Firebolt runs its tests three times in one job
+    timeout-minutes: ${{ matrix.db == 'firebolt' && 180 || 60 }}
     if: (needs['latest-tag-sha'].outputs.sha != github.sha)
     env:
       CLOUD_DATABASES: >
@@ -630,15 +670,16 @@ jobs:
 #            'vertica'
         ]
         use_tesseract_sql_planner: [ true ]
+        # The 24.x job of Firebolt also tests the other versions, see the steps at its end
+        exclude:
+          - db: firebolt
+            node-version: 26.x
         include:
           - db: postgres
             node-version: 24.x
             use_tesseract_sql_planner: false
           - db: mssql
             node-version: 24.x
-            use_tesseract_sql_planner: false
-          - db: firebolt
-            node-version: 22.x
             use_tesseract_sql_planner: false
           - db: mysql
             node-version: 22.x
@@ -664,62 +705,19 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
-      - name: Get yarn cache directory path
-        id: yarn-cache-dir-path
-        run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
-        shell: bash
-      # Never saved here: the install below is partial, and every job shares this key
-      - name: Restore yarn cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
-          key: ${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-yarn4-
-      # server-core and postgres-driver bring types that packages compiled below use without declaring them.
-      # postgres-driver is also compiled for all databases: a driver without a tsconfig.json needs what it references.
-      - name: Find the packages to test
-        id: packages
-        env:
-          SCRIPT: integration:${{ matrix.db }}
-        run: |
-          FILES="$(grep -l "\"$SCRIPT\":" packages/*/package.json)"
-          NAMES='@cubejs-backend/server-core @cubejs-backend/postgres-driver'
-          PROJECTS=packages/cubejs-postgres-driver
-          for FILE in $FILES; do
-            NAMES+=" $(jq -r .name "$FILE")"
-            if [ -f "${FILE%/*}/tsconfig.json" ]; then PROJECTS+=" ${FILE%/*}"; fi
-            if [ "$FILE" = packages/cubejs-schema-compiler/package.json ]; then
-              # Its Postgres tests load this driver, which it can't declare: the driver depends on it
-              NAMES+=' @cubejs-backend/ksql-driver'
-              PROJECTS+=' packages/cubejs-ksql-driver'
-            fi
-          done
-          echo "names=$NAMES" >> "$GITHUB_OUTPUT"
-          echo "projects=$PROJECTS" >> "$GITHUB_OUTPUT"
-      - name: Yarn install
-        uses: nick-fields/retry@v4
-        env:
-          CUBESTORE_SKIP_POST_INSTALL: true
-        with:
-          max_attempts: 3
-          retry_on: error
-          retry_wait_seconds: 15
-          timeout_minutes: 20
-          command: yarn workspaces focus cubejs ${{ steps.packages.outputs.names }}
-      - name: Compile the tests
-        env:
-          PROJECTS: ${{ steps.packages.outputs.projects }}
-        run: |
-          # shellcheck disable=SC2086 # one argument per project
-          yarn tsc $PROJECTS
+      - *download-compiled-tests
+      - *download-compiled-tests-again
+      - *unpack-compiled-tests
       - name: Run Integration tests for ${{ matrix.db }} matrix
+        id: tests
         uses: nick-fields/retry@v4
         with:
           max_attempts: 3
           retry_on: error
           retry_wait_seconds: 15
           timeout_minutes: 30
+          # The containers have fixed names, and a failed attempt can leave them running
+          on_retry_command: docker ps -aq --filter label=com.docker.compose.project | xargs -r docker rm -fv
           command: ./.github/actions/integration/${{ matrix.db }}.sh
         # It's enough to test for any one secret because they are set all at once or not set all
         if: |
@@ -767,9 +765,46 @@ jobs:
         with:
           name: coverage-integration-${{ matrix.db }}-${{ matrix.use_tesseract_sql_planner }}
           path: ./combined-integration-${{ matrix.db }}-${{ matrix.use_tesseract_sql_planner }}.lcov
+      # On master, only one job at a time can use the Firebolt engine. In jobs of their own, these runs would
+      # wait for each other's setup too. They run even if the tests above fail.
+      - name: Install Node.js 26.x for Firebolt
+        if: &more-firebolt ${{ !cancelled() && matrix.db == 'firebolt' && steps.tests.outcome != 'skipped' }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26.x
+      - name: Run Integration tests for firebolt on Node.js 26.x
+        if: *more-firebolt
+        uses: nick-fields/retry@v4
+        with:
+          max_attempts: 3
+          retry_on: error
+          retry_wait_seconds: 15
+          timeout_minutes: 30
+          command: node --version && CUBEJS_TESSERACT_SQL_PLANNER=true ./.github/actions/integration/firebolt.sh
+        env: &firebolt-env
+          DRIVERS_TESTS_FIREBOLT_CUBEJS_FIREBOLT_ENGINE_NAME: ${{ secrets.DRIVERS_TESTS_FIREBOLT_CUBEJS_FIREBOLT_ENGINE_NAME }}
+          DRIVERS_TESTS_FIREBOLT_CUBEJS_DB_NAME: ${{ secrets.DRIVERS_TESTS_FIREBOLT_CUBEJS_DB_NAME }}
+          DRIVERS_TESTS_FIREBOLT_CUBEJS_FIREBOLT_ACCOUNT: ${{ secrets.DRIVERS_TESTS_FIREBOLT_CUBEJS_FIREBOLT_ACCOUNT }}
+          DRIVERS_TESTS_FIREBOLT_CUBEJS_DB_USER: ${{ secrets.DRIVERS_TESTS_FIREBOLT_CUBEJS_DB_USER }}
+          DRIVERS_TESTS_FIREBOLT_CUBEJS_DB_PASS: ${{ secrets.DRIVERS_TESTS_FIREBOLT_CUBEJS_DB_PASS }}
+      - name: Install Node.js 22.x for Firebolt
+        if: *more-firebolt
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22.x
+      - name: Run Integration tests for firebolt on Node.js 22.x with the legacy planner
+        if: *more-firebolt
+        uses: nick-fields/retry@v4
+        with:
+          max_attempts: 3
+          retry_on: error
+          retry_wait_seconds: 15
+          timeout_minutes: 30
+          command: node --version && CUBEJS_TESSERACT_SQL_PLANNER=false ./.github/actions/integration/firebolt.sh
+        env: *firebolt-env
 
   integration-smoke:
-    needs: [latest-tag-sha, build-cubestore, build-native-linux]
+    needs: [latest-tag-sha, compile-tests, build-cubestore, build-native-linux]
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     if: (needs['latest-tag-sha'].outputs.sha != github.sha)
@@ -799,46 +834,21 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Get yarn cache directory path
-        id: yarn-cache-dir-path
-        run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
-        shell: bash
-      # Never saved here: the install below is partial, and other jobs share this key
-      - name: Restore yarn cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
-          key: ${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-yarn4-
-      # Only what the suites need: the server, the drivers of their data sources (also of the ones in
-      # birdbox-fixtures/*/cube.js) and what data models in birdbox-fixtures import.
-      # client-react brings react for the build of the clients.
-      - name: Yarn install
-        uses: nick-fields/retry@v4
-        env:
-          CUBESTORE_SKIP_POST_INSTALL: true
-          # Nothing here runs Cypress
-          CYPRESS_INSTALL_BINARY: 0
-        with:
-          max_attempts: 3
-          retry_on: error
-          retry_wait_seconds: 15
-          timeout_minutes: 20
-          command: >-
-            yarn workspaces focus cubejs @cubejs-backend/testing @cubejs-backend/server @cubejs-client/react
-            @cubejs-backend/crate-driver @cubejs-backend/duckdb-driver @cubejs-backend/materialize-driver @cubejs-backend/mssql-driver
-            @cubejs-backend/mysql-driver @cubejs-backend/questdb-driver @cubejs-backend/trino-driver
-            @cubejs-backend/dbt-schema-extension
-      - name: Build client
-        run: yarn build
-      - name: Compile the tests
-        run: >-
-          yarn tsc packages/cubejs-testing packages/cubejs-server
-          packages/cubejs-crate-driver packages/cubejs-duckdb-driver packages/cubejs-materialize-driver packages/cubejs-mssql-driver
-          packages/cubejs-mysql-driver packages/cubejs-questdb-driver packages/cubejs-trino-driver
-          packages/cubejs-dbt-schema-extension
+      - *download-compiled-tests
+      - *download-compiled-tests-again
+      - *unpack-compiled-tests
+      # It takes seconds, but some connections get less than 1 MB/s. A new one can be faster.
       - name: Download cubestored-x86_64-unknown-linux-gnu-release artifact
+        id: download-cubestored
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/download-artifact@v8
+        with:
+          path: rust/cubestore/downloaded/latest/bin/
+          name: ${{ needs.build-cubestore.outputs.artifact }}
+      - name: Download cubestored-x86_64-unknown-linux-gnu-release artifact (retry)
+        if: steps.download-cubestored.outcome != 'success'
+        timeout-minutes: 10
         uses: actions/download-artifact@v8
         with:
           path: rust/cubestore/downloaded/latest/bin/
@@ -868,21 +878,15 @@ jobs:
           GITHUB_SHA: ${{ github.sha }}
 
   docker-dev:
-    needs: [latest-tag-sha, build-native-linux]
+    # Without the native module of this build, so that it doesn't wait for it. docker-dev-test and docker-dev-attest
+    # add it. Until then, the image has the module of the last release, which the install downloads.
+    needs: [latest-tag-sha]
     if: (needs['latest-tag-sha'].outputs.sha != github.sha)
     name: Build :dev for ${{ matrix.name }}
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     outputs:
-      ci-image-digest: ${{ steps.ci-image.outputs.digest }}
-    env:
-      # Fork and Dependabot PRs get a read-only token, so only other same-repo builds push and attest.
-      ATTEST_CI_IMAGE: ${{ github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') }}
-    services:
-      registry:
-        image: registry:2
-        ports:
-          - 5000:5000
+      image-digest: ${{ steps.build.outputs.digest }}
     strategy:
       matrix:
         target: [ "x86_64-unknown-linux-gnu" ]
@@ -896,26 +900,21 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      - name: Download backend-native artifact
-        uses: actions/download-artifact@v8
-        with:
-          name: ${{ needs.build-native-linux.outputs.artifact }}
-          path: ./packages/cubejs-backend-native/
-      # current .dockerignore prevents use of native build
-      - name: Unignore native from .dockerignore
-        run: |
-          grep -v -E "packages/cubejs-backend-native/((native)|(index.node))" .dockerignore > .dockerignore.tmp
-          mv .dockerignore.tmp .dockerignore
       # Compresses the layers straight into the registry. The default builder first unpacks them into
       # the Docker daemon, which nothing here reads.
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
         with:
-          # Reaches the registry service on localhost
+          # Reaches the registry on localhost
           driver-opts: network=host
           # Removing the builder takes about a minute, and the runner is discarded after the job
           cleanup: false
+      # Not a service: the test jobs would wait until it's stopped. Its storage is a folder of the runner,
+      # so that it can be uploaded as it is.
+      - name: Start a registry
+        run: ./.github/actions/local-registry.sh "${RUNNER_TEMP}/registry"
       - name: Build image
+        id: build
         uses: docker/build-push-action@v7
         timeout-minutes: 30
         with:
@@ -924,50 +923,17 @@ jobs:
           platforms: linux/amd64
           # zstd packs and unpacks the layers faster than gzip. It needs the OCI media types.
           outputs: type=registry,compression=zstd,oci-mediatypes=true
-          # Keeps a plain image manifest, which docker-dev-attest pushes and attests by its digest
+          # Keeps a plain image manifest, to which docker-dev-attest adds a layer
           provenance: false
           tags: localhost:5000/cubejs/cube:${{ matrix.tag }}
-      # The storage of the registry, so the test jobs pull the image from a registry of their own.
-      - name: Export image for tests
-        env:
-          REGISTRY: ${{ job.services.registry.id }}
-        run: docker cp "${REGISTRY}:/var/lib/registry" "${RUNNER_TEMP}/registry"
-      - name: Upload image for tests
+      # The storage of the registry, so that the next jobs read the image from a registry of their own.
+      - name: Upload image
         uses: actions/upload-artifact@v7
         with:
           name: dev-image-registry
           path: ${{ runner.temp }}/registry
           compression-level: 0
           # Like the native module, so failed test jobs can be re-run days later
-          retention-days: 5
-          if-no-files-found: error
-      - name: Install crane
-        if: env.ATTEST_CI_IMAGE == 'true'
-        continue-on-error: true
-        timeout-minutes: 5
-        uses: imjasonh/setup-crane@feee3b6bb0d4c68370f256a4502498c9227e5c6b # v0.7
-        with:
-          version: v0.22.1
-      - name: Export image for attestation
-        id: ci-image
-        if: env.ATTEST_CI_IMAGE == 'true'
-        continue-on-error: true
-        timeout-minutes: 10
-        env:
-          SOURCE: localhost:5000/cubejs/cube:${{ matrix.tag }}
-        run: |
-          crane pull --format=oci "$SOURCE" "${RUNNER_TEMP}/ci-image"
-          echo "digest=$(crane digest "$SOURCE")" >> "$GITHUB_OUTPUT"
-      - name: Upload image for attestation
-        if: steps.ci-image.outcome == 'success'
-        continue-on-error: true
-        timeout-minutes: 10
-        uses: actions/upload-artifact@v7
-        with:
-          name: ci-image
-          path: ${{ runner.temp }}/ci-image
-          compression-level: 0
-          # As long as the image for tests
           retention-days: 5
           if-no-files-found: error
 
@@ -1029,7 +995,7 @@ jobs:
           path: ${{ runner.temp }}/compiled-tests.tar.zst
           # Already zstd-compressed
           compression-level: 0
-          # As long as the image for tests
+          # As long as the image
           retention-days: 5
           overwrite: true
 
@@ -1071,11 +1037,7 @@ jobs:
       - name: Start pulling the image
         run: |
           pull_image() {
-            for _ in 1 2 3 4 5; do
-              docker pull registry:2 && break
-              sleep 5
-            done
-            docker run -d -p 5000:5000 -v "${RUNNER_TEMP}/registry:/var/lib/registry" registry:2
+            ./.github/actions/local-registry.sh "${RUNNER_TEMP}/registry"
             for _ in 1 2 3 4 5; do
               if docker pull "${BIRDBOX_CUBEJS_REGISTRY_PATH}cubejs/cube:${BIRDBOX_CUBEJS_VERSION}"; then
                 return 0
@@ -1152,14 +1114,16 @@ jobs:
           sleep 1
           kill "$TAIL_PID"
           test "$(cat "${RUNNER_TEMP}/pull-image.result")" = 0
-      # Without this binary, the container downloads the one of the latest release, which
-      # doesn't exist yet while that release is being built.
-      - name: Add cubestored to the image
+      # Without these files, the tests use the native module and the Cube Store of the latest release.
+      # The one of Cube Store doesn't exist yet while that release is being built.
+      - name: Add the native module and cubestored to the image
         run: |
           chmod +x "${RUNNER_TEMP}/cubestored/cubestored"
+          cp packages/cubejs-backend-native/index.node "${RUNNER_TEMP}/cubestored/"
           IMAGE="${BIRDBOX_CUBEJS_REGISTRY_PATH}cubejs/cube:${BIRDBOX_CUBEJS_VERSION}"
           docker build -t "$IMAGE" -f - "${RUNNER_TEMP}/cubestored" <<EOF
           FROM $IMAGE
+          COPY index.node /cubejs/packages/cubejs-backend-native/index.node
           COPY cubestored /cubejs/rust/cubestore/downloaded/latest/bin/cubestored
           EOF
       - name: Testing CubeJS (container mode) via BirdBox
@@ -1213,15 +1177,17 @@ jobs:
 
   docker-dev-attest:
     # Runs next to the tests and pushes without a tag: docker-dev-tag adds it once they pass.
-    needs: [docker-dev]
+    needs: [docker-dev, build-native-linux]
     # A separate job so no project code (yarn install, tests) runs with OIDC or package write.
-    if: needs.docker-dev.outputs.ci-image-digest != ''
+    # Fork and Dependabot PRs get a read-only token, so only other same-repo builds push and attest.
+    if: github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]')
     name: Push & attest :dev CI image
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     continue-on-error: true
     outputs:
       pushed: ${{ steps.ci-image.outcome }}
+      digest: ${{ steps.ci-image.outputs.digest }}
     permissions:
       contents: read
       packages: write
@@ -1237,8 +1203,15 @@ jobs:
         timeout-minutes: 10
         uses: actions/download-artifact@v8
         with:
-          name: ci-image
-          path: ${{ runner.temp }}/ci-image
+          name: dev-image-registry
+          path: ${{ runner.temp }}/registry
+      - name: Download backend-native artifact
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.build-native-linux.outputs.artifact }}
+          path: ${{ runner.temp }}/native
       - name: Login to GitHub Container Registry
         continue-on-error: true
         timeout-minutes: 5
@@ -1253,19 +1226,30 @@ jobs:
         uses: imjasonh/setup-crane@feee3b6bb0d4c68370f256a4502498c9227e5c6b # v0.7
         with:
           version: v0.22.1
-      - name: Push image to GHCR
+      # crane adds a layer only to an image in a registry, so the image goes through a local one.
+      - name: Add the native module and push the image to GHCR
         id: ci-image
         continue-on-error: true
         timeout-minutes: 10
         env:
-          IMAGE: ghcr.io/cube-js/cube-ci@${{ needs.docker-dev.outputs.ci-image-digest }}
+          LOCAL: localhost:5000/cubejs/cube
+          BASE_DIGEST: ${{ needs.docker-dev.outputs.image-digest }}
         run: |
-          # Prints the image with the digest it really has
-          PUSHED="$(crane push "${RUNNER_TEMP}/ci-image" "$IMAGE")"
-          if [ "$PUSHED" != "$IMAGE" ]; then
-            echo "::error::Pushed ${PUSHED}, but docker-dev built ${IMAGE}"
-            exit 1
-          fi
+          ./.github/actions/local-registry.sh "${RUNNER_TEMP}/registry"
+          for _ in 1 2 3 4 5 6 7 8 9 10; do
+            crane catalog localhost:5000 > /dev/null 2>&1 && break
+            sleep 1
+          done
+          # By digest, so crane fails if the registry returns anything but the image that docker-dev built
+          BASE="${LOCAL}@${BASE_DIGEST}"
+          crane manifest "$BASE" > /dev/null
+          tar -C "${RUNNER_TEMP}/native" --owner=0 --group=0 \
+            --transform 's|^|cubejs/packages/cubejs-backend-native/|' -cf "${RUNNER_TEMP}/native.tar" index.node
+          # crane prints the image with the digest that it computed itself
+          WITH_NATIVE="$(crane append -b "$BASE" -f "${RUNNER_TEMP}/native.tar" -t "${LOCAL}:with-native")"
+          DIGEST="${WITH_NATIVE#*@}"
+          crane copy "${LOCAL}@${DIGEST}" "ghcr.io/cube-js/cube-ci@${DIGEST}"
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
       - name: Attest CI image
         if: steps.ci-image.outcome == 'success'
         continue-on-error: true
@@ -1273,7 +1257,7 @@ jobs:
         uses: ./.github/actions/attest-image
         with:
           image: ghcr.io/cube-js/cube-ci
-          ref: "@${{ needs.docker-dev.outputs.ci-image-digest }}"
+          ref: "@${{ steps.ci-image.outputs.digest }}"
       - name: Prune old CI images
         if: steps.ci-image.outcome == 'success'
         continue-on-error: true
@@ -1287,7 +1271,7 @@ jobs:
 
   docker-dev-tag:
     # Only an image that passed the tests gets a tag.
-    needs: [docker-dev, docker-dev-attest, docker-dev-test]
+    needs: [docker-dev-attest, docker-dev-test]
     if: needs.docker-dev-attest.outputs.pushed == 'success'
     name: Tag :dev CI image
     runs-on: ubuntu-24.04
@@ -1311,7 +1295,7 @@ jobs:
       - name: Tag image
         timeout-minutes: 5
         env:
-          IMAGE: ghcr.io/cube-js/cube-ci@${{ needs.docker-dev.outputs.ci-image-digest }}
+          IMAGE: ghcr.io/cube-js/cube-ci@${{ needs.docker-dev-attest.outputs.digest }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           SHA: ${{ github.sha }}
         run: |
@@ -1341,6 +1325,7 @@ jobs:
       - name: Download all coverage artifacts
         uses: actions/download-artifact@v8
         with:
+          pattern: coverage-*
           path: all-coverage
       - name: Merge all coverage files
         run: |

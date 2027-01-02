@@ -217,6 +217,20 @@ function getFieldNodeChildren(node: FieldNode, infos: GraphQLResolveInfo) {
   )) || []) as FieldNode[];
 }
 
+/**
+ * Cubes whose every member is left out by a directive. No member of theirs is in the result, but
+ * `Result` needs an object for each. Members in a fragment are never queried, so a cube with one
+ * doesn't count: an object of nulls would hide that they're missing.
+ */
+function getCubesWithoutMembers(infos: GraphQLResolveInfo): string[] {
+  return getFieldNodeChildren(infos.fieldNodes[0], infos)
+    .filter((cubeNode) => (
+      getFieldNodeChildren(cubeNode, infos).length === 0 &&
+      cubeNode.selectionSet?.selections.every(({ kind }) => kind === 'Field')
+    ))
+    .map((cubeNode) => cubeNode.name.value);
+}
+
 function parseArgumentValue(value: ValueNode, variables?: Record<string, any>) {
   switch (value.kind) {
     case 'BooleanValue':
@@ -282,19 +296,23 @@ function whereArgToQueryFilters(
     if (['OR', 'AND'].includes(key)) {
       queryFilters.push({
         [key.toLowerCase()]: whereArg[key].reduce(
-          (filters, whereBooleanArg) => [
-            ...filters,
-            ...whereArgToQueryFilters(whereBooleanArg, prefix, metaConfig),
-          ],
+          (filters, whereBooleanArg) => {
+            const objectFilters = whereArgToQueryFilters(whereBooleanArg, prefix, metaConfig);
+
+            // Conditions of one object match together, so OR takes them as one group.
+            return key === 'OR' && objectFilters.length > 1
+              ? [...filters, { and: objectFilters }]
+              : [...filters, ...objectFilters];
+          },
           []
         ),
       });
     } else if (whereArg[key].OR || whereArg[key].AND) {
       // users: {
-      //   OR: {
-      //     name: { equals: "Alex" }
-      //     country: { equals: "US" }
-      //   } # <-- a single boolean filter can be passed in directly
+      //   OR: [
+      //     { name: { equals: "Alex" } }
+      //     { country: { equals: "US" } }
+      //   ]
       //   age: { equals: 28 } # <-- will require AND
       // }
       if (Object.keys(whereArg[key]).length > 1) {
@@ -739,6 +757,10 @@ export function makeSchema(metaConfig: any): GraphQLSchema {
             usedPreAggregations: results.usedPreAggregations,
           };
 
+          const emptyCubes = Object.fromEntries(
+            getCubesWithoutMembers(info).map((cubeName) => [cubeName, {}])
+          );
+
           return results.data.map(entry => R.toPairs(entry)
             .reduce((accum, pair) => {
               let path = pair[0].split('.');
@@ -750,7 +772,7 @@ export function makeSchema(metaConfig: any): GraphQLSchema {
 
               return (results.annotation.timeDimensions[pair[0]] && path.length !== 3)
                 ? accum : R.set(R.lensPath(path), pair[1], accum);
-            }, {}));
+            }, emptyCubes));
         }
       });
     }

@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.52](https://github.com/cube-js/cube/compare/v1.8.51...v1.8.52) (2027-01-02)
+
+**Note:** Version bump only for package @cubejs-backend/schema-compiler
+
+## [1.8.51](https://github.com/cube-js/cube/compare/v1.8.50...v1.8.51) (2027-01-02)
+
+### Bug Fixes
+
+- **schema-compiler:** Render boolean access policy masks as SQL Server literals ([#14960](https://github.com/cube-js/cube/issues/14960)) ([7518145](https://github.com/cube-js/cube/commit/75181459f3f89eee0ed9c7db0c250deb6ba20c62))
+- **schema-compiler:** Use each pre-aggregation's own refresh_key.sql ([#15018](https://github.com/cube-js/cube/issues/15018)) ([1d2ce69](https://github.com/cube-js/cube/commit/1d2ce69671d850e3a0cc4cbc4905e695896489ac))
+
 ## [1.8.50](https://github.com/cube-js/cube/compare/v1.8.49...v1.8.50) (2026-12-29)
 
 **Note:** Version bump only for package @cubejs-backend/schema-compiler

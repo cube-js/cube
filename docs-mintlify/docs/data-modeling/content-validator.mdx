@@ -29,9 +29,8 @@ model no longer has. So does **Open Content Validator** in the ⋯ menu of a
   <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/content-validator/content-validator-dark.png" alt="Content Validator page with the search field, the All, Draft, Published and Scheduled tasks filters, and a table of broken field and view references with Replace and Delete actions" />
 </Frame>
 
-Validation runs each time you open the page: there's no job to schedule or
-wait for. On a deployment with many workbooks, findings appear while the rest
-are still being checked.
+Validation runs each time you open the page. On a deployment with many
+workbooks, findings appear while the rest are still being checked.
 
 ## What gets validated
 
@@ -40,6 +39,8 @@ that you can access. In each workbook, it checks the draft reports and the
 report snapshots of its published [dashboard][ref-dashboards]. Each report's
 query is checked with the same parser the report editor uses, so a reference
 flagged here is the broken reference a viewer hits when opening that report.
+The page skips [Source SQL tabs](/docs/explore-analyze/workbooks/source-sql-tabs),
+because they query tables, not the views and fields of the data model.
 
 It also checks the conditions of the scheduled tasks you can see. A task is
 flagged when the **Measure** or **Time dimension** of its condition no longer
@@ -79,17 +80,19 @@ A broken reference is one of these:
 To narrow the list, search by report, workbook, task, field or error, or pick
 **Draft**, **Published** or **Scheduled tasks** next to **All**.
 
-If every reference resolves, the page shows *No broken references found*.
-
-Some content can still go unchecked. The page tells you about most of it (see
-[Limitations](#limitations)):
+Some content can go unchecked, so *No broken references found* doesn't prove that
+nothing breaks. For what the page doesn't tell you about, see
+[Limitations](#limitations). It does tell you about these cases:
 
 - **Workbooks that fail to load:** a warning above the result says how many,
   and their reports aren't checked. Reload the page to validate again.
 - **Reports that couldn't be checked:** mostly reports with
-  [advanced semantic queries][ref-advanced-queries]. The line above the table
-  counts them. With no findings, a warning above *No broken references found*
-  gives the count.
+  [advanced semantic queries][ref-advanced-queries]. The count also includes some
+  reports that use a missing [segment][ref-segments], or a missing field only in a
+  calculation, for sorting, in a [custom SQL filter][ref-custom-sql-filters] or in
+  a filter with a [SQL parameter][ref-parameter-filters]. The line above the table
+  shows the count. With no findings, a warning above *No broken references found*
+  shows it.
 - **Scheduled tasks that fail to load:** a warning says they weren't checked.
   Reload the page to validate again.
 
@@ -134,6 +137,10 @@ breakage your changes cause from what was already broken:
 
 {/* TODO: screenshot — the Content Validator on a branch, with New badges and the All, Introduced here and Pre-existing filter */}
 
+For a change request that an automation opened, you can also
+[see which reports would break](/docs/explore-analyze/automations/review-changes#see-which-reports-would-break)
+on the request itself.
+
 ## Fixing broken references
 
 How you fix a finding depends on its state:
@@ -157,7 +164,8 @@ or the task's page for a scheduled task.
 
 **Replace** swaps the broken reference for one that exists, in the report's
 saved query. Pick the replacement in the dialog: a member of the same view for
-a missing field, or another view for a missing view.
+a missing field, or, for a missing view, another view that has the fields the
+report uses.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/content-validator/replace-dialog-light.png" alt="Replace field dialog with the replacement picker and the Replace in all affected reports checkbox" />
@@ -165,17 +173,28 @@ a missing field, or another view for a missing view.
 </Frame>
 
 When several draft reports share the broken reference, **Replace in all N
-affected reports** fixes them all at once. It's selected by default; clear it
-to fix only this report. If a published dashboard has the same broken
-reference, it keeps its snapshot until you republish it.
+affected reports** replaces it in every report where Cube can do so safely.
+It's selected by default; clear it to fix only this report. If a published
+dashboard has the same broken reference, it keeps its snapshot until you
+republish it.
+
+If Cube can't replace the reference safely in a report, it leaves that report
+unchanged and names it. To fix a skipped report:
+
+- **For a missing view,** the query may already use the view you picked. Pick
+  another view that has the fields the report uses, or edit the report's
+  [Semantic SQL by hand][ref-edit-semantic-sql].
+- **For a missing field,** the query may use the field's name as an alias for
+  something else. Edit the report's Semantic SQL by hand.
 
 Cube saves each fixed report and validates again, so fixed rows leave the
-table. Only references to the broken member change: a member with the same
-name in another view stays as it is.
+table. An alias that repeats the missing field, as in
+`MEASURE(orders.total) AS total`, changes too. A member with the same name in
+another view stays as it is.
 
 Reports aren't on a branch, so a replacement is saved for everyone right away.
-On a branch, replace a reference only with a member that production has too, or
-wait until your change is deployed.
+On a branch, replace a reference only with a field or view that production has
+too, or wait until your change is deployed.
 
 ### Deleting a report
 
@@ -189,13 +208,33 @@ report is deleted, and validation runs again afterwards.
   parser can't fully read, such as a `WITH` clause, a join or a subquery. For
   these, the Content Validator checks only the views: every `FROM` and `JOIN`
   target that is neither a view nor a CTE of the query is flagged as a missing
-  view. It doesn't check their fields. Such a report is counted as not checked,
-  unless it's flagged for a missing view.
+  view. It doesn't check their fields. Unless such a report is flagged for a
+  missing view, it's counted as not checked.
 - The page counts the reports it couldn't check but doesn't say which ones they
-  are. A report isn't counted if its draft or its published chart could be
-  checked. After a change that removes or renames members, check your advanced
-  semantic queries yourself: open the reports in their workbooks, and their
-  charts on the published dashboards.
+  are. The count includes a report if its draft or its published chart couldn't be
+  checked. After a change that removes or renames members or segments, find these
+  reports yourself: look for advanced semantic queries, and for the old names in
+  calculations, sorting and filters. Open the reports in their workbooks, and
+  their charts on the published dashboards.
+- On the branch that production runs, the page can miss a report that names a
+  missing member or [segment][ref-segments] without its view, such as
+  `UPPER(region)` instead of `UPPER(orders.region)`. This can happen in
+  calculations, [custom SQL filters][ref-custom-sql-filters] and
+  [Semantic SQL edited by hand][ref-edit-semantic-sql]. The page doesn't count the
+  reports it misses this way. Advanced semantic queries aren't affected. Open the
+  Content Validator on your branch before you deploy. There, it compares the data
+  model with production, so it also counts most of these reports if your branch
+  removed the member or the segment.
+- On any branch, the page can miss a removed name inside an expression if its
+  letter case differs from the data model, such as `UPPER(REGION)`. After a change that removes or renames
+  members or segments, look for the old names in any letter case in calculations,
+  custom SQL filters and Semantic SQL edited by hand. Open the reports that use
+  them, and their charts on the published dashboards.
+- The page never checks
+  [custom granularities](/docs/data-modeling/dimensions#custom-granularities), and
+  doesn't count a report for using a missing one. After a change that removes or
+  renames a custom granularity, open the reports that use it, and their charts on
+  the published dashboards.
 - If AI isn't turned on for your account, or you can't use the agent, scheduled
   tasks aren't checked, and the page doesn't say so.
 
@@ -208,6 +247,10 @@ report is deleted, and validation runs again afterwards.
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-member-public]: /reference/data-modeling/dimensions#public
 [ref-access-policies]: /docs/data-modeling/data-access-policies
+[ref-segments]: /reference/data-modeling/segments
+[ref-custom-sql-filters]: /docs/explore-analyze/workbooks/filtering#custom-sql-filters
+[ref-parameter-filters]: /docs/explore-analyze/workbooks/sql-parameters#using-a-parameter-in-a-filter
+[ref-edit-semantic-sql]: /docs/explore-analyze/workbooks/semantic-sql#editing-semantic-sql-by-hand
 [ref-advanced-queries]: /docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries
 [ref-custom-roles-actions]: /admin/users-and-permissions/custom-roles#actions
 [ref-broken-certified]: /docs/organize-content/certification#broken-dashboards-and-workbooks

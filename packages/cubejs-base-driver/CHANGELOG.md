@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.52](https://github.com/cube-js/cube/compare/v1.8.51...v1.8.52) (2027-01-02)
+
+### Bug Fixes
+
+- **databricks-jdbc-driver:** Don't import the marker files of exports to S3 and GCS ([#15086](https://github.com/cube-js/cube/issues/15086)) ([037179f](https://github.com/cube-js/cube/commit/037179f2735c9e44609a1fc93b5f7dc12cdf7721)), closes [#15078](https://github.com/cube-js/cube/issues/15078)
+
+## [1.8.51](https://github.com/cube-js/cube/compare/v1.8.50...v1.8.51) (2027-01-02)
+
+**Note:** Version bump only for package @cubejs-backend/base-driver
+
 ## [1.8.50](https://github.com/cube-js/cube/compare/v1.8.49...v1.8.50) (2026-12-29)
 
 **Note:** Version bump only for package @cubejs-backend/base-driver

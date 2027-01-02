@@ -15,6 +15,7 @@ cube(`Orders`, {
   measures: {
     count: {
       type: `count`,
+      drillMembers: [amount],
       drill_queries: [
         {
           name: `by_status`,
@@ -75,10 +76,17 @@ cube(`Orders`, {
           interval: `2 day`,
           origin: `2020-01-01`,
         },
+        oneWeek: {
+          interval: `1 week`,
+        },
       },
     },
     completedAt: {
       sql: `completed_at`,
+      type: `time`,
+    },
+    shippedAt: {
+      sql: `CASE WHEN status = 'shipped' THEN completed_at END`,
       type: `time`,
     },
   },

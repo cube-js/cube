@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, OnDestroy } from '@angular/core';
 import {
   Meta,
   ResultSet,
@@ -10,8 +10,8 @@ import {
   defaultHeuristics,
   defaultOrder,
 } from '@cubejs-client/core';
-import { BehaviorSubject, defer, EMPTY, of, Subject } from 'rxjs';
-import { catchError, switchMap } from 'rxjs/operators';
+import { BehaviorSubject, defer, EMPTY, of, Subject, Subscription } from 'rxjs';
+import { catchError, switchMap, take } from 'rxjs/operators';
 
 import { CubeClient } from '../client';
 import { Query } from './query';
@@ -27,7 +27,7 @@ export type TQueryBuilderState = {
 };
 
 @Injectable()
-export class QueryBuilderService {
+export class QueryBuilderService implements OnDestroy {
   private _cube: CubeClient;
 
   private _meta: Meta;
@@ -46,6 +46,8 @@ export class QueryBuilderService {
   // Emits the query to dry run, or null to drop the dry run in flight
   protected _dryRunQuery$ = new Subject<TCubeQuery | null>();
 
+  protected _metaSubscription: Subscription | undefined;
+
   public readonly builderMeta = new Promise<BuilderMeta>((resolve) => {
     this._resolveBuilderMeta = resolve;
   });
@@ -58,6 +60,10 @@ export class QueryBuilderService {
 
   // The error of the last dry run. The next change to the query clears it.
   public readonly queryError = new BehaviorSubject<Error | null>(null);
+
+  // The error of the last metadata request. `query` and `builderMeta` stay pending
+  // until the next config or `setCubeClient` call, which clears it, loads the metadata.
+  public readonly metaError = new BehaviorSubject<Error | null>(null);
 
   public pivotConfig: PivotConfig;
 
@@ -91,7 +97,7 @@ export class QueryBuilderService {
     this.pivotConfig = new PivotConfig(null);
     this.chartType = new ChartType('line');
 
-    this._cube.meta().subscribe((meta) => {
+    this.loadMeta((meta) => {
       this._meta = meta;
 
       this._query = new Query(
@@ -103,6 +109,34 @@ export class QueryBuilderService {
     });
 
     this.subscribe();
+  }
+
+  // Waits for a config, and starts again with each new one until the metadata loads
+  protected loadMeta(onLoad: (meta: Meta) => void) {
+    this._metaSubscription?.unsubscribe();
+    // A stub of the client in an app's tests can have no `ready$`
+    this._metaSubscription = (this._cube.ready$ || of(true))
+      .pipe(
+        switchMap((ready) => {
+          if (this.metaError.getValue()) {
+            this.metaError.next(null);
+          }
+
+          return ready
+            ? defer(() => this._cube.meta()).pipe(catchError((error) => {
+              console.error(error);
+              this.metaError.next(error);
+              return EMPTY;
+            }))
+            : EMPTY;
+        }),
+        take(1)
+      )
+      .subscribe(onLoad);
+  }
+
+  public ngOnDestroy() {
+    this._metaSubscription?.unsubscribe();
   }
 
   private _handleQueryChange(
@@ -147,32 +181,13 @@ export class QueryBuilderService {
     }
 
     if (!shouldApplyHeuristicOrder) {
-      return this._withoutStaleOrder(query);
+      return query;
     }
 
     // The old layout doesn't fit the new query, such as a dimension on a time axis
     this.pivotConfig.set(ResultSet.getNormalizedPivotConfig(query as PivotQuery));
 
     return { ...query, order: defaultOrder(query) };
-  }
-
-  // Otherwise `Order` removes these keys while the query is being emitted, and
-  // the subscribers after it get the stale query last
-  protected _withoutStaleOrder(query: TCubeQuery): TCubeQuery {
-    if (!query.order || Array.isArray(query.order)) {
-      return query;
-    }
-
-    const members = [
-      ...(query.measures || []),
-      ...(query.dimensions || []),
-      ...(query.timeDimensions || []).map(({ dimension }) => dimension),
-    ];
-    const order = Object.fromEntries(
-      Object.entries(query.order).filter(([member]) => members.includes(member))
-    );
-
-    return { ...query, order };
   }
 
   protected _startDryRun(query: TCubeQuery | null) {

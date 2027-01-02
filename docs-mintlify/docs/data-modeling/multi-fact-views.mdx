@@ -25,7 +25,8 @@ flowchart LR
 Joining `orders` and `returns` row by row would match every order of a customer
 with every return of that customer, and inflate every count and sum. A
 multi-fact query avoids this: Cube aggregates each fact on its own and then
-joins the aggregated results on the common dimensions.
+joins the aggregated results on the common dimensions. [Ungrouped
+queries](#limitations) are an exception.
 
 ## Prerequisites
 
@@ -943,6 +944,17 @@ Multi-fact queries have these limitations:
   `multi_stage`, for example for `time_shift`, `grain` or the `rank` type, and
   reads the measures of one `cubes` entry, define it on that entry's cube and
   add it to the entry's `includes`.
+- An [ungrouped query][ref-ungrouped-query] with measures of several facts, such
+  as `orders_count` and `returns_count`, returns a row for each combination of
+  the facts' rows that have the same dimension values. For example, a query by
+  customer name returns six rows for a customer with three orders and two
+  returns. For a customer with no returns, `returns_count` is `NULL`. To get
+  each order and each return once, query `orders_count` and `returns_count`
+  separately.
+- A view measure without `multi_stage`, such as
+  [`refund_rate`](#combining-facts-in-one-measure), fails in an ungrouped query
+  when no single join reaches all the facts it combines. Group the query
+  instead.
 - An [ungrouped query][ref-ungrouped-query] that uses a shared view dimension
   fails when its measures come from `cubes` entries with different
   `dimension_remap` values for it, such as `orders.dates.date` and

@@ -3,6 +3,80 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.52](https://github.com/cube-js/cube/compare/v1.8.51...v1.8.52) (2027-01-02)
+
+### Bug Fixes
+
+- **api-gateway:** Match all conditions in one object of OR in the GraphQL API ([#15029](https://github.com/cube-js/cube/issues/15029)) ([a9299c0](https://github.com/cube-js/cube/commit/a9299c013fd3b24c96db6bf2d0ee6cb5e77c3751))
+- **cubestore:** Skip marker files of Databricks exports on import ([#15090](https://github.com/cube-js/cube/issues/15090)) ([61a3962](https://github.com/cube-js/cube/commit/61a39629a5140ddbcb58a6bfebf0e916314bba80)), closes [#15078](https://github.com/cube-js/cube/issues/15078)
+- **databricks-jdbc-driver:** Don't import the marker files of exports to S3 and GCS ([#15086](https://github.com/cube-js/cube/issues/15086)) ([037179f](https://github.com/cube-js/cube/commit/037179f2735c9e44609a1fc93b5f7dc12cdf7721)), closes [#15078](https://github.com/cube-js/cube/issues/15078)
+- **mysql-driver:** Stop a query in MySQL when it times out or is cancelled ([#15058](https://github.com/cube-js/cube/issues/15058)) ([cf12d88](https://github.com/cube-js/cube/commit/cf12d88958a5ac1bcaabb4c574cf69506502d435))
+- **ws-transport:** Back off between attempts to reconnect ([#15080](https://github.com/cube-js/cube/issues/15080)) ([61a1f6b](https://github.com/cube-js/cube/commit/61a1f6b6987ec51ef16957bb1c074e4ce2e314bb))
+
+### Features
+
+- **cubestore:** Limit everything on the local disk of a node ([#15084](https://github.com/cube-js/cube/issues/15084)) ([ec389a8](https://github.com/cube-js/cube/commit/ec389a8a76993d264e3dc17bb0a96d0b82c3d0d3))
+
+## [1.8.51](https://github.com/cube-js/cube/compare/v1.8.50...v1.8.51) (2027-01-02)
+
+### Bug Fixes
+
+- **api-gateway:** Accept literal values in [@include](https://github.com/include) and [@skip](https://github.com/skip) of a GraphQL query ([#15027](https://github.com/cube-js/cube/issues/15027)) ([feb1295](https://github.com/cube-js/cube/commit/feb1295162aca5b1cec6ef1ec528a30fd3eba2c9))
+- **api-gateway:** Apply every inDateRange filter of a GraphQL query ([#15020](https://github.com/cube-js/cube/issues/15020)) ([700e850](https://github.com/cube-js/cube/commit/700e8507dd0777a9e93ce39a3ecc352b6b26b509))
+- **api-gateway:** Apply limit: 0 in GraphQL queries ([#15005](https://github.com/cube-js/cube/issues/15005)) ([be864a5](https://github.com/cube-js/cube/commit/be864a5791091c0c1b001539c57f322011a65459))
+- **api-gateway:** Await async scheduledRefreshTimeZones in the time zones endpoint ([#14434](https://github.com/cube-js/cube/issues/14434)) ([526a395](https://github.com/cube-js/cube/commit/526a395605bc91a673d98c00927403eb2262d2f5))
+- **api-gateway:** Parse named periods inside `from … to …` date ranges ([#15033](https://github.com/cube-js/cube/issues/15033)) ([24659b2](https://github.com/cube-js/cube/commit/24659b2111b00260c2e75c33636420a3b6d070bf))
+- **api-gateway:** Parse relative date ranges that end in October ([#15004](https://github.com/cube-js/cube/issues/15004)) ([35b4ef7](https://github.com/cube-js/cube/commit/35b4ef7f4d7cb86f22ed37a24666c574ff4fb21b))
+- **api-gateway:** Report a slow result in the top-level slowQuery of a multi-query response ([#15017](https://github.com/cube-js/cube/issues/15017)) ([fd22fb7](https://github.com/cube-js/cube/commit/fd22fb73da9e392beea1e15098c3d140209616eb))
+- **api-gateway:** Report a slow total query in slowQuery ([#15062](https://github.com/cube-js/cube/issues/15062)) ([6731f90](https://github.com/cube-js/cube/commit/6731f90e24c99a6dc2b2df89faf1d2739991ce84))
+- **api-gateway:** Return an empty object for a cube when [@include](https://github.com/include) or [@skip](https://github.com/skip) leaves out all its fields ([#15049](https://github.com/cube-js/cube/issues/15049)) ([a255914](https://github.com/cube-js/cube/commit/a2559147c9b7902f60a217d1b85690bfe215fd32))
+- **client-core:** Apply currency and locale to custom numeric formats ([#15064](https://github.com/cube-js/cube/issues/15064)) ([f982b42](https://github.com/cube-js/cube/commit/f982b42bc5905eccd52a5f749be495a20cc0f678))
+- **client-core:** Count HTTP 502 responses against networkErrorRetries ([#14897](https://github.com/cube-js/cube/issues/14897)) ([e9db5cb](https://github.com/cube-js/cube/commit/e9db5cb6d0289b638bd0cc6ee9620ec8a97867b9))
+- **client-core:** Fill measures on added dates when a query returns no rows ([#15068](https://github.com/cube-js/cube/issues/15068)) ([ce8dbeb](https://github.com/cube-js/cube/commit/ce8dbeb32c35b117c24a73329c0584caa16615ff))
+- **client-core:** Filter by `notSet` in `drillDown` when the clicked date is empty ([#15046](https://github.com/cube-js/cube/issues/15046)) ([b214be1](https://github.com/cube-js/cube/commit/b214be1984d9131b91dd5f1f855371a3f8d93e8a))
+- **client-core:** Keep string measure values in chartPivot and series ([#15050](https://github.com/cube-js/cube/issues/15050)) ([646c7f1](https://github.com/cube-js/cube/commit/646c7f1077e236c1b35e65c5e7950078db27bd6f))
+- **client-core:** Let a Node.js process exit when cubeSqlStream ends before its timeout ([#15034](https://github.com/cube-js/cube/issues/15034)) ([6045b09](https://github.com/cube-js/cube/commit/6045b09e0a87550ce660a8361b89c3c39fc7c2a4))
+- **client-core:** Pass SQL API errors to the callback of `cubeSql` ([#15040](https://github.com/cube-js/cube/issues/15040)) ([fbc7a3f](https://github.com/cube-js/cube/commit/fbc7a3f84211db098184ff0333941f6cd19760e0))
+- **client-core:** Pass token function errors to the callback ([#15054](https://github.com/cube-js/cube/issues/15054)) ([0614123](https://github.com/cube-js/cube/commit/06141237785acfdbc2646feb4d7e91a33804ff77))
+- **client-core:** Send the second request of a subscription with a new token ([#15072](https://github.com/cube-js/cube/issues/15072)) ([27fbc7e](https://github.com/cube-js/cube/commit/27fbc7ef31f33709b9068c2fb2bf46719ebf653a))
+- **client-core:** Start custom granularities in weeks on Monday ([#15056](https://github.com/cube-js/cube/issues/15056)) ([381067c](https://github.com/cube-js/cube/commit/381067ce73df9f64713e15bfae9a46035932cc85))
+- **client-core:** Stop a subscription over HTTP when its signal is aborted ([#15077](https://github.com/cube-js/cube/issues/15077)) ([ee46bf7](https://github.com/cube-js/cube/commit/ee46bf7c4b1fa2ae7ed2a8f3bc065031622c5ce9))
+- **client-ngx:** Apply QueryBuilderService heuristics and restore dry runs in enableHeuristics ([#14932](https://github.com/cube-js/cube/issues/14932)) ([c27068d](https://github.com/cube-js/cube/commit/c27068d74cec56e43f9b9295c5f1a17bafe53bcf)), closes [#13677](https://github.com/cube-js/cube/issues/13677) [#13555](https://github.com/cube-js/cube/issues/13555)
+- **client-ngx:** Report metadata errors and keep the order of QueryBuilderService queries ([#15070](https://github.com/cube-js/cube/issues/15070)) ([7ea54c4](https://github.com/cube-js/cube/commit/7ea54c404f104cec141c6c40d76ea4b861ceaad9)), closes [#14932](https://github.com/cube-js/cube/issues/14932) [#13677](https://github.com/cube-js/cube/issues/13677) [#13555](https://github.com/cube-js/cube/issues/13555) [#6736](https://github.com/cube-js/cube/issues/6736)
+- **client-react:** Stop loading in `QueryRenderer` when the query is empty ([#15044](https://github.com/cube-js/cube/issues/15044)) ([27edb93](https://github.com/cube-js/cube/commit/27edb930206ee57c179d47db088fc3fac58314fb))
+- **cube-cli:** Enter development mode with `data-model create-branch --dev-mode` ([#14930](https://github.com/cube-js/cube/issues/14930)) ([12fb10b](https://github.com/cube-js/cube/commit/12fb10b20776c3159767e29ef5505fd21683e8d9)), closes [#14755](https://github.com/cube-js/cube/issues/14755)
+- **cube-cli:** Grant `SignIn` with `roles create --tier` and `roles update --tier` ([#14931](https://github.com/cube-js/cube/issues/14931)) ([cdf4c9f](https://github.com/cube-js/cube/commit/cdf4c9f90dc9857d5be5b14f5f355b8c1ab2aeeb))
+- **cube-cli:** Page through API keys with `api-keys list --first` and `--after` ([#14925](https://github.com/cube-js/cube/issues/14925)) ([cdeb5da](https://github.com/cube-js/cube/commit/cdeb5dad1f526c77816b166ad549b2bcdd21a83a))
+- **cubeorchestrator:** Return drill queries of measures in the /v1/load annotation ([#15038](https://github.com/cube-js/cube/issues/15038)) ([0c2e59d](https://github.com/cube-js/cube/commit/0c2e59d598e41c89ccd5f2ac953322205e247f76))
+- **cubestore-driver:** Reconnect right after a missed heartbeat on a dead connection ([#14851](https://github.com/cube-js/cube/issues/14851)) ([ba3994f](https://github.com/cube-js/cube/commit/ba3994fe72c26b421cfb501f69ccde910c92ee2e))
+- **cubestore:** Count distinct values of many Iceberg groups within the memory limit ([#14916](https://github.com/cube-js/cube/issues/14916)) ([f172913](https://github.com/cube-js/cube/commit/f172913129d021a6b7bd56161c970d6f51ba2e96)), closes [cube-js/arrow-datafusion#256](https://github.com/cube-js/arrow-datafusion/issues/256)
+- **cubestore:** Divide decimals as Postgres does in the Postgres dialect ([#14907](https://github.com/cube-js/cube/issues/14907)) ([731ab70](https://github.com/cube-js/cube/commit/731ab70ad2d0998f0d4bd417e38d34f3c6fade8c))
+- **cubestore:** Keep compaction of long texts within its memory limit ([#14900](https://github.com/cube-js/cube/issues/14900)) ([a76fe01](https://github.com/cube-js/cube/commit/a76fe01af9820edfbc63f7ef9e7096072399b988))
+- **cubestore:** Keep connections to busy nodes in Iceberg queries ([#14950](https://github.com/cube-js/cube/issues/14950)) ([a55d84a](https://github.com/cube-js/cube/commit/a55d84ab89de7eb59b2607935ddc5560518053c8))
+- **cubestore:** Keep the last CSV row without a line break and types of a UNION ([#15078](https://github.com/cube-js/cube/issues/15078)) ([35fd6ae](https://github.com/cube-js/cube/commit/35fd6ae508e9f27ea9c0b1db0aecf5d96a39bd82))
+- **cubestore:** Let one of the main nodes that start at once own the metastore ([#14914](https://github.com/cube-js/cube/issues/14914)) ([0c39b25](https://github.com/cube-js/cube/commit/0c39b250a5c93fbdc3a860c36c2f24d65a6e5011))
+- **cubestore:** Limit memory of Iceberg queries on long texts ([#14927](https://github.com/cube-js/cube/issues/14927)) ([e07b0a8](https://github.com/cube-js/cube/commit/e07b0a87e3d8aed41e6c8672a7d44b1d3bc7879f))
+- **cubestore:** Wait longer for storage in Iceberg queries on busy nodes ([#14959](https://github.com/cube-js/cube/issues/14959)) ([d380690](https://github.com/cube-js/cube/commit/d380690b07137a8638363386f8dbd217ed828e98))
+- **databricks-jdbc-driver:** Download the JDBC driver once for concurrent connections ([#15014](https://github.com/cube-js/cube/issues/15014)) ([f1679a6](https://github.com/cube-js/cube/commit/f1679a6753e4a5a70ee257f14539376a8d3accf9))
+- **dremio-driver:** Render intervals in days ([#14367](https://github.com/cube-js/cube/issues/14367)) ([50b17a4](https://github.com/cube-js/cube/commit/50b17a448946b1bbe7a76fb224c96c76887c222f))
+- **dremio-driver:** Render the rolling window time series without Postgres casts ([#14371](https://github.com/cube-js/cube/issues/14371)) ([a336ec8](https://github.com/cube-js/cube/commit/a336ec815c27f694f83f1387d9decd84f0ba3554))
+- **postgres-driver:** Include materialized views in the schema listing ([#12838](https://github.com/cube-js/cube/issues/12838)) ([d21a8f4](https://github.com/cube-js/cube/commit/d21a8f424e025fa8c8851abc5a1fd8b850da1f2f)), closes [#8337](https://github.com/cube-js/cube/issues/8337)
+- **query-orchestrator:** Fix "Cannot destructure property 'byContent'" when partitions load concurrently ([#14977](https://github.com/cube-js/cube/issues/14977)) ([2da6fbe](https://github.com/cube-js/cube/commit/2da6fbe7c6e471368102a15a0b1d120b71fcdcab))
+- **schema-compiler:** Render boolean access policy masks as SQL Server literals ([#14960](https://github.com/cube-js/cube/issues/14960)) ([7518145](https://github.com/cube-js/cube/commit/75181459f3f89eee0ed9c7db0c250deb6ba20c62))
+- **schema-compiler:** Use each pre-aggregation's own refresh_key.sql ([#15018](https://github.com/cube-js/cube/issues/15018)) ([1d2ce69](https://github.com/cube-js/cube/commit/1d2ce69671d850e3a0cc4cbc4905e695896489ac))
+- **ws-transport:** Retry load() right after Continue wait ([#15067](https://github.com/cube-js/cube/issues/15067)) ([e64a624](https://github.com/cube-js/cube/commit/e64a6241a7e3a4a83c46d7e02faf1290129d3bd9))
+
+### Features
+
+- **cubestore-driver:** Load CSV files of the project with initSql ([#15076](https://github.com/cube-js/cube/issues/15076)) ([22f39a2](https://github.com/cube-js/cube/commit/22f39a2f33e7fcb29585318289ad18e5bd294f77))
+- **cubestore:** Let short Iceberg queries go before long ones ([#14993](https://github.com/cube-js/cube/issues/14993)) ([5664b20](https://github.com/cube-js/cube/commit/5664b2088b25a66d0cb54cfe3670bbe4bdee86bb))
+- **cubestore:** Report the disk space of temporary files of Iceberg queries ([#14978](https://github.com/cube-js/cube/issues/14978)) ([9db540d](https://github.com/cube-js/cube/commit/9db540d25d9114fbef7893f25d9dbc6a056c4851))
+- **cubestore:** Run Iceberg queries in select workers after selects, and writes as jobs ([#14980](https://github.com/cube-js/cube/issues/14980)) ([7100c2d](https://github.com/cube-js/cube/commit/7100c2d15e36634a22657e33984691519492500b))
+
+### Performance Improvements
+
+- **cubesql:** Search only classes with the operator of a rule when planning a query ([#15066](https://github.com/cube-js/cube/issues/15066)) ([de6465d](https://github.com/cube-js/cube/commit/de6465d2a9ac4eb8b94f070f422b65a21d9e7b22))
+
 ## [1.8.50](https://github.com/cube-js/cube/compare/v1.8.49...v1.8.50) (2026-12-29)
 
 ### Bug Fixes

@@ -1,9 +1,9 @@
 import { S3 } from '@aws-sdk/client-s3';
-import { Storage } from '@google-cloud/storage';
+import { Bucket, File, Storage } from '@google-cloud/storage';
 import { DefaultAzureCredential } from '@azure/identity';
 
-import { normalizeS3ClientConfig, resolveS3Credentials } from '../../src/storage-fs/aws.fs';
-import { hasGCSCredentials } from '../../src/storage-fs/gcs.fs';
+import { extractUnloadedFilesFromS3, normalizeS3ClientConfig, resolveS3Credentials } from '../../src/storage-fs/aws.fs';
+import { extractFilesFromGCS, hasGCSCredentials } from '../../src/storage-fs/gcs.fs';
 
 describe('storage-fs credential normalization', () => {
   describe('normalizeS3ClientConfig', () => {
@@ -135,6 +135,59 @@ describe('storage-fs credential normalization', () => {
       const opts = { clientId: 'c', tenantId: 't', tokenFilePath: undefined };
       expect(() => new DefaultAzureCredential({})).not.toThrow();
       expect(() => new DefaultAzureCredential(opts)).not.toThrow();
+    });
+  });
+});
+
+describe('files of an export bucket', () => {
+  const markers = ['schema.orders/_SUCCESS', 'schema.orders/_started_42', 'schema.orders/_committed_42'];
+  // Redshift, Athena and Trino write files without an extension
+  const data = ['schema.orders/part-00000-tid-42-c000.csv', 'schema.orders/0000_part_00', '_exports/orders/data_0_0_0.csv.gz'];
+  const pathsOf = (urls: string[]) => urls.map((url) => new URL(url).pathname.slice(1));
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  describe('extractUnloadedFilesFromS3', () => {
+    const extract = async (keys: string[]) => {
+      jest.spyOn(S3.prototype, 'listObjectsV2').mockImplementation(async () => ({
+        $metadata: {},
+        Contents: keys.map((Key) => ({ Key })),
+      }));
+      const credentials = { accessKeyId: 'AKIA', secretAccessKey: 'secret' };
+      return pathsOf(await extractUnloadedFilesFromS3({ credentials, region: 'us-east-1' }, 'bucket', 'schema.orders'));
+    };
+
+    test('leaves out the marker files', async () => {
+      expect(await extract([...markers, ...data])).toEqual(data);
+    });
+
+    test('returns no files for an export without rows', async () => {
+      expect(await extract(markers)).toEqual([]);
+    });
+  });
+
+  describe('extractFilesFromGCS', () => {
+    const extract = async (names: string[]) => {
+      const bucket = new Storage().bucket('bucket');
+      jest.spyOn(Bucket.prototype, 'getFiles').mockImplementation(async () => [names.map((name) => bucket.file(name)), null, null]);
+      jest.spyOn(File.prototype, 'getSignedUrl').mockImplementation(async function signedUrl(this: File) {
+        return [`https://storage.googleapis.com/${this.name}`];
+      });
+      return pathsOf(await extractFilesFromGCS({ credentials: undefined }, 'bucket', 'schema.orders'));
+    };
+
+    test('leaves out the marker files', async () => {
+      expect(await extract([...markers, ...data])).toEqual(data);
+    });
+
+    test('returns no files for an export without rows', async () => {
+      expect(await extract(markers)).toEqual([]);
+    });
+
+    test('fails if nothing was exported', async () => {
+      await expect(extract([])).rejects.toThrow('No CSV files were obtained from the bucket');
     });
   });
 });

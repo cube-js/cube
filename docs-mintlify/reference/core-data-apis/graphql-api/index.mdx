@@ -247,7 +247,7 @@ If some rows have no time, the query fails. Leave them out with
 ### Filter, sort and limit the result
 
 Set filters and the sort order on a cube, and the limit, the offset and the time
-zone on the whole query:
+zone on the whole query (see [all its arguments][ref-cube-query-args]):
 
 ```graphql
 {
@@ -290,9 +290,11 @@ conditions, list them in `OR`, each in its own object:
 }
 ```
 
-If one of the alternatives has several conditions, put them in `AND`. Otherwise,
-any one of them is enough to match (see [Limitations](#limitations)). For
-example, this matches orders that are completed, and shipped orders from 2025:
+If one of the alternatives has several conditions, put them in `AND`. Only Cube
+v1.8.52 and later match them together without `AND`. Earlier versions match any one of
+them, so the result includes too much.
+
+For example, this matches orders that are completed, and shipped orders from 2025:
 
 ```graphql
 {
@@ -317,7 +319,8 @@ example, this matches orders that are completed, and shipped orders from 2025:
 ```
 
 As in the REST (JSON) API, one `OR` or `AND` can't have both measures and
-dimensions.
+dimensions. A [`where` on `cube`](#query-several-cubes) is stricter: see
+[Limitations](#limitations).
 
 The filter operators depend on the member's type: see [`Filter`][ref-filter].
 They differ from the [REST (JSON) API filters][ref-rest-filters]:
@@ -386,7 +389,7 @@ Put the directive on fields, not on a fragment. To leave out a time dimension,
 put the directive on the dimension, not on its granularity. See
 [Limitations](#limitations).
 
-To leave out every field you select from a cube, put the directive on the cube:
+To leave out a whole cube, with its filters, put the directive on the cube:
 
 ```graphql
 query Orders($byCity: Boolean!) {
@@ -401,9 +404,12 @@ query Orders($byCity: Boolean!) {
 }
 ```
 
-This also leaves out the filters in the `where` of `customers`, which can change the
-order count. To keep the filters, set `where` on the outer
-[`cube`](#query-several-cubes) field instead.
+Without `customers`, the rows have no `customers` key, and the filters in its
+`where` don't apply, which can change the order count.
+
+To keep the filters, put the directive on each field of `customers` instead. The
+value of `customers` is then an object without members, `{}`. This fails in Cube
+v1.8.50 and earlier: see [Limitations](#limitations).
 
 ## Control access
 
@@ -478,8 +484,6 @@ These queries return a wrong result without an error:
 - Selecting the `value` of the window's time dimension together with a rolling
   window measure returns wrong values or extra rows, even next to a granularity.
   Select one granularity instead.
-- Several conditions in one object of `OR` match when any of them does, not when
-  all of them do. Put them in `AND` instead.
 - A filter can be ignored if its variable isn't set or is `null`. Set every
   variable that a filter uses.
 - `orderBy` on `cube`, or in a variable, ignores the order you list members in. It
@@ -489,9 +493,9 @@ These queries return a wrong result without an error:
 - If `@include` or `@skip` leaves out every field of a time dimension, Cube still
   groups the result by the original time. Put the directive on the time dimension
   instead: `created_at @include(if: $byDay) { day }`.
-- Members in a fragment inside `cube` aren't queried, so they come back as `null`.
-  If all the members you select from a cube or view are in fragments, the query
-  fails. List the fields in the query instead
+- If you select members of a cube or view both in a fragment and outside it, those in
+  the fragment aren't queried and come back as `null`. List the fields in the query
+  instead
   ([#8717](https://github.com/cube-js/cube/issues/8717)).
 
 These queries fail:
@@ -499,6 +503,10 @@ These queries fail:
 - `orderBy` on `cube` fails with `Cannot resolve` if the name of the cube or view
   starts with a lowercase letter. Set `orderBy` on the cube or view instead
   ([#11700](https://github.com/cube-js/cube/issues/11700)).
+- In a `where` on `cube`, an `OR` or `AND` under the name of a cube or view, if the
+  filters under that name include both measures and dimensions. The status is `500`,
+  with the message `You cannot use dimension and measure in same condition`. Set
+  `where` on the cube or view instead. One `OR` or `AND` still can't have both.
 - A time dimension with empty values: `Cannot return null for non-nullable field`.
   The status is `200`, with the message in `errors`. Filter the empty values out
   with `set: true` ([#6972](https://github.com/cube-js/cube/issues/6972)).
@@ -506,13 +514,21 @@ These queries fail:
   `Cannot return null for non-nullable field`. The status is `200`, with the message
   in `errors`. List the granularity in the query instead
   ([#8717](https://github.com/cube-js/cube/issues/8717)).
-- Selecting a measure that returns a time, such as `max` over a time column. The
+- Selecting a measure of type `time`, or a `max` or `min` over a time column. The
   status is `200`, with the message in `errors`. Use the REST (JSON) API instead
   ([#8153](https://github.com/cube-js/cube/issues/8153)).
-- If `@include` or `@skip` leaves out every field of one cube or view, but not of the
-  others, a query whose result has any rows returns `500` with the message
-  `Cannot return null for non-nullable field`. Put the directive on the cube or view
-  instead: see [Include fields conditionally](#include-fields-conditionally).
+- Comparing a `max` or `min` over a time column with a date in `where`. Filter by a
+  measure of type `time` instead, with `MAX` or `MIN` in its `sql`.
+- Selecting members of a cube or view only in fragments, including a fragment with
+  the whole cube or view. The same goes for a fragment inside a cube or view if
+  `@include` or `@skip` leaves out all the members outside it. The status is `500`.
+  List the fields in the query instead
+  ([#8717](https://github.com/cube-js/cube/issues/8717)).
+- In Cube v1.8.50 and earlier, if `@include` or `@skip` leaves out every field of one
+  cube or view, but not of the others, a query whose result has any rows returns
+  `500`. Put the directive on the cube or view instead, with a variable in `if`. To
+  keep its filters, set them in `where` on the outer
+  [`cube`](#query-several-cubes) field.
 - If `@include` or `@skip` leaves out everything inside the outer `cube` field, the
   query returns `500` with the message
   `Query should contain either measures, dimensions or timeDimensions`. To skip the
@@ -531,6 +547,7 @@ These queries fail:
 [ref-cors]: /reference/core-data-apis/rest-api#cors
 [ref-websockets]: /reference/core-data-apis/rest-api#websocket-transport
 [ref-response-extensions]: /reference/core-data-apis/graphql-api/reference#response-extensions
+[ref-cube-query-args]: /reference/core-data-apis/graphql-api/reference#cubequeryargs
 [ref-filter]: /reference/core-data-apis/graphql-api/reference#filter
 [ref-no-queries-available]: /reference/core-data-apis/graphql-api/reference#no_queries_available
 [ref-api-credentials]: /admin/deployment/environments#what-each-tab-shows

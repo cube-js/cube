@@ -113,13 +113,13 @@ pre-aggregation features it supports. A deployment can also use
     Connect to Apache Druid.
   </Card>
   <Card title="Cube Store" icon="database" href="/admin/connect-to-data/data-sources/cube-store">
-    Query Iceberg and Hive tables (in preview) or, with Cube Core, tables that are in Cube Store.
+    Query Iceberg and Hive tables (in preview), CSV files of your project or, with Cube Core, other tables that are in Cube Store.
   </Card>
   <Card title="Parquet" icon="file" href="/admin/connect-to-data/data-sources/duckdb">
     Query Parquet files via DuckDB.
   </Card>
   <Card title="CSV" icon="file-type-csv" href="/admin/connect-to-data/data-sources/duckdb">
-    Query CSV files via DuckDB.
+    Query CSV files in cloud storage via DuckDB. For CSV files of your project, use Cube Store.
   </Card>
   <Card title="JSON" icon="braces" href="/admin/connect-to-data/data-sources/duckdb">
     Query JSON files via DuckDB.
@@ -308,11 +308,25 @@ You can also write a new driver or improve an
 
 ## Limitations
 
-- The CrateDB, Dremio, Druid, DuckDB, Hive, Materialize, MongoDB, MySQL, Oracle,
-  QuestDB, SingleStore, SQLite and Vertica drivers don't stop a query at the
-  query timeout. When a query runs longer than
+- The CrateDB, Dremio, Druid, DuckDB, Hive, Materialize, MongoDB, Oracle, QuestDB,
+  SingleStore, SQLite and Vertica drivers don't stop a query at the query
+  timeout. When a query runs longer than
   [`CUBEJS_DB_QUERY_TIMEOUT`][ref-env-query-timeout], Cube returns an error, but
   the query keeps running.
+- The MySQL driver doesn't stop queries whose rows it streams: queries that load
+  a pre-aggregation's rows from MySQL into Cube Store, queries that
+  [lambda pre-aggregations][ref-lambda] send to MySQL, and
+  [streamed SQL API queries][ref-sql-api-streaming]. Cube returns an error at the
+  timeout, but the query can keep running until it finishes. For streamed SQL API
+  queries, the timeout is
+  [`CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT`][ref-env-stream-idle-timeout].
+- The MySQL driver can't always stop a query sent through a proxy that shares
+  server connections between clients, or through an endpoint that balances
+  connections over several servers, such as an Aurora reader endpoint. To stop a
+  query, Cube opens a new connection and looks the query up by its connection ID,
+  and it may not find the query there. Cube still returns an error at
+  [`CUBEJS_DB_QUERY_TIMEOUT`][ref-env-query-timeout], but the query keeps running
+  until it finishes. To avoid this, connect Cube directly to a single server.
 - The Databricks, Microsoft Fabric and generic JDBC (`jdbc`) drivers stop a query
   after 10 minutes, whatever the value of `CUBEJS_DB_QUERY_TIMEOUT`. With a lower
   value, Cube returns an error at the timeout, but the query keeps running until
@@ -341,6 +355,9 @@ You can also write a new driver or improve an
 [ref-env-cubestore-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout
 [ref-cube-store-builds]: /admin/connect-to-data/data-sources/cube-store#pre-aggregation-build-strategies
 [ref-export-bucket]: /docs/pre-aggregations/using-pre-aggregations#export-bucket
+[ref-lambda]: /docs/pre-aggregations/lambda-pre-aggregations
+[ref-sql-api-streaming]: /reference/core-data-apis/sql-api#streaming
+[ref-env-stream-idle-timeout]: /reference/configuration/environment-variables#cubejs_db_query_stream_idle_timeout
 [ref-dependencies]: /admin#runtimes-and-dependencies
 [ref-postgres-form]: /admin/connect-to-data/data-sources/postgres#connection-form
 [ref-postgres-env]: /admin/connect-to-data/data-sources/postgres#environment-variables

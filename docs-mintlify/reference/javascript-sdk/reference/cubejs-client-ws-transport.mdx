@@ -19,7 +19,7 @@ npm install @cubejs-client/core @cubejs-client/ws-transport
 ## `WebSocketTransport`
 
 Create a transport and pass it to `cube` as the `transport` option. The
-transport sends the token, so you don't pass one to `cube`. In the example,
+transport sends the token, so pass a string token to it, not to `cube`. In the example,
 `CUBE_API_TOKEN` stands for your [API token][ref-auth]:
 
 ```javascript
@@ -49,9 +49,14 @@ await subscription.unsubscribe()
 
 | Option | Type | Description |
 | --- | --- | --- |
-| `apiUrl` | `string` | The WebSocket URL of the Cube API, such as `ws://localhost:4000/`, or `wss://` for an API served over HTTPS. Required. |
-| `authorization` | `string` | The [API token][ref-auth]. A connection with an invalid token gets `Not authorized` errors. |
-| `heartBeatInterval` | `number` | How often, in seconds, the transport checks the connection. If it receives no message for four intervals, it closes the connection. It opens a new one right away if a subscription is active, and otherwise on the next request. Default: `60`. |
+| `apiUrl` | `string` | The WebSocket URL of the Cube API, such as `ws://localhost:4000/`, or `wss://` for an API served over HTTPS. If you set [`web_sockets_base_path`][ref-base-path], end the URL with exactly that path, such as `ws://localhost:4000/websocket`. Required. |
+| `authorization` | `string` | The [API token][ref-auth]. Required, unless you pass a [token function][ref-core-cube] to `cube`. In development mode, any string works, unless your [`check_auth`][ref-check-auth] rejects it. |
+| `heartBeatInterval` | `number` | How often, in seconds, the transport [checks the connection](#heartbeatinterval). Use at least `3`, or more if you raise [`continueWaitTimeout`][ref-orchestrator-options]. Default: `60`. |
+
+The transport closes its connection when you set a new token, when you call `close`, and
+when the connection seems lost. If a subscription is active or a request is pending, it
+then [reconnects][ref-core-reconnect]. Otherwise, it opens a new connection on the next
+request.
 
 ### `authorization`
 
@@ -61,31 +66,64 @@ Set it to a new token, for example after the old one is refreshed:
 transport.authorization = newToken
 ```
 
-The transport closes its connection. It opens a new one with the new token right away if a subscription is active, and otherwise on the next request.
+The next connection uses the new token.
+
+### `heartBeatInterval`
+
+Set a shorter interval to notice a lost connection sooner. The transport closes a
+connection after four to five intervals without a message.
+
+Keep four intervals longer than `continueWaitTimeout` in
+[`orchestrator_options`][ref-orchestrator-options], which is 10 seconds by default.
+Otherwise, the transport can close a working connection during a slow query, because Cube
+can take that long to send its first message about it.
+
+The checks start once Cube accepts the token. To limit how long a `load` can stay
+pending, including that wait, pass `AbortSignal.timeout(ms)` as its
+[`signal`](#limitations).
+
+If the network is down, reconnecting takes longer, because the transport first waits for
+the old connection to close. In Node.js, this takes up to 30 seconds.
 
 ### `close`
 
-Closes the connection, for example when the user signs out. Unsubscribe from
-every subscription first: while a subscription is active, the transport opens a
-new connection right away. A request after `close` also opens a new connection.
+Closes the connection, for example when the user signs out. First, unsubscribe from
+every subscription, and let pending requests, such as a `load`, finish. Otherwise, the
+transport reconnects:
 
 ```javascript
 await subscription.unsubscribe()
-// Let the transport send the queued unsubscribe message (see Limitations)
-await new Promise((resolve) => setTimeout(resolve, 150))
 await transport.close()
 ```
 
+To drop a pending request instead of waiting for it, do one of these before you call
+`close`:
+
+- Abort the [`signal`](#limitations) you passed to the request.
+- If you passed a [callback][ref-core-cube-api] to the request, call `unsubscribe()` on
+  the object that the request returned.
+
 ## Limitations
 
-- `close` doesn't hold if you call it within about 100 ms of a request or an
-  `unsubscribe`: the transport opens a new connection to send the messages it
-  has queued. Wait for 150 ms after the last request before you call `close`,
-  as in the example above.
-
+- A [`signal`][ref-core-load-options] on a request requires
+  `@cubejs-client/ws-transport` v1.8.53 or later. Earlier versions fail the request with
+  status `400`.
+- If Cube rejects the token, requests sent while the transport connects fail with
+  `Not authorized`. Later requests and active subscriptions can get no response and no
+  error. Set [`authorization`](#authorization) to a valid token to resume them.
+- The TypeScript type of `cube` requires a token and `apiUrl`, even with a `transport`.
+  `cube` then ignores `apiUrl` and a string token, so pass empty strings:
+  `cube("", { apiUrl: "", transport })`.
 
 [ref-core-subscribe]: /reference/javascript-sdk/reference/cubejs-client-core#subscribe
+[ref-core-cube]: /reference/javascript-sdk/reference/cubejs-client-core#cube
+[ref-core-cube-api]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapi
+[ref-core-load-options]: /reference/javascript-sdk/reference/cubejs-client-core#loadmethodoptions
+[ref-core-reconnect]: /reference/javascript-sdk/reference/cubejs-client-core#requests-and-subscriptions
 [ref-react-usecubequery]: /reference/javascript-sdk/reference/cubejs-client-react#usecubequery
 [ref-real-time]: /recipes/core-data-api/real-time-data-fetch
 [ref-env-web-sockets]: /reference/configuration/environment-variables#cubejs_web_sockets
+[ref-base-path]: /reference/configuration/config#web_sockets_base_path
+[ref-check-auth]: /reference/configuration/config#check_auth
+[ref-orchestrator-options]: /reference/configuration/config#orchestrator_options
 [ref-auth]: /reference/core-data-apis/rest-api#authentication

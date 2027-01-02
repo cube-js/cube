@@ -136,6 +136,7 @@ use crate::queryplanner::optimizations::compare_intervals::CompareIntervalsRule;
 use crate::queryplanner::optimizations::is_not_distinct_from_join_keys::IsNotDistinctFromJoinKeysRule;
 use crate::queryplanner::query_executor::InlineTableProvider;
 use crate::queryplanner::{QueryPlannerImpl, StateTables};
+use crate::remotefs::local_disk::{resolved, LocalDisk};
 use crate::remotefs::{ExtendedRemoteFs, RemoteFs};
 use crate::sql::alter_table::TableAlteration;
 use crate::sql::branches::ReferenceStatement;
@@ -144,7 +145,7 @@ use crate::sql::{InlineTables, QueryResult};
 use crate::store::{ChunkDataStore, DataFrame};
 use crate::sys::process::renice_thread;
 use crate::table::{Row, TableValue};
-use crate::util::stack::poll_on_large_stack;
+use crate::util::stack::{on_large_stack, poll_on_large_stack};
 use crate::{metastore, CubeError};
 use async_trait::async_trait;
 use chrono::Utc;
@@ -155,7 +156,7 @@ use datafusion::catalog::{
     SchemaProvider,
 };
 use datafusion::common::tree_node::{TreeNode, TreeNodeRecursion};
-use datafusion::common::{Column, TableReference};
+use datafusion::common::{Column, DFSchemaRef, TableReference};
 use datafusion::datasource::{provider_as_source, source_as_provider, TableProvider};
 use datafusion::error::DataFusionError;
 use datafusion::execution::memory_pool::{
@@ -391,7 +392,16 @@ fn hosts_queries(config: &dyn ConfigObj) -> bool {
 
 /// The settings of the queries that run in this process.
 fn process_settings(config: &dyn ConfigObj) -> IcebergConfig {
-    let settings = config.iceberg_config().clone();
+    let mut settings = config.iceberg_config().clone();
+    let max_disk_space = config.max_disk_space_per_worker();
+    // Elsewhere, the files don't count.
+    let is_limited = settings
+        .spill_dir
+        .as_ref()
+        .is_none_or(|dir| resolved(dir).starts_with(resolved(config.data_dir())));
+    if config.evicts_local_files() && max_disk_space > 0 && is_limited {
+        settings.max_spill_size = settings.max_spill_size.min(max_disk_space as usize);
+    }
     if is_subprocess() {
         return settings.with_places(1);
     }
@@ -816,8 +826,7 @@ impl IcebergServiceImpl {
         let files = settings.file_cache.then(|| {
             Arc::new(FileCache::new(
                 files_directories(config.as_ref()),
-                config.data_dir().clone(),
-                Some(config.max_disk_space_per_worker()).filter(|size| *size > 0),
+                LocalDisk::new(config.as_ref()),
                 settings.file_cache_free_percent,
             ))
         });
@@ -1069,6 +1078,23 @@ impl IcebergServiceImpl {
                 state,
                 logical,
                 is_write,
+            })
+        })?;
+        task.await?.map_err(query_error)
+    }
+
+    /// The columns of the rows that the query returns. Until the plan is analyzed, a `UNION` has the
+    /// types of its first branch, even if that one has only a `NULL` for a column.
+    async fn stored_rows(&self, query: &PlannedQuery) -> Result<DFSchemaRef, CubeError> {
+        let engine = self.engine().await?;
+        let PlannedQuery { state, logical, .. } = query.clone();
+        let task = engine.runtime.spawn(async move {
+            on_large_stack(|| {
+                let options = state.config_options();
+                let analyzed = state
+                    .analyzer()
+                    .execute_and_check(logical, options, |_, _| {})?;
+                Ok::<_, DataFusionError>(analyzed.schema().clone())
             })
         })?;
         task.await?.map_err(query_error)
@@ -1443,10 +1469,14 @@ impl IcebergServiceImpl {
             Some(query) => Some(Box::pin(self.plan(Statement::Query(query), inline_tables)).await?),
             None => None,
         };
+        let rows = match &query {
+            Some(query) => Some(Box::pin(self.stored_rows(query)).await?),
+            None => None,
+        };
         let creation = ddl::table_creation(
             &statement,
             ident.name().to_string(),
-            query.as_ref().map(|q| q.logical.schema().as_arrow()),
+            rows.as_ref().map(|rows| rows.as_arrow()),
         )?;
         let created = if creation.location.is_some() {
             let namespace = ident.namespace().clone();
@@ -2619,9 +2649,9 @@ impl IcebergService for IcebergServiceImpl {
         // to one node.
         drop_order(&mut query);
         let planned = self.plan(Statement::Query(query), inline_tables).await?;
-        let rows = planned.logical.schema().as_arrow();
+        let rows = self.stored_rows(&planned).await?;
         Ok(NewTableQuery {
-            columns: table_columns(rows, self.config.allow_decimal128())?,
+            columns: table_columns(rows.as_arrow(), self.config.allow_decimal128())?,
             planned,
         })
     }
@@ -2864,6 +2894,28 @@ mod tests {
     use crate::iceberg::maintenance::tests::{append, new_table, with_metadata};
     use crate::sql::branches::ReferenceKind;
     use datafusion::physical_plan::empty::EmptyExec;
+
+    #[test]
+    fn files_of_queries_fit_into_the_limit_of_their_disk() {
+        let max_spill_size = |spill_dir: Option<&str>, evicts| {
+            let config = Config::test("files_of_queries_fit").update_config(|mut c| {
+                c.local_files_eviction = evicts;
+                c.max_disk_space_per_worker = 1000;
+                c.select_workers = Vec::new();
+                c.iceberg.max_spill_size = 5000;
+                c.iceberg.spill_dir = spill_dir.map(|dir| match dir {
+                    "inside" => c.data_dir.join("spill"),
+                    dir => dir.into(),
+                });
+                c
+            });
+            process_settings(config.config_obj().as_ref()).max_spill_size
+        };
+        assert_eq!(max_spill_size(None, true), 1000);
+        assert_eq!(max_spill_size(Some("inside"), true), 1000);
+        assert_eq!(max_spill_size(Some("/other/spill"), true), 5000);
+        assert_eq!(max_spill_size(None, false), 5000);
+    }
 
     #[test]
     fn queries_that_lost_their_process_stay_on_workers() {

@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.52](https://github.com/cube-js/cube/compare/v1.8.51...v1.8.52) (2027-01-02)
+
+**Note:** Version bump only for package @cubejs-backend/query-orchestrator
+
+## [1.8.51](https://github.com/cube-js/cube/compare/v1.8.50...v1.8.51) (2027-01-02)
+
+### Bug Fixes
+
+- **query-orchestrator:** Fix "Cannot destructure property 'byContent'" when partitions load concurrently ([#14977](https://github.com/cube-js/cube/issues/14977)) ([2da6fbe](https://github.com/cube-js/cube/commit/2da6fbe7c6e471368102a15a0b1d120b71fcdcab))
+
 ## [1.8.50](https://github.com/cube-js/cube/compare/v1.8.49...v1.8.50) (2026-12-29)
 
 **Note:** Version bump only for package @cubejs-backend/query-orchestrator

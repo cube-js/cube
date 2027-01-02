@@ -30,6 +30,7 @@ use crate::queryplanner::query_executor::{QueryExecutor, QueryExecutorImpl};
 use crate::queryplanner::{QueryPlanner, QueryPlannerImpl, StateTables};
 use crate::remotefs::cleanup::RemoteFsCleanup;
 use crate::remotefs::gcs::GCSRemoteFs;
+use crate::remotefs::local_disk::resolved;
 use crate::remotefs::minio::MINIORemoteFs;
 use crate::remotefs::queue::QueueRemoteFs;
 use crate::remotefs::s3::S3RemoteFs;
@@ -797,6 +798,14 @@ pub trait ConfigObj: DIService {
 
     fn max_disk_space(&self) -> u64;
     fn max_disk_space_per_worker(&self) -> u64;
+    /// Whether local copies of remote files are removed when `max_disk_space_per_worker` or the
+    /// end of the disk is near. The limit is then for what is on the disk, not for what is stored.
+    fn evicts_local_files(&self) -> bool;
+    /// Has the data directories of all tenants, which share one limit if local files are evicted.
+    /// For programs that embed Cube Store and run a process for each tenant on one node.
+    fn shared_data_dir(&self) -> Option<PathBuf>;
+    /// The remote storage, if it is a directory.
+    fn remote_dir(&self) -> Option<PathBuf>;
 
     fn disk_space_cache_duration_secs(&self) -> u64;
 
@@ -957,6 +966,8 @@ pub struct ConfigObjImpl {
     pub cachestore_snapshots_lifetime: u64,
     pub max_disk_space: u64,
     pub max_disk_space_per_worker: u64,
+    pub local_files_eviction: bool,
+    pub shared_data_dir: Option<PathBuf>,
     pub disk_space_cache_duration_secs: u64,
     pub disk_space_compute_lock_timeout_ms: u64,
     pub metastore_batch_rpc: bool,
@@ -1441,6 +1452,31 @@ impl ConfigObj for ConfigObjImpl {
 
     fn max_disk_space_per_worker(&self) -> u64 {
         self.max_disk_space_per_worker
+    }
+
+    fn evicts_local_files(&self) -> bool {
+        let has_remote = || match &self.store_provider {
+            FileStoreProvider::Local => false,
+            // If the data directory is there too, its files are no copies.
+            FileStoreProvider::Filesystem { remote_dir } => remote_dir
+                .as_ref()
+                .is_some_and(|remote| !resolved(&self.data_dir).starts_with(resolved(remote))),
+            FileStoreProvider::S3 { .. }
+            | FileStoreProvider::GCS { .. }
+            | FileStoreProvider::MINIO { .. } => true,
+        };
+        self.local_files_eviction && self.upload_to_remote && has_remote()
+    }
+
+    fn shared_data_dir(&self) -> Option<PathBuf> {
+        self.shared_data_dir.clone()
+    }
+
+    fn remote_dir(&self) -> Option<PathBuf> {
+        match &self.store_provider {
+            FileStoreProvider::Filesystem { remote_dir } => remote_dir.clone(),
+            _ => None,
+        }
     }
 
     fn disk_space_cache_duration_secs(&self) -> u64 {
@@ -2532,6 +2568,8 @@ impl Config {
                     * 1024
                     * 1024
                     * 1024,
+                local_files_eviction: env_bool("CUBESTORE_LOCAL_FILES_EVICTION", false),
+                shared_data_dir: None,
                 disk_space_cache_duration_secs: 300,
                 disk_space_compute_lock_timeout_ms: env_parse_duration(
                     "CUBESTORE_DISK_SPACE_LOCK_WAIT_MS",
@@ -2781,6 +2819,8 @@ impl Config {
                 cachestore_snapshots_lifetime: 3600,
                 max_disk_space: 0,
                 max_disk_space_per_worker: 0,
+                local_files_eviction: false,
+                shared_data_dir: None,
                 disk_space_cache_duration_secs: 0,
                 disk_space_compute_lock_timeout_ms: 1000,
                 metastore_batch_rpc: true,
@@ -3672,6 +3712,35 @@ pub fn is_router(c: &dyn ConfigObj) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_copies_of_remote_files_are_evicted() {
+        let evicts = |remote_dir: Option<&str>, upload_to_remote, local_files_eviction| {
+            let config = Config::test("only_copies_are_evicted").update_config(|mut c| {
+                c.data_dir = PathBuf::from("/cube/data");
+                c.store_provider = FileStoreProvider::Filesystem {
+                    remote_dir: remote_dir.map(PathBuf::from),
+                };
+                c.upload_to_remote = upload_to_remote;
+                c.local_files_eviction = local_files_eviction;
+                c
+            });
+            config.config_obj().evicts_local_files()
+        };
+        assert!(evicts(Some("/cube/remote"), true, true));
+        assert!(evicts(Some("/cube/data/remote"), true, true));
+        assert!(!evicts(Some("/cube/remote"), true, false));
+        assert!(!evicts(Some("/cube/remote"), false, true));
+        assert!(!evicts(None, true, true));
+        assert!(!evicts(Some("/cube/data"), true, true));
+        assert!(!evicts(Some("/cube"), true, true));
+        let local = Config::test("only_copies_are_evicted").update_config(|mut c| {
+            c.store_provider = FileStoreProvider::Local;
+            c.local_files_eviction = true;
+            c
+        });
+        assert!(!local.config_obj().evicts_local_files());
+    }
 
     #[test]
     fn repartition_strategy_from_str() {

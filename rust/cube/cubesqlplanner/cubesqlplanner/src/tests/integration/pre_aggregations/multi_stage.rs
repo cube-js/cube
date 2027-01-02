@@ -752,6 +752,19 @@ async fn test_multi_stage_union_combine_on_data_source_matches_join() {
 }
 
 #[test]
+fn test_ungrouped_query_is_not_served_by_rollup_of_multi_stage() {
+    // So Cube Store combines the branches of an ungrouped query only as a data source.
+    let yaml = "common/integration_multi_stage_value_types_pre_agg.yaml";
+    let ctx = TestContext::new_with_external_cubestore(MockSchema::from_yaml_file(yaml)).unwrap();
+    let served = |options| {
+        let sql = ctx.build_sql(&union_combine_query(options)).unwrap();
+        sql.contains("orders_by_status_size_day")
+    };
+    assert!(served(""));
+    assert!(!served("ungrouped: true"));
+}
+
+#[test]
 fn test_multi_stage_union_combine_switches_are_independent() {
     let yaml = "common/integration_multi_stage_value_types_pre_agg.yaml";
 

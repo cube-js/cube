@@ -1,5 +1,7 @@
 import { Storage } from '@google-cloud/storage';
 
+import { isMarkerFile } from './marker-files';
+
 export type GoogleStorageClientConfig = {
   credentials: any,
 };
@@ -39,7 +41,7 @@ export async function extractFilesFromGCS(
   const [files] = await bucket.getFiles({ prefix: `${tableName}/` });
 
   if (files.length) {
-    const csvFiles = await Promise.all(files.map(async (file) => {
+    const csvFiles = await Promise.all(files.filter((file) => !isMarkerFile(file.name)).map(async (file) => {
       const [url] = await file.getSignedUrl({
         action: 'read',
         expires: new Date(new Date().getTime() + 60 * 60 * 1000)

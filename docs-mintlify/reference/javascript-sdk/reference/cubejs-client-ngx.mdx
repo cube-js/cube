@@ -81,7 +81,7 @@ instead of a `Promise`:
 | Method | Emits |
 | --- | --- |
 | `load(query, options?)` | The [`ResultSet`][ref-core-resultset] of a [query][ref-query-format]. |
-| `meta(options?)` | The data model's metadata, with its cubes, views and members. The `options` don't include `onlyViews`. |
+| `meta(options?)` | The data model's metadata, with its cubes, views and members. |
 | `sql(query, options?)` | The SQL that Cube generates for the query. Call `sql()` on the value for the text. For an array of queries or a query with `compareDateRange`, the value is an array. |
 | `dryRun(query, options?)` | How Cube normalizes the query, without running it. |
 | `watch(query$, options?)` | A `ResultSet` each time `query$`, an `Observable` of queries, emits a query. See [Limitations](#limitations). |
@@ -183,8 +183,7 @@ As members change, the service adjusts the query and the chart type, like
   one for the new query.
 
 The service doesn't make these adjustments to a query you pass to `setQuery` or
-`deserialize`, but it forgets the last granularity and can drop part of the
-query's `order` (see [Limitations](#limitations)).
+`deserialize`, but it forgets the last granularity.
 
 After each change to a query that has a measure, dimension or time dimension,
 the service runs a dry run and updates the pivot configuration from the
@@ -192,16 +191,15 @@ response. To turn off the adjustments, the dry runs and the pivot configuration
 updates, call `disableHeuristics`.
 
 The module doesn't provide this service: add it to a component's `providers`,
-and pass it a `CubeClient` with `setCubeClient` once the client's `ready$` is
-`true`. Until you call `setCubeClient`, `chartType` and `pivotConfig` are
-`undefined`:
+and pass it a `CubeClient` with `setCubeClient`. Until you call `setCubeClient`,
+`chartType` and `pivotConfig` are `undefined`:
 
 ```typescript
 import { Component, inject, OnInit } from "@angular/core"
 import { isQueryPresent } from "@cubejs-client/core"
 import { CubeClient, QueryBuilderService } from "@cubejs-client/ngx"
 import { EMPTY } from "rxjs"
-import { catchError, filter, switchMap, take } from "rxjs/operators"
+import { catchError, switchMap } from "rxjs/operators"
 
 @Component({
   selector: "app-explorer",
@@ -213,9 +211,7 @@ export class ExplorerComponent implements OnInit {
   queryBuilder = inject(QueryBuilderService)
 
   constructor() {
-    this.cube.ready$
-      .pipe(filter(Boolean), take(1))
-      .subscribe(() => this.queryBuilder.setCubeClient(this.cube))
+    this.queryBuilder.setCubeClient(this.cube)
   }
 
   async ngOnInit() {
@@ -249,13 +245,14 @@ export class ExplorerComponent implements OnInit {
 
 | Member | Description |
 | --- | --- |
-| `setCubeClient(cubeClient)` | Starts the service with a `CubeClient`. If you call it before the client's `ready$` is `true`, `query` and `builderMeta` don't resolve until you call it again. |
+| `setCubeClient(cubeClient)` | Starts the service with a `CubeClient` and loads the metadata once the client's `ready$` is `true`. Call it again to retry a failed metadata request. The call replaces `chartType` and `pivotConfig`, so subscribe to their `subject` again. After the metadata has loaded, it can't switch to another data model (see [Limitations](#limitations)). |
 | `query` | A `Promise` of the [`Query`](#query) you change. |
 | `builderMeta` | A `Promise` of the [`BuilderMeta`](#buildermeta) with the members you can add. |
+| `metaError` | A `BehaviorSubject<Error \| null>` with the error of the last metadata request, or `null`. Until the metadata loads, `query` and `builderMeta` stay pending, so show this error to the user. The service retries when the `Observable` passed to `forRoot` emits a new config, or when you call `setCubeClient` again. |
 | `state` | A `BehaviorSubject` of `{ query, chartType, pivotConfig }` that emits after each change. Save it to restore the builder later. |
 | `deserialize(state)` | Restores a saved `state`. Returns a `Promise` that resolves when it's done. |
 | `chartType` | The chart type: `get()`, `set(chartType)`, and `subject` to subscribe to. One of `line`, `area`, `bar`, `number`, `table`, `pie`. Default: `line`. |
-| `pivotConfig` | The [pivot configuration][ref-core-pivotconfig]: `get()`, `set(pivotConfig)`, `moveItem(sourceIndex, destinationIndex, sourceAxis, destinationAxis)`, `setFillMissingDates(boolean)`, and `subject`. |
+| `pivotConfig` | The [pivot configuration][ref-core-pivotconfig]: `get()`, `set(pivotConfig)`, `moveItem(sourceIndex, destinationIndex, sourceAxis, destinationAxis)`, `setFillMissingDates(boolean)`, and `subject`. It starts as `null`, and `moveItem` throws until an adjustment, a successful dry run, `deserialize` or `set` gives it a value. If you call `disableHeuristics` before that, `set` a configuration with `x` and `y` before you call `moveItem`. |
 | `queryError` | A `BehaviorSubject<Error \| null>` with the error of the last dry run, or `null`. The next change to the query clears it. It isn't part of `state`. |
 | `disableHeuristics()`, `enableHeuristics()` | Turn off and on the adjustments to the query and the chart type, the dry runs and the pivot configuration updates. On by default. `enableHeuristics` takes effect from the next change to the query. |
 
@@ -267,13 +264,13 @@ The query the builder holds. Each field changes one part of it:
 | --- | --- |
 | `measures`, `dimensions`, `segments` | `add(name)`, `remove(nameOrIndex)`, `replace(name, newName)`, `set(names)`, and `asArray()` for the members with their metadata. |
 | `timeDimensions` | `add(name)` replaces the time dimensions with this one, without a granularity or a date range. `setGranularity(nameOrIndex, granularity)`, `setDateRange(nameOrIndex, dateRange)`, `updateTimeDimension(nameOrIndex, fields)`, `remove(name)`, `set(timeDimensions)`, `asArray()`, and `granularity`, the granularity of the first time dimension. |
-| `filters` | `add({ member, operator, values })`, `update(memberOrIndex, fields)`, `remove(memberOrIndex)`, `replace(member, newMember)`, `set(filters)`, `asArray()` (see [Limitations](#limitations)). |
-| `order` | `setMemberOrder(name, "asc" \| "desc" \| "none")`, `reorder(fromIndex, toIndex)` (see [Limitations](#limitations)), `set(order)` (see [Limitations](#limitations)), `of(name)`, `asObject()`, `asArray()`, and `orderMembers`, a `BehaviorSubject` of the members you can sort by. |
+| `filters` | `add({ member, operator, values })`, `update(memberOrIndex, fields)`, `remove(memberOrIndex)`, `replace(member, newMember)`, `set(filters)`, and `asArray()` for the filters with their members' metadata. An `and` or `or` filter in it is `{ and: [...] }` or `{ or: [...] }`, with the same metadata on the filters inside. To change a filter inside one, see [Limitations](#limitations). |
+| `order` | `setMemberOrder(name, "asc" \| "desc" \| "none")`, `reorder(fromIndex, toIndex)` to change the sort priority by the indexes in `orderMembers`, `set(order)`, `of(name)`, `asObject()`, `asArray()`, and `orderMembers`, a `BehaviorSubject` of the members you can sort by. For a time dimension, pass `setMemberOrder` and `of` the name without the granularity, such as `orders.created_at`. |
 
 The query itself has `setQuery(query)`, `setPartialQuery(fields)`,
 `setLimit(limit)`, `asCubeQuery()` for the query object to pass to
-`CubeClient.load`, `isPresent()` to check that it has a member to run, and
-`subject`, a `BehaviorSubject` of the query.
+`CubeClient.load`, `isPresent()` to check that it has a measure, dimension
+or time dimension, and `subject`, a `BehaviorSubject` of the query.
 
 ### `BuilderMeta`
 
@@ -287,25 +284,24 @@ The members a user can add to the query, from the data model's metadata:
 - `watch` doesn't cancel the load of a previous query, so a slow earlier result
   can arrive after a later one. One failed query also ends the stream. Use
   `switchMap` with `load` and `catchError`, as shown under [`CubeClient`](#api).
-- `QueryBuilderService` removes an `order` written as an array of pairs. From an
-  `order` object, it removes each key that isn't the name of a measure, dimension
-  or time dimension in the query, such as a name with a granularity. This can
-  change the priority of the other keys. Until the next change to the query,
-  `state` and the last value that `query.subject` emitted to you can still have
-  the original `order`. Pass an object with plain member names, such as
-  `{ "orders.created_at": "asc", "orders.count": "desc" }`.
 - Adding the first measure, or replacing the only one, removes
-  `compareDateRange` from the time dimension.
-- `order.reorder` alone doesn't change the sort priority in the query. To change
-  it, pass `order.set` an object with the members in the order you want. A later
-  `setMemberOrder` can reset the priority, so call `order.set` again after it.
-- `filters.asArray` throws a `TypeError` if the query has an `and` or `or`
-  filter, such as one passed to `setQuery`. To read the filters of such a query,
-  use `asCubeQuery().filters`.
-- If the request for the data model's metadata fails, the service's `query` and
-  `builderMeta` don't resolve. Call `setCubeClient` again to retry. The call
-  replaces `chartType` and `pivotConfig`, so subscribe to their `subject` again.
-
+  `compareDateRange` from the time dimension. Set it again after the change:
+  `timeDimensions.updateTimeDimension(0, { compareDateRange })`. Pass the index,
+  because the change can also replace the time dimension.
+- A query with only a time dimension fails until you set its granularity, although
+  `isPresent()` returns `true`.
+- `filters.update`, `filters.remove` and `filters.replace` don't find a member
+  inside an `and` or `or` filter. To change or remove a filter inside one, pass
+  `update` the index of the whole `and` or `or` filter and its new content under
+  the same key, such as `filters.update(0, { or: [...] })`. Take the current
+  content from `asCubeQuery().filters`, because the API rejects the metadata that
+  `asArray()` adds.
+- Once the metadata has loaded, `query` and `builderMeta` keep it, even after a
+  `setCubeClient` call or a new config from the `Observable` passed to `forRoot`.
+  To use another data model, create a new instance of the service.
+- Changing the granularity of a time dimension removes its sort if `order` names
+  it with the granularity, such as `orders.created_at.month`. Use the plain name,
+  `orders.created_at`, instead.
 
 [ref-core-cubeapi]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapi
 [ref-core-cubeapioptions]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapioptions

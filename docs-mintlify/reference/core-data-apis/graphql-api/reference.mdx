@@ -40,6 +40,9 @@ The type of a member's field depends on the member's type. A measure counts as
 | `time` | [`TimeDimension`](#timedimension) |
 | Any other | `String`, so a boolean is `"true"` or `"false"` |
 
+You can't select a measure of type `time`, or a `max` or `min` over a time column: see
+[Limitations][ref-limitations].
+
 ## `no_queries_available`
 
 This field replaces `cube` in the schema when there is nothing to query:
@@ -83,8 +86,8 @@ result:
 | Key | Schema | Description |
 | --- | --- | --- |
 | `AND` | [`[RootWhereInput!]`](#rootwhereinput) | Matches when every condition does |
-| `OR` | [`[RootWhereInput!]`](#rootwhereinput) | Matches when any condition does. Give each condition its own object: see [Limitations][ref-limitations] |
-| `<cubeName>` | [`CubeWhereInput`](#cubewhereinput) | Filters on one cube or view |
+| `OR` | [`[RootWhereInput!]`](#rootwhereinput) | Matches when any object in the list does. For several conditions in one object, see `OR` in [`CubeWhereInput`](#cubewhereinput) |
+| `<cubeName>` | [`CubeWhereInput`](#cubewhereinput) | Filters on one cube or view. Can fail if they include both measures and dimensions: see [Limitations][ref-limitations] |
 
 ## `RootOrderByInput`
 
@@ -104,7 +107,7 @@ result:
 | Key | Schema | Description |
 | --- | --- | --- |
 | `AND` | [`[CubeWhereInput!]`](#cubewhereinput) | Matches when every condition does |
-| `OR` | [`[CubeWhereInput!]`](#cubewhereinput) | Matches when any condition does. Give each condition its own object: see [Limitations][ref-limitations] |
+| `OR` | [`[CubeWhereInput!]`](#cubewhereinput) | Matches when any object in the list does. Conditions in one object have to match together. In Cube v1.8.51 and earlier, any one of them is enough: put them in `AND` instead |
 | `<cubeMember>` | [`Filter`](#filter) | Conditions on one measure or dimension |
 
 ## `CubeOrderByInput`
@@ -135,6 +138,9 @@ The filter type depends on the member's type, as in [`cube`](#cube):
 | `number` | [`FloatFilter`](#floatfilter) |
 | `time` | [`DateTimeFilter`](#datetimefilter) |
 | Any other | [`StringFilter`](#stringfilter) |
+
+You can't compare a `max` or `min` over a time column with a date: see
+[Limitations][ref-limitations].
 
 Each operator works as the [REST (JSON) API operator][ref-rest-operators] of the
 same name, except for these:

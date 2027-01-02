@@ -1,5 +1,6 @@
 use crate::config::ConfigObj;
 use crate::di_service;
+use crate::remotefs::local_disk::{is_touch_due, touch};
 use crate::remotefs::{
     CommonRemoteFsUtils, ExtendedRemoteFs, IcebergLocation, RemoteFile, RemoteFs,
 };
@@ -16,7 +17,9 @@ use smallvec::alloc::fmt::Formatter;
 use std::collections::HashSet;
 use std::fmt::Debug;
 use std::fs::Metadata;
+use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::SystemTime;
 use tokio::sync::{broadcast, watch, RwLock};
 
 pub struct QueueRemoteFs {
@@ -239,6 +242,7 @@ impl RemoteFs for QueueRemoteFs {
         if let Ok(local_path) = self.local_file(remote_path.clone()).await {
             let metadata = tokio::fs::metadata(&local_path).await;
             if metadata.is_ok() {
+                let used_at = metadata.as_ref().ok().and_then(|m| m.modified().ok());
                 if let Err(e) = QueueRemoteFs::check_file_size(
                     &remote_path,
                     expected_file_size,
@@ -249,7 +253,9 @@ impl RemoteFs for QueueRemoteFs {
                 {
                     return Err(e);
                 }
-                return Ok(local_path);
+                if self.keep_local(&local_path, used_at).await {
+                    return Ok(local_path);
+                }
             }
         }
         let mut receiver = self.result_sender.subscribe();
@@ -369,6 +375,22 @@ impl ExtendedRemoteFs for QueueRemoteFs {
 }
 
 impl QueueRemoteFs {
+    /// Notes that a local file is used. Returns false if it was removed to make room just before.
+    async fn keep_local(&self, local_path: &str, used_at: Option<SystemTime>) -> bool {
+        let is_noted = used_at.is_some_and(|used_at| !is_touch_due(used_at));
+        if is_noted || !self.config.evicts_local_files() {
+            return true;
+        }
+        let path = PathBuf::from(local_path);
+        let touched = cube_ext::spawn_blocking(move || touch(&path)).await;
+        touched
+            .unwrap_or_else(|e| Err(std::io::Error::other(e)))
+            .unwrap_or_else(|e| {
+                log::warn!("Can't note the use of {}: {}", local_path, e);
+                true
+            })
+    }
+
     async fn check_file_size(
         remote_path: &str,
         expected_file_size: Option<u64>,

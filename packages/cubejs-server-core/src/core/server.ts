@@ -577,7 +577,12 @@ export class CubejsServerCore {
     const currentSchemaVersion = this.options.schemaVersion && (() => this.options.schemaVersion(context));
 
     if (!compilerApi) {
-      compilerApi = this.createCompilerApi(
+      const preAggregationsSchema = await this.preAggregationsSchema(context);
+      const cubeStorePreAggregationsSchema = await this.cubeStorePreAggregationsSchema(context);
+
+      // Looked up again with no `await` before the `set` below: parallel first requests would
+      // otherwise each create an instance, and each of those compiles the model.
+      compilerApi = this.compilerCache.get(appId) ?? this.createCompilerApi(
         this.repositoryFactory(context),
         {
           dbType: async (dataSourceContext: DbTypeInternalContext) => {
@@ -592,8 +597,8 @@ export class CubejsServerCore {
           externalDialectClass: this.options.externalDialectFactory && this.options.externalDialectFactory(context),
           schemaVersion: currentSchemaVersion,
           contextToGroups: this.options.contextToGroups,
-          preAggregationsSchema: await this.preAggregationsSchema(context),
-          cubeStorePreAggregationsSchema: await this.cubeStorePreAggregationsSchema(context),
+          preAggregationsSchema,
+          cubeStorePreAggregationsSchema,
           context,
           allowJsDuplicatePropsInSchema: this.options.allowJsDuplicatePropsInSchema,
           allowNodeRequire: this.options.allowNodeRequire,
@@ -1094,7 +1099,7 @@ export class CubejsServerCore {
       return val instanceof CubeStoreDriver ? val.asDataSource() : <BaseDriver>val;
     } else {
       const { type, ...rest } = <DriverConfig>val;
-      const { url, host, port, user, password } = rest as Record<string, unknown>;
+      const { url, host, port, user, password, initSql } = rest as Record<string, unknown>;
       const preAggregations = context.preAggregations || false;
 
       if (
@@ -1102,7 +1107,7 @@ export class CubejsServerCore {
         !CubeStoreDriver.hasDataSourceConnection(assertDataSource(context.dataSource), preAggregations)
       ) {
         const driver = await cubeStoreDriver();
-        return driver instanceof CubeStoreDriver ? driver.asDataSource() : driver;
+        return driver instanceof CubeStoreDriver ? driver.asDataSource({ initSql: initSql as string | undefined }) : driver;
       }
 
       const opts = Object.keys(rest).length

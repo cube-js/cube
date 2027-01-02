@@ -65,12 +65,75 @@ describe('duckdb', () => {
     ]);
   });
 
+  test('drillDown on an empty date', async () => {
+    const resultSet = await client.load({
+      measures: ['Orders.count'],
+      timeDimensions: [{ dimension: 'Orders.shippedAt', granularity: 'month' }],
+    });
+    const pivotConfig = { fillMissingDates: false };
+    const { xValues } = resultSet.chartPivot(pivotConfig).find((row) => row.xValues[0] === null)!;
+
+    const response = await client.load(resultSet.drillDown({ xValues }, pivotConfig)!);
+    // All orders but the shipped one, whose amount is 600
+    expect(response.rawData().map((row) => Number(row['Orders.amount']))).toEqual([100, 200, 300, 500]);
+  });
+
   test('cubeSql passes a SQL API error to its callback', async () => {
     const error = await new Promise<Error | null>((resolve) => {
       client.cubeSql('SELECT nope FROM Orders', {}, (e) => resolve(e));
     });
 
     expect(error?.message).toContain('nope');
+  });
+
+  test('subscribe passes a token function error to its callback and tries again', async () => {
+    let calls = 0;
+    const flakyClient = cubejs(async () => {
+      calls += 1;
+      if (calls === 1) {
+        throw new Error('no token');
+      }
+      return DEFAULT_API_TOKEN;
+    }, { apiUrl: birdbox.configuration.apiUrl, pollInterval: 1 });
+
+    const results: [Error | null, unknown][] = [];
+    await new Promise<void>((resolve) => {
+      const subscription = flakyClient.subscribe({ measures: ['Orders.count'] }, {}, (error, resultSet) => {
+        results.push([error, resultSet?.rawData()[0]['Orders.count']]);
+        if (results.length === 2) {
+          subscription.unsubscribe();
+          resolve();
+        }
+      });
+    });
+
+    expect(results[0][0]?.message).toBe('no token');
+    expect(results[1]).toEqual([null, '5']);
+  });
+
+  test('aborting the signal of a subscription stops it', async () => {
+    const pollInterval = 1;
+    const pollingClient = cubejs(async () => DEFAULT_API_TOKEN, {
+      apiUrl: birdbox.configuration.apiUrl,
+      pollInterval,
+    });
+    const controller = new AbortController();
+
+    const errors: string[] = [];
+    await new Promise<void>((resolve) => {
+      pollingClient.subscribe({ measures: ['Orders.count'] }, { signal: controller.signal }, (error) => {
+        if (error) {
+          errors.push(error.message);
+        } else {
+          resolve();
+        }
+      });
+    });
+    controller.abort();
+    // Long enough for three more polls
+    await new Promise((resolve) => setTimeout(resolve, pollInterval * 3500));
+
+    expect(errors).toEqual(['aborted']);
   });
 
   test('numeric measure filter - uses CAST', async () => {
@@ -540,8 +603,6 @@ describe('duckdb', () => {
     expect(response.rawData()[0]['Orders.count']).toBe('5');
   });
 
-  // We can't effectively test notSet with the current schema since all records have dates
-  // This test is more for API completeness
   test('time dimension filter - notSet operator', async () => {
     // This test verifies that the notSet operator works correctly
     const response = await client.load({
@@ -550,14 +611,14 @@ describe('duckdb', () => {
       ],
       filters: [
         {
-          member: 'Orders.createdAt',
+          member: 'Orders.shippedAt',
           operator: 'notSet'
         }
       ]
     });
 
-    // No orders have createdAt as null
-    expect(response.rawData()[0]['Orders.count']).toBe('0');
+    // 4 of the 5 orders aren't shipped
+    expect(response.rawData()[0]['Orders.count']).toBe('4');
   });
 
   test('time dimension filter - equals operator', async () => {
@@ -630,6 +691,22 @@ describe('duckdb', () => {
 
     // 4 of the 5 orders are on 2020-01-02 or later
     expect(response.rawData()[0]['Orders.count']).toBe('4');
+  });
+
+  test('fillMissingDates keeps the values with a custom granularity in weeks', async () => {
+    const resultSet = await client.load({
+      measures: ['Orders.count'],
+      timeDimensions: [{
+        dimension: 'Orders.createdAt',
+        granularity: 'oneWeek',
+        dateRange: ['2020-01-01', '2020-01-12'],
+      }],
+    });
+
+    expect(resultSet.chartPivot().map((row) => [row.x, row['Orders.count']])).toEqual([
+      ['2019-12-30T00:00:00.000', 5],
+      ['2020-01-06T00:00:00.000', 0],
+    ]);
   });
 
   test('custom time granularity with origin', async () => {
@@ -705,6 +782,15 @@ describe('duckdb', () => {
   });
 
   test.each([
+    ['the where of a cube', 'cube { orders(where: { OR: [{ status: { equals: "new" }, amount: { gte: 200, lte: 500 } }] }) { count } }'],
+    ['the where of cube', 'cube(where: { OR: [{ orders: { status: { equals: "new" }, amount: { gte: 200, lte: 500 } } }] }) { orders { count } }'],
+  ])('GraphQL matches all conditions in one object of OR in %s', async (_name, query) => {
+    const result = await graphqlRequest(birdbox, DEFAULT_API_TOKEN, `{ ${query} }`);
+    expect(result.errors).toBeUndefined();
+    expect(result.data.cube).toEqual([{ orders: { count: 1 } }]);
+  });
+
+  test.each([
     ['@include(if: true)', true],
     ['@include(if: false)', false],
     ['@skip(if: true)', false],
@@ -725,5 +811,44 @@ describe('duckdb', () => {
     ] : [
       { orders: { count: 3 } },
     ]);
+  });
+
+  test.each([
+    '@include(if: false)',
+    '@skip(if: true)',
+  ])('GraphQL %s on every field of a cube', async (directive) => {
+    const result = await graphqlRequest(birdbox, DEFAULT_API_TOKEN, `{
+      cube {
+        orders { count }
+        customers { city ${directive} }
+      }
+    }`);
+    expect(result.errors).toBeUndefined();
+    expect(result.data.cube).toEqual([{ orders: { count: 5 }, customers: {} }]);
+  });
+
+  test('cache inside the query object', async () => {
+    const query = { dimensions: ['RandomValue.value'] };
+    const load = async (cache?: 'no-cache' | 'stale-if-slow') => {
+      const resultSet = await client.load({ ...query, ...(cache && { cache }) });
+      return resultSet.rawData()[0]['RandomValue.value'];
+    };
+
+    const cached = await load();
+    expect(await load()).toBe(cached);
+    expect(await load('stale-if-slow')).toBe(cached);
+    expect(await load('no-cache')).not.toBe(cached);
+  });
+
+  test('GraphQL cache argument', async () => {
+    const load = async (args: string) => {
+      const result = await graphqlRequest(birdbox, DEFAULT_API_TOKEN, `{ cube${args} { randomValue { value } } }`);
+      expect(result.errors).toBeUndefined();
+      return result.data.cube[0].randomValue.value;
+    };
+
+    const cached = await load('');
+    expect(await load('')).toBe(cached);
+    expect(await load('(cache: "no-cache")')).not.toBe(cached);
   });
 });

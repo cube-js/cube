@@ -1,8 +1,9 @@
 //! Parts of the files of Iceberg tables on the local disk. Files of a table never change, so a part
-//! is good for as long as it is kept. Partitions of Cube Store share the disk space limit of the
-//! node and are never removed for these.
+//! is good for as long as it is kept. They share the disk space limit of the node with everything
+//! else that it has on its disk, and are the first to go.
 
 use crate::app_metrics;
+use crate::remotefs::local_disk::{disk_space, DiskSpace, LocalDisk, ICEBERG_FILES_DIR};
 use crate::util::metrics;
 use bytes::{Bytes, BytesMut};
 use datafusion::physical_plan::metrics::{Count, ExecutionPlanMetricsSet, MetricBuilder};
@@ -25,7 +26,7 @@ use tokio::sync::{OnceCell, OwnedSemaphorePermit, Semaphore};
 use tokio::task::spawn_blocking;
 use tokio_util::sync::CancellationToken;
 
-pub const DIRECTORY: &str = "iceberg-files";
+pub const DIRECTORY: &str = ICEBERG_FILES_DIR;
 const LOCK: &str = "lock";
 
 /// Files are kept in parts of this size, which start at its multiples.
@@ -43,6 +44,8 @@ const MAX_RANGE: u64 = 1 << 30;
 /// Requests for the parts that one read lacks.
 const CONCURRENT_REQUESTS: usize = 8;
 const MAINTENANCE_INTERVAL: Duration = Duration::from_secs(60);
+/// How often the other files of the node are measured, if there is a limit.
+const MEASURE_INTERVAL: Duration = Duration::from_secs(10);
 /// Queries over kept files can fill the disk fast when they spill.
 const DISK_CHECK_INTERVAL: Duration = Duration::from_secs(1);
 /// Queries wait this long for the list of kept files after a restart, and only once.
@@ -59,14 +62,15 @@ pub struct FileCache {
     /// One for each process of the node that can read files at the same time. A process takes the
     /// first one that is free.
     directories: Vec<PathBuf>,
-    /// Has the partitions of Cube Store.
-    partitions_directory: PathBuf,
-    /// Disk space for partitions and kept files together.
-    max_size: Option<u64>,
+    /// Everything that the node has on its disk.
+    local_disk: LocalDisk,
     /// Part of the disk that stays free for partitions and for queries that spill.
     free_percent: u64,
     disk_space: fn(&Path) -> std::io::Result<DiskSpace>,
-    partitions_size: AtomicU64,
+    /// Bytes of partitions, temporary files and everything else that isn't kept here.
+    others_size: AtomicU64,
+    /// Directories like these, of other tenants that share the limit.
+    other_directories: Mutex<Vec<PathBuf>>,
     /// Empty while the directory can't be used.
     opened: OnceCell<Opened>,
     /// Whether the last attempt to open the directory failed.
@@ -82,19 +86,6 @@ pub struct FileCache {
     pending: Arc<Semaphore>,
     /// Parts on their way to the disk, so that they can be read before they get there.
     writing: Mutex<HashMap<Key, (u64, Bytes)>>,
-}
-
-struct DiskSpace {
-    total: u64,
-    available: u64,
-}
-
-fn disk_space(path: &Path) -> std::io::Result<DiskSpace> {
-    let stats = fs4::statvfs(path)?;
-    Ok(DiskSpace {
-        total: stats.total_space(),
-        available: stats.available_space(),
-    })
 }
 
 struct Opened {
@@ -156,19 +147,14 @@ impl std::fmt::Debug for FileCache {
 
 impl FileCache {
     /// Nothing is read or written until the first use.
-    pub fn new(
-        directories: Vec<PathBuf>,
-        partitions_directory: PathBuf,
-        max_size: Option<u64>,
-        free_percent: u64,
-    ) -> Self {
+    pub fn new(directories: Vec<PathBuf>, local_disk: LocalDisk, free_percent: u64) -> Self {
         Self {
             directories,
-            partitions_directory,
-            max_size,
+            local_disk,
             free_percent,
             disk_space,
-            partitions_size: AtomicU64::new(0),
+            others_size: AtomicU64::new(0),
+            other_directories: Mutex::default(),
             opened: OnceCell::new(),
             failed: AtomicBool::new(false),
             opens_slowly: AtomicBool::new(false),
@@ -258,7 +244,7 @@ impl FileCache {
             Err(TryLockError::WouldBlock) => return Ok(None),
             Err(TryLockError::Error(e)) => return Err(e),
         }
-        self.measure_partitions()?;
+        self.measure_others()?;
         let name = directory.file_name().unwrap_or_default().to_string_lossy();
         let opened = Opened {
             tags: vec![metrics::format_tag("directory", &name)],
@@ -274,31 +260,28 @@ impl FileCache {
         self.directories.iter().any(|directory| directory.exists())
     }
 
-    /// Partitions and chunks, by what is on the disk of this node now.
-    fn measure_partitions(&self) -> std::io::Result<()> {
-        let mut size = 0;
-        for entry in std::fs::read_dir(&self.partitions_directory)? {
-            // Other tasks delete files at the same time.
-            let Ok(entry) = entry else { continue };
-            if Path::new(&entry.file_name())
-                .extension()
-                .is_some_and(|e| e == "parquet")
-            {
-                size += entry.metadata().map_or(0, |m| m.len());
-            }
+    /// What is on the disk of this node now. Skipped if nothing needs it.
+    fn measure_others(&self) -> std::io::Result<()> {
+        if self.local_disk.is_measured() {
+            let usage = self.local_disk.usage()?;
+            self.others_size.store(usage.size, Ordering::Relaxed);
+            let mut others = usage.iceberg_directories;
+            others.retain(|directory| directory.parent() != Some(self.local_disk.data_dir()));
+            *self.other_directories.lock() = others;
         }
-        self.partitions_size.store(size, Ordering::Relaxed);
         Ok(())
     }
 
     /// Bytes that kept files may take in one directory, if they take `size` now.
     fn budget(&self, directory: &Path, size: u64) -> u64 {
-        let partitions = self.partitions_size.load(Ordering::Relaxed);
+        let others = self.others_size.load(Ordering::Relaxed);
         let by_limit = self
-            .max_size
-            .map_or(u64::MAX, |max| max.saturating_sub(partitions));
+            .local_disk
+            .max_size()
+            .map_or(u64::MAX, |max| max.saturating_sub(others));
         // Others can fill theirs at the same time. Those that no process has used yet take nothing.
-        let used = self.directories.iter().filter(|d| d.exists()).count();
+        let used = self.directories.iter().filter(|d| d.exists()).count()
+            + self.other_directories.lock().len();
         let by_limit = by_limit / used.max(1) as u64;
         let by_disk = match (self.disk_space)(directory) {
             Ok(disk) => {
@@ -531,14 +514,18 @@ impl FileCache {
         Ok(content)
     }
 
-    /// Makes room for partitions, and for others that fill the disk, such as queries that spill.
+    /// Makes room for everything else that the node has on its disk, and for others that fill it.
     /// Runs until `stop_token` is cancelled.
     pub async fn maintain(self: &Arc<Self>, stop_token: CancellationToken) {
+        let mut maintained_at: Option<Instant> = None;
         let mut measured_at: Option<Instant> = None;
         loop {
-            let measure = measured_at.is_none_or(|at| at.elapsed() >= MAINTENANCE_INTERVAL);
+            let measure = measured_at.is_none_or(|at| at.elapsed() >= MEASURE_INTERVAL);
             if measure {
                 measured_at = Some(Instant::now());
+            }
+            if maintained_at.is_none_or(|at| at.elapsed() >= MAINTENANCE_INTERVAL) {
+                maintained_at = Some(Instant::now());
                 self.write_failed.store(false, Ordering::Relaxed);
                 // Nodes that never read an Iceberg table have no such directory.
                 if self.failed.load(Ordering::Relaxed) || self.is_used() {
@@ -549,7 +536,7 @@ impl FileCache {
                 let this = self.clone();
                 let maintained = spawn_blocking(move || {
                     let measured = match measure {
-                        true => this.measure_partitions(),
+                        true => this.measure_others(),
                         false => Ok(()),
                     };
                     if let Some(opened) = this.opened.get() {
@@ -559,7 +546,7 @@ impl FileCache {
                 });
                 match maintained.await {
                     Ok(Ok(())) => {}
-                    Ok(Err(e)) => log::error!("Can't measure the partitions on disk: {}", e),
+                    Ok(Err(e)) => log::error!("Can't measure the files on disk: {}", e),
                     Err(e) => log::error!("Can't make room for partitions: {}", e),
                 }
             }
@@ -570,8 +557,8 @@ impl FileCache {
         }
     }
 
-    /// Does the same in the directories that no process uses now. Those that do can stop at any
-    /// time, and start again when a query needs them.
+    /// Does the same in the directories that no process uses now, those of other tenants included.
+    /// Those that do can stop at any time, and start again when a query needs them.
     pub async fn maintain_unused(self: &Arc<Self>, stop_token: CancellationToken) {
         let mut maintained_at: Option<Instant> = None;
         // Others fill the disk if it isn't enough to remove kept files.
@@ -587,7 +574,9 @@ impl FileCache {
                     if !is_time && !this.is_disk_full() {
                         return true;
                     }
-                    for directory in this.directories.iter().filter(|d| d.exists()) {
+                    let others = this.other_directories.lock().clone();
+                    let directories = this.directories.iter().chain(&others);
+                    for directory in directories.filter(|d| d.exists()) {
                         // Makes room, and closes it again.
                         if let Err(e) = this.open_directory(directory) {
                             log::error!("Can't make room in {}: {}", directory.display(), e);
@@ -1019,7 +1008,7 @@ mod tests {
 
     fn cache(dir: &Path, max_size: Option<u64>) -> Arc<FileCache> {
         let files = dir.join(DIRECTORY);
-        Arc::new(FileCache::new(vec![files], dir.to_path_buf(), max_size, 0))
+        Arc::new(FileCache::new(vec![files], LocalDisk::of(dir, max_size), 0))
     }
 
     fn size_on_disk(cache: &FileCache) -> u64 {
@@ -1131,7 +1120,7 @@ mod tests {
         static OPENING: Mutex<()> = Mutex::new(());
         let dir = tempfile::tempdir().unwrap();
         let files = dir.path().join(DIRECTORY);
-        let mut cache = FileCache::new(vec![files], dir.path().to_path_buf(), None, 0);
+        let mut cache = FileCache::new(vec![files], LocalDisk::of(dir.path(), None), 0);
         cache.disk_space = |path| {
             let _opening = OPENING.lock();
             disk_space(path)
@@ -1330,6 +1319,16 @@ mod tests {
         assert!(read("c").await);
         assert_eq!((cache.size(), size_on_disk(&cache)), (0, 0));
         assert!(partition.exists() && chunk.exists());
+
+        // Temporary files of queries count too.
+        std::fs::remove_file(&chunk).unwrap();
+        maintain().await;
+        assert!(read("c").await && !read("c").await);
+        let spilled = dir.path().join("iceberg-spill/cubestore-iceberg-1");
+        std::fs::create_dir_all(&spilled).unwrap();
+        std::fs::write(spilled.join("1"), vec![0; 2 * MB as usize]).unwrap();
+        maintain().await;
+        assert_eq!(size_on_disk(&cache), 0);
     }
 
     #[tokio::test]
@@ -1349,8 +1348,8 @@ mod tests {
         let remote = Remote::new(MB);
         let open = |free_percent| {
             let files = dir.path().join(DIRECTORY);
-            let partitions = dir.path().to_path_buf();
-            Arc::new(FileCache::new(vec![files], partitions, None, free_percent))
+            let disk = LocalDisk::of(dir.path(), None);
+            Arc::new(FileCache::new(vec![files], disk, free_percent))
         };
         let first = open(0);
         remote.check(&remote.open(&first, SCOPE, "a"), 0..MB).await;
@@ -1379,7 +1378,7 @@ mod tests {
         static AVAILABLE: AtomicU64 = AtomicU64::new(100 * MB);
         let dir = tempfile::tempdir().unwrap();
         let files = dir.path().join(DIRECTORY);
-        let mut cache = FileCache::new(vec![files], dir.path().to_path_buf(), None, 10);
+        let mut cache = FileCache::new(vec![files], LocalDisk::of(dir.path(), None), 10);
         cache.disk_space = |_| {
             Ok(DiskSpace {
                 total: 100 * MB,
@@ -1493,10 +1492,11 @@ mod tests {
     async fn processes_have_directories_of_their_own() {
         let dir = tempfile::tempdir().unwrap();
         let remote = Remote::new(MB);
+        let names = [DIRECTORY, "iceberg-files-2"];
         let cache = || {
-            let files = ["1", "2"].map(|name| dir.path().join(name)).to_vec();
-            let max_size = Some(4 * MB + 1000);
-            Arc::new(FileCache::new(files, dir.path().to_path_buf(), max_size, 0))
+            let files = names.map(|name| dir.path().join(name)).to_vec();
+            let disk = LocalDisk::of(dir.path(), Some(4 * MB + 1000));
+            Arc::new(FileCache::new(files, disk, 0))
         };
         let (first, second) = (cache(), cache());
         // The first has all of the space until another process needs some.
@@ -1523,12 +1523,15 @@ mod tests {
             let opened = find_entries(&dir.path().join(name)).unwrap();
             opened.size
         };
-        assert_eq!(size("1"), 0);
-        assert_eq!(size("2"), 2 * (MB + CHECKSUM_SIZE as u64));
+        assert_eq!(size(names[0]), 0);
+        assert_eq!(size(names[1]), 2 * (MB + CHECKSUM_SIZE as u64));
 
         let next = cache();
         remote.check(&remote.open(&next, SCOPE, "a"), 0..MB).await;
-        assert_eq!(next.opened.get().unwrap().directory, dir.path().join("1"));
+        assert_eq!(
+            next.opened.get().unwrap().directory,
+            dir.path().join(names[0])
+        );
     }
 
     #[tokio::test]

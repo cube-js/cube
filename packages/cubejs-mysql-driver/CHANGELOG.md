@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.52](https://github.com/cube-js/cube/compare/v1.8.51...v1.8.52) (2027-01-02)
+
+### Bug Fixes
+
+- **mysql-driver:** Stop a query in MySQL when it times out or is cancelled ([#15058](https://github.com/cube-js/cube/issues/15058)) ([cf12d88](https://github.com/cube-js/cube/commit/cf12d88958a5ac1bcaabb4c574cf69506502d435))
+
+## [1.8.51](https://github.com/cube-js/cube/compare/v1.8.50...v1.8.51) (2027-01-02)
+
+**Note:** Version bump only for package @cubejs-backend/mysql-driver
+
 ## [1.8.50](https://github.com/cube-js/cube/compare/v1.8.49...v1.8.50) (2026-12-29)
 
 **Note:** Version bump only for package @cubejs-backend/mysql-driver

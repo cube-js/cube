@@ -1,6 +1,8 @@
 import { pipeline, Writable } from 'stream';
 import { createGzip } from 'zlib';
+import { createHash, randomUUID } from 'crypto';
 import { createReadStream, createWriteStream } from 'fs';
+import { resolve as resolvePath } from 'path';
 import { unlink } from 'fs-extra';
 import tempy from 'tempy';
 import csvWriter from 'csv-write-stream';
@@ -31,6 +33,7 @@ import {
 import { AsyncDebounce, escapeStringMySql, formatCubeStore, formatPostgres, getEnv, isVersionGte } from '@cubejs-backend/shared';
 import fetch from 'node-fetch';
 
+import { projectFiles, redactUrls, replaceProjectFiles, splitStatements, tableCreatedIfNotExists } from './initSql';
 import { ConnectionConfig } from './types';
 import { QueryParameter, ServerRequirement, WebSocketConnection, WebSocketQueryOptions } from './WebSocketConnection';
 import { QueryResultFormat, SqlDialect } from '../codegen';
@@ -188,6 +191,11 @@ type DataSourceOptions = {
   preAggregations?: boolean,
   maxPoolSize?: number,
   testConnectionTimeout?: number,
+  /**
+   * Statements that run before the first query of the data source, such as `CREATE TABLE IF NOT
+   * EXISTS`. `LOCATION 'file://data/orders.csv'` loads a file of the project.
+   */
+  initSql?: string,
 };
 
 type CubeStoreQueryOptions = QueryOptions & {
@@ -196,6 +204,8 @@ type CubeStoreQueryOptions = QueryOptions & {
   /** Dialect `query` is written in, the one of the driver by default. `Postgres` needs a Cube Store that supports it. */
   dialect?: SqlDialect,
   requirement?: ServerRequirement,
+  /** Runs the query without waiting for `initSql`. */
+  skipInit?: boolean,
 };
 
 export class CubeStoreDriver extends BaseDriver implements DriverInterface {
@@ -211,6 +221,17 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
   /** Dialect of queries that don't name one: `Postgres` for a data source, `Legacy` for pre-aggregations. */
   protected readonly dialect: SqlDialect;
 
+  /** Only runs for a data source. */
+  protected readonly initSql?: string;
+
+  protected initialized?: Promise<void>;
+
+  /**
+   * Keeps uploads of `initSql` apart from those of other instances that load the same file at the
+   * same time: each import deletes its upload.
+   */
+  protected readonly initUploadId: string = randomUUID();
+
   /**
    * Whether the env variables of a data source point it to a Cube Store of its own, other than
    * the one that keeps pre-aggregations. The type is checked, as `driverFactory` can return this
@@ -225,8 +246,9 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
   public constructor(options?: Partial<ConnectionConfig> & DataSourceOptions) {
     super({ testConnectionTimeout: options?.testConnectionTimeout });
 
-    const { dataSource, preAggregations } = options ?? {};
-    const config: Partial<ConnectionConfig> = { ...options };
+    const { initSql, ...connectionOptions } = options ?? {};
+    const { dataSource, preAggregations } = connectionOptions;
+    const config: Partial<ConnectionConfig> = connectionOptions;
 
     if (
       dataSource && !config.url && !config.host &&
@@ -252,14 +274,96 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
     this.baseUrl = (this.config.url || `ws://${this.config.host}:${this.config.port}/`).replace(/\/ws$/, '/').replace(/\/$/, '');
     this.connection = new WebSocketConnection(`${this.baseUrl}/ws`);
     this.dialect = dataSource ? SqlDialect.Postgres : SqlDialect.Legacy;
+    this.initSql = initSql;
   }
 
   /**
    * This driver as the one of a data source, over the same connection. A view of it rather than a
    * new driver, so that it keeps what a subclass overrides.
    */
-  public asDataSource(): CubeStoreDriver {
-    return this.dialect === SqlDialect.Postgres ? this : Object.create(this, { dialect: { value: SqlDialect.Postgres } });
+  public asDataSource({ initSql = this.initSql }: Pick<DataSourceOptions, 'initSql'> = {}): CubeStoreDriver {
+    return this.dialect === SqlDialect.Postgres ? this : Object.create(this, {
+      dialect: { value: SqlDialect.Postgres },
+      initSql: { value: initSql },
+      initialized: { value: undefined, writable: true },
+      initUploadId: { value: randomUUID() },
+    });
+  }
+
+  /**
+   * Runs `initSql` once. After a failure, the next query tries again.
+   */
+  protected async initialize(): Promise<void> {
+    if (!this.initSql || this.dialect !== SqlDialect.Postgres) {
+      return;
+    }
+    this.initialized ??= this.runInitSql(this.initSql).catch(e => {
+      this.initialized = undefined;
+      throw e;
+    });
+    await this.initialized;
+  }
+
+  protected async runInitSql(initSql: string): Promise<void> {
+    for (const [i, statement] of splitStatements(initSql).entries()) {
+      try {
+        await this.runInitStatement(statement);
+      } catch (e: any) {
+        // Whoever runs a query gets this error, and the statement may have credentials
+        throw new Error(`Statement ${i + 1} of initSql failed: ${redactUrls(String(e.message ?? e), statement)}`);
+      }
+    }
+  }
+
+  protected async runInitStatement(statement: string): Promise<void> {
+    const created = tableCreatedIfNotExists(statement);
+
+    // Saves the upload of its files. A table is listed only once it has all rows.
+    if (created) {
+      const [existing] = await this.query(
+        'SELECT table_name FROM information_schema.tables WHERE table_schema = $1 AND table_name = $2',
+        [created.schema, created.table],
+        { skipInit: true }
+      );
+      if (existing) {
+        return;
+      }
+    }
+
+    const uploads = new Map<string, string>();
+
+    for (const path of projectFiles(statement)) {
+      uploads.set(path, await this.initFileName(statement, path));
+    }
+
+    for (const [path, fileName] of uploads) {
+      await this.uploadTempFile(fileName, resolvePath(path));
+    }
+
+    await this.query(
+      replaceProjectFiles(statement, path => `temp://${uploads.get(path)}`),
+      [],
+      { skipInit: true }
+    );
+  }
+
+  /**
+   * The same for the same content in this instance, so that retries of a statement that fails
+   * replace its upload: Cube Store deletes uploads only after an import.
+   */
+  protected async initFileName(statement: string, path: string): Promise<string> {
+    const hash = createHash('sha256').update(JSON.stringify([this.initUploadId, statement, path]));
+
+    try {
+      for await (const chunk of createReadStream(resolvePath(path))) {
+        hash.update(chunk);
+      }
+    } catch {
+      throw new Error(`Can't read the file ${path}`);
+    }
+
+    // Cube Store tells compressed files by the name
+    return `${hash.digest('hex')}.csv${path.endsWith('.gz') ? '.gz' : ''}`;
   }
 
   public async hasCapability(capability: CubeStoreCapability): Promise<boolean> {
@@ -269,7 +373,8 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
   }
 
   public async testConnection() {
-    await this.query('SELECT 1', []);
+    // Nothing could be queried or fixed in a deployment that isn't ready because of its `initSql`
+    await this.query('SELECT 1', [], { skipInit: true });
   }
 
   public async query<R = any>(query: string, values?: any[], options?: CubeStoreQueryOptions): Promise<R[]> {
@@ -310,8 +415,13 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
       sendParameters = this.dialect === SqlDialect.Postgres,
       responseFormat,
       requirement,
+      skipInit,
       ...queryTracingObj
     } = options ?? {};
+
+    if (!skipInit) {
+      await this.initialize();
+    }
 
     if (!sendParameters) {
       const format = dialect === SqlDialect.Postgres ? formatPostgres : formatCubeStore;
@@ -703,6 +813,9 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
       return false;
     }
 
+    // This driver runs the query, so the source doesn't get to do it
+    await source.initialize();
+
     const { indexes, aggregations } = this.indexOptions(externalOptions);
     // The query is in the dialect of the data source, whose parameters may be numbered. All
     // dialects have double quotes.
@@ -830,6 +943,18 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
     return this.createTableWithOptions(table, columns, options, queryTracingObj);
   }
 
+  protected async uploadTempFile(fileName: string, path: string): Promise<void> {
+    const res = await fetch(`${this.baseUrl.replace(/^ws/, 'http')}/upload-temp-file?name=${fileName}`, {
+      method: 'POST',
+      body: createReadStream(path),
+    });
+
+    if (res.status !== 200) {
+      const error = await res.json();
+      throw new Error(`Error during upload of ${fileName}: ${error.error}`);
+    }
+  }
+
   private async importStream(columns: Column[], tableData: StreamTableData, table: string, indexes: string, aggregations: string, queryTracingObj?: any) {
     if (!columns || columns.length === 0) {
       throw new Error('Unable to import (as stream) in Cube Store: empty columns. Most probably, introspection has failed.');
@@ -848,7 +973,6 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
         aggregations
       };
 
-      const { baseUrl } = this;
       let fileCounter = 0;
 
       const getFileStream = () => {
@@ -864,16 +988,7 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
               }
 
               const fileName = `${table}-${fileCounter++}.csv.gz`;
-              filePromises.push(fetch(`${baseUrl.replace(/^ws/, 'http')}/upload-temp-file?name=${fileName}`, {
-                method: 'POST',
-                body: createReadStream(tempFile),
-              }).then(async res => {
-                if (res.status !== 200) {
-                  const error = await res.json();
-                  throw new Error(`Error during upload of ${fileName}: ${error.error}`);
-                }
-                return fileName;
-              }));
+              filePromises.push(this.uploadTempFile(fileName, tempFile).then(() => fileName));
 
               resolve(null);
             });

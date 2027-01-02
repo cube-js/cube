@@ -1,5 +1,6 @@
 pub mod cleanup;
 pub mod gcs;
+pub mod local_disk;
 pub mod minio;
 pub mod queue;
 pub mod s3;

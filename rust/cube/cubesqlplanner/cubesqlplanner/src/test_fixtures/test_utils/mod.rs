@@ -12,7 +12,7 @@ pub use test_context::TestContext;
 
 use crate::planner::{CubeId, MemberId};
 
-/// Runs plain SQL over a freshly seeded database, as an oracle for planned
+/// Runs plain SQL over a seeded database, as an oracle for planned
 /// queries; `None` unless built with `integration-postgres`.
 #[cfg(feature = "integration-postgres")]
 pub async fn try_execute_raw_pg(sql: &str, seed_file: &str) -> Option<String> {

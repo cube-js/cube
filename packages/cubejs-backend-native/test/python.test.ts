@@ -6,6 +6,10 @@ import { PyConfiguration } from '../js';
 
 const suite = native.isFallbackBuild() ? xdescribe : describe;
 
+// The first load in a process also starts Python and imports its standard library, which took more
+// than the default 5 seconds on a busy CI runner.
+jest.setTimeout(60 * 1000);
+
 async function loadConfigurationFile(fileName: string) {
   const fullFileName = path.join(process.cwd(), 'test', fileName);
   const content = await fs.readFile(fullFileName, 'utf8');

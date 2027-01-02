@@ -52,7 +52,7 @@ versions() {
 settings_of() {
   sed -E 's/(^| +)#.*//; s/^ *(- )?//; s/ +$//' <<< "$1" |
     grep -E '^(runs-on|os|image|toolchain|rustflags|[A-Z][A-Z0-9_]*): |export [A-Z]|echo "[A-Z][A-Z0-9_]*=|brew |cargo build |cargo test .*--no-run' |
-    grep -vE '^(SHARD|OPT_LEVEL|TMPDIR|CARGO_NET_RETRY|RUSTUP_MAX_RETRIES): |cargo test --bench ' |
+    grep -vE '^(SHARD|OPT_LEVEL|RUSTC_WORKSPACE_WRAPPER|TMPDIR|CARGO_NET_RETRY|RUSTUP_MAX_RETRIES): |cargo test --bench ' |
     LC_ALL=C sort -u
 }
 

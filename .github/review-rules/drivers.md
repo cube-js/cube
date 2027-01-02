@@ -24,6 +24,10 @@ Flag a `testConnection` that succeeds without authenticating or reaching the war
 
 Flag generated or test SQL that takes the first row of an `ORDER BY` on a nullable column without `NULLS LAST` or a not-null filter. Postgres puts NULL first on `DESC`, BigQuery on `ASC`.
 
+### An `async` method drops the `cancel()` of the promise it returns
+
+Flag an `async` driver `query()` or `downloadQueryResults()` that returns a promise carrying `cancel()`. `async` wraps it in a new promise without `cancel()`, so a timed-out query keeps running in the data source. Drop the `async`.
+
 ## performance
 
 ### A vendor client keeps defaults that don't fit a server

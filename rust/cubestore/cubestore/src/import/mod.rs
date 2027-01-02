@@ -397,9 +397,11 @@ impl<R: AsyncBufRead> Stream for CsvLineStream<R> {
 
             reader.as_mut().consume(used);
 
-            if used == 0 {
+            // The last line may have no line break.
+            let is_last_line = used == 0 && !projected.buf.is_empty();
+            if used == 0 && !is_last_line {
                 return Poll::Ready(None);
-            } else if done {
+            } else if done || is_last_line {
                 if projected.buf.ends_with(&[b'\n']) {
                     projected.buf.pop();
 
@@ -839,6 +841,11 @@ impl ImportServiceImpl {
         location: &str,
         data_loaded_size: Option<Arc<DataLoadedSize>>,
     ) -> Result<(), CubeError> {
+        if LocationHelper::is_databricks_marker_file(location) {
+            log::debug!("Import skipped a marker file of a Databricks export");
+            return Ok(());
+        }
+
         let temp_dir = self.config_obj.data_dir().join("tmp");
         tokio::fs::create_dir_all(temp_dir.clone())
             .await
@@ -1042,6 +1049,23 @@ impl ImportService for ImportServiceImpl {
 pub struct LocationHelper;
 
 impl LocationHelper {
+    /// Whether an HTTP location is `_started_<id>` or `_committed_<id>`, which Databricks writes
+    /// next to the files of an export. They have JSON instead of rows, and the Databricks driver
+    /// of older Cube versions lists them as data. Other names that start with `_` can have rows.
+    fn is_databricks_marker_file(location: &str) -> bool {
+        if LocationKind::of(location) != LocationKind::Http {
+            return false;
+        }
+        let Ok(url) = url::Url::parse(location) else {
+            return false;
+        };
+        let name = url.path().rsplit('/').next().unwrap_or_default();
+        name.strip_prefix("_started_")
+            .or_else(|| name.strip_prefix("_committed_"))
+            .map(|id| id.strip_prefix("vacuum").unwrap_or(id))
+            .is_some_and(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
+    }
+
     pub async fn location_file_size(
         location: &str,
         remote_fs: Arc<dyn RemoteFs>,
@@ -1636,6 +1660,52 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn last_line_without_line_break() {
+        let columns = vec![
+            Column::new("a".to_string(), ColumnType::String, 0),
+            Column::new("b".to_string(), ColumnType::Int, 1),
+        ];
+        let row = |a: &str, b| Row::new(vec![TableValue::String(a.to_string()), b]);
+        let unquoted = ImportFormat::CSVOptions {
+            delimiter: None,
+            escape: None,
+            quote: None,
+            has_header: true,
+        };
+        for (format, data, last) in [
+            (
+                ImportFormat::CSV,
+                "a,b\nx,1\ny,2",
+                row("y", TableValue::Int(2)),
+            ),
+            (
+                ImportFormat::CSV,
+                "a,b\nx,1\ny,2\n",
+                row("y", TableValue::Int(2)),
+            ),
+            (
+                ImportFormat::CSV,
+                "a,b\r\nx,1\r\n\"y\nz\",2",
+                row("y\nz", TableValue::Int(2)),
+            ),
+            (
+                ImportFormat::CSV,
+                "a,b\nx,1\ny,",
+                row("y", TableValue::Null),
+            ),
+            (unquoted, "a,b\nx,1\ny,2", row("y", TableValue::Int(2))),
+        ] {
+            let expected = vec![row("x", TableValue::Int(1)), last];
+            // A small buffer, so that lines come in parts.
+            let reader = || Box::pin(BufReader::with_capacity(3, data.as_bytes()));
+            let rows = collect_rows(format.clone(), reader(), columns.clone()).await;
+            assert_eq!(rows, expected, "{:?}", data);
+            let arrays = collect_columns(format, reader(), columns.clone()).await;
+            assert_eq!(arrays_to_rows(&arrays), expected, "{:?}", data);
+        }
+    }
+
+    #[tokio::test]
     async fn builder_path_matches_row_path_with_header() {
         // Header reorders columns; second data row carries nulls in the reordered positions.
         let data = "C,A,B\ntrue,hello,42\n,world,\n";
@@ -1692,6 +1762,30 @@ mod temp_upload_name_tests {
                 .unwrap(),
             "temp-uploads/dev_pre_aggregations.orders-0.csv.gz"
         );
+    }
+
+    #[test]
+    fn only_databricks_marker_files_are_skipped() {
+        for marker in [
+            "https://bucket.s3.us-east-1.amazonaws.com/a/t/_committed_3755188427518444807?X-Amz-Signature=1",
+            "https://storage.googleapis.com/bucket/t/_started_3755188427518444807?X-Goog-Signature=a/b",
+            "https://storage.googleapis.com/bucket/t/_committed_vacuum3755188427518444807",
+        ] {
+            assert!(LocationHelper::is_databricks_marker_file(marker), "{}", marker);
+        }
+        for data in [
+            "https://bucket.s3.amazonaws.com/t/part-00000-tid-1-c000.csv?X-Amz-Signature=1",
+            "https://bucket.s3.amazonaws.com/_committed_1/part-00000.csv",
+            "https://bucket.s3.amazonaws.com/t/data?name=/_committed_1",
+            "https://bucket.s3.amazonaws.com/t/_committed_1.csv",
+            "https://bucket.s3.amazonaws.com/t/_committed_orders",
+            "https://bucket.s3.amazonaws.com/t/_committed_",
+            "https://bucket.s3.amazonaws.com/t/_orders",
+            "temp://_committed_1",
+            "/data/_committed_1",
+        ] {
+            assert!(!LocationHelper::is_databricks_marker_file(data), "{}", data);
+        }
     }
 
     #[test]
@@ -1870,6 +1964,47 @@ mod location_validator_tests {
                     err.message
                 );
                 Ok(())
+            })
+            .await;
+    }
+
+    #[tokio::test]
+    async fn import_skips_databricks_marker_files() {
+        Config::test("import_skips_databricks_marker_files")
+            .start_test(async move |services| {
+                let meta_store = services.meta_store.clone();
+                meta_store.create_schema("test".to_string(), false).await?;
+                // Nothing listens there, so the import fails if it requests the file.
+                let location = "http://127.0.0.1:1/export/_committed_1?signature=a".to_string();
+                let table = meta_store
+                    .create_table(
+                        "test".to_string(),
+                        "export".to_string(),
+                        vec![Column::new("line".to_string(), ColumnType::String, 0)],
+                        Some(vec![location.clone()]),
+                        Some(ImportFormat::CSVNoHeader),
+                        vec![],
+                        false,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        false,
+                        None,
+                    )
+                    .await?;
+
+                services
+                    .injector
+                    .get_service_typed::<dyn ImportService>()
+                    .await
+                    .import_table_part(table.get_id(), &location, None)
+                    .await
             })
             .await;
     }
