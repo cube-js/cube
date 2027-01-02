@@ -7,6 +7,7 @@ on:
       - '.github/actions/integration/**'
       - '.github/actions/attest-image/**'
       - '.github/actions/find-artifact/**'
+      - '.github/actions/local-registry.sh'
       - '.github/actions/native-artifact.sh'
       - '.github/actions/native-deps.sh'
       - '.github/actions/native-deps/**'
@@ -35,6 +36,7 @@ on:
       - '.github/actions/integration/**'
       - '.github/actions/attest-image/**'
       - '.github/actions/find-artifact/**'
+      - '.github/actions/local-registry.sh'
       - '.github/actions/native-artifact.sh'
       - '.github/actions/native-deps.sh'
       - '.github/actions/native-deps/**'
@@ -910,19 +912,14 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
         with:
-          # Reaches the registry service on localhost
+          # Reaches the registry on localhost
           driver-opts: network=host
           # Removing the builder takes about a minute, and the runner is discarded after the job
           cleanup: false
       # Not a service: the test jobs would wait until it's stopped. Its storage is a folder of the runner,
       # so that it can be uploaded as it is.
       - name: Start a registry
-        run: |
-          for _ in 1 2 3 4 5; do
-            docker pull registry:2 && break
-            sleep 5
-          done
-          docker run -d -p 5000:5000 -v "${RUNNER_TEMP}/registry:/var/lib/registry" registry:2
+        run: ./.github/actions/local-registry.sh "${RUNNER_TEMP}/registry"
       - name: Build image
         id: build
         uses: docker/build-push-action@v7
@@ -1047,11 +1044,7 @@ jobs:
       - name: Start pulling the image
         run: |
           pull_image() {
-            for _ in 1 2 3 4 5; do
-              docker pull registry:2 && break
-              sleep 5
-            done
-            docker run -d -p 5000:5000 -v "${RUNNER_TEMP}/registry:/var/lib/registry" registry:2
+            ./.github/actions/local-registry.sh "${RUNNER_TEMP}/registry"
             for _ in 1 2 3 4 5; do
               if docker pull "${BIRDBOX_CUBEJS_REGISTRY_PATH}cubejs/cube:${BIRDBOX_CUBEJS_VERSION}"; then
                 return 0
@@ -1249,7 +1242,7 @@ jobs:
           LOCAL: localhost:5000/cubejs/cube
           BASE_DIGEST: ${{ needs.docker-dev.outputs.image-digest }}
         run: |
-          docker run -d -p 5000:5000 -v "${RUNNER_TEMP}/registry:/var/lib/registry" registry:2
+          ./.github/actions/local-registry.sh "${RUNNER_TEMP}/registry"
           for _ in 1 2 3 4 5 6 7 8 9 10; do
             crane catalog localhost:5000 > /dev/null 2>&1 && break
             sleep 1
@@ -1259,8 +1252,9 @@ jobs:
           crane manifest "$BASE" > /dev/null
           tar -C "${RUNNER_TEMP}/native" --owner=0 --group=0 \
             --transform 's|^|cubejs/packages/cubejs-backend-native/|' -cf "${RUNNER_TEMP}/native.tar" index.node
-          crane append -b "$BASE" -f "${RUNNER_TEMP}/native.tar" -t "${LOCAL}:with-native"
-          DIGEST="$(crane digest "${LOCAL}:with-native")"
+          # crane prints the image with the digest that it computed itself
+          WITH_NATIVE="$(crane append -b "$BASE" -f "${RUNNER_TEMP}/native.tar" -t "${LOCAL}:with-native")"
+          DIGEST="${WITH_NATIVE#*@}"
           crane copy "${LOCAL}@${DIGEST}" "ghcr.io/cube-js/cube-ci@${DIGEST}"
           echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
       - name: Attest CI image
