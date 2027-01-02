@@ -56,7 +56,9 @@ case "$1" in
         start others unit_tests --skip http:: --skip streaming:: --skip iceberg:: --skip sql:: --skip metastore::
         ;;
       unit-iceberg)
-        start services unit_tests iceberg::service_tests::
+        # By the names of the slowest tests, so that both halves take about as long as the others
+        start services-1 unit_tests iceberg::service_tests::slow_ iceberg::service_tests::queries_
+        start services-2 unit_tests iceberg::service_tests:: --skip iceberg::service_tests::slow_ --skip iceberg::service_tests::queries_
         start others unit_tests iceberg:: --skip iceberg::service_tests::
         ;;
       unit-sql)
