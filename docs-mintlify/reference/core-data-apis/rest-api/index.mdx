@@ -151,17 +151,18 @@ a request or a run of a subscription, it also sends
 `{"messageProcessedId":"1"}` with the request's `messageId`. You can ignore it.
 It's the only reply to `unsubscribe`.
 
-To receive updates to a query's result, send `subscribe` instead of `load`.
-Cube runs the query right away, then checks its result every
+To receive updates to a query's result, send `subscribe` instead of `load`. Cube
+runs the query right away, then checks its result every
 [`process_subscriptions_interval`][ref-process-subscriptions-interval]
-milliseconds (5000 by default). By default, the result comes from the cache until
-the [`refresh_key`][ref-schema-ref-cube-refresh-key] changes, so set its `every`
-shorter than the delay your updates can have. The subscription [adds to that
-delay](/recipes/core-data-api/real-time-data-fetch#result). To use another
-[cache strategy](#cache-control), set `cache`. Cube replies with the first
-result, then each time the result changes, and on every run while the query
-fails. Until the first result, and after an error until the next result, it also
-replies on every run that hits [`Continue wait`](#continue-wait).
+milliseconds (5000 by default). By default, the result comes from the cache
+until the [`refresh_key`][ref-schema-ref-cube-refresh-key] changes. An update
+can lag a data change by the `every` of the `refresh_key` plus [about three of
+these intervals](/recipes/core-data-api/real-time-data-fetch#result), so choose
+an `every` that leaves room for them. To use another [cache
+strategy](#cache-control), set `cache`. Cube replies with the first result, then
+each time the result changes, and on every run while the query fails. Until the
+first result, and after an error until the next result, it also replies on every
+run that hits [`Continue wait`](#continue-wait).
 
 To stop the updates, send `unsubscribe` with the `messageId` of the `subscribe`
 request:
@@ -365,15 +366,17 @@ flowchart TB
   Q5 -.->|<b class=no>No</b>| R5
 ```
 
-A [WebSocket subscription](#websocket-transport) uses the strategy on every run.
-With `must-revalidate`, as with the default strategy, a run can still return the
-cached result after the `refresh_key` changes: Cube treats all runs of a
-subscription as one request, and refreshes the result in the background for a
-later run. With `no-cache`, it runs its query every
-[`process_subscriptions_interval`][ref-process-subscriptions-interval], even when
-the `refresh_key` hasn't changed. With `stale-while-revalidate`, a subscription
-can also query the data source on every run: see [Limitations][ref-config-limitations]
-of the configuration options.
+A subscription uses the strategy each time its query runs. Over
+[WebSocket](#websocket-transport), that's every
+[`process_subscriptions_interval`][ref-process-subscriptions-interval]. With
+[`subscribe()`](/reference/javascript-sdk/reference/cubejs-client-core#subscribe)
+of the JavaScript SDK over HTTP, it's every poll. With `must-revalidate`, as
+with the default strategy, a run can still return the cached result after the
+`refresh_key` changes: Cube treats all runs of a subscription as one request,
+and refreshes the result in the background for a later run. With `no-cache`,
+every run executes the query, even when the `refresh_key` hasn't changed. With
+`stale-while-revalidate`, a subscription can also query the data source on every
+run: see [Limitations][ref-config-limitations] of the configuration options.
 
 ## `Continue wait`
 

@@ -82,10 +82,12 @@ cube(`orders`, {
 
 With this refresh key, Cube runs `SELECT MAX(created_at) FROM orders` at most
 every 5 seconds and drops the cached results of `orders` queries when the value
-changes. Choose an `every` shorter than the delay the chart can have, because
-the [subscription adds to it](#result). Each check is a query to your database.
-A query served from a [pre-aggregation][ref-pre-aggregations] changes only when
-the pre-aggregation is refreshed.
+changes. An update can lag a data change by `every` plus [about three
+subscription intervals](#result), which is 15 seconds by default. For example,
+to show new orders within about 30 seconds, set `every` to 15 seconds or less.
+Each check is a query to your database. A query served from a
+[pre-aggregation][ref-pre-aggregations] changes only when the pre-aggregation is
+refreshed.
 
 ## Enable WebSockets {#web-sockets}
 
@@ -198,8 +200,8 @@ By default, the query goes through the regular cache, so an update can lag a
 data change by the refresh key's `every` plus about three subscription
 intervals, or more when the queries are slow. Cube refreshes the key on one run
 and the result on the next one, both in the background, and sends the new result
-on the run after that. To skip the in-memory cache on every run, pass [`cache:
-'no-cache'`][ref-load-options] in the options of `subscribe()` or
+on the run after that. To skip the in-memory cache on every run, pass
+[`cache: 'no-cache'`][ref-load-options] in the options of `subscribe()` or
 `useCubeQuery`. Each run then queries your database, unless a pre-aggregation
 serves the query. If the subscribed queries take longer than the interval to
 run, Cube skips the next run until they finish.
