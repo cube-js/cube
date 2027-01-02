@@ -577,7 +577,12 @@ export class CubejsServerCore {
     const currentSchemaVersion = this.options.schemaVersion && (() => this.options.schemaVersion(context));
 
     if (!compilerApi) {
-      compilerApi = this.createCompilerApi(
+      const preAggregationsSchema = await this.preAggregationsSchema(context);
+      const cubeStorePreAggregationsSchema = await this.cubeStorePreAggregationsSchema(context);
+
+      // Looked up again with no `await` before the `set` below: parallel first requests would
+      // otherwise each create an instance, and each of those compiles the model.
+      compilerApi = this.compilerCache.get(appId) ?? this.createCompilerApi(
         this.repositoryFactory(context),
         {
           dbType: async (dataSourceContext: DbTypeInternalContext) => {
@@ -592,8 +597,8 @@ export class CubejsServerCore {
           externalDialectClass: this.options.externalDialectFactory && this.options.externalDialectFactory(context),
           schemaVersion: currentSchemaVersion,
           contextToGroups: this.options.contextToGroups,
-          preAggregationsSchema: await this.preAggregationsSchema(context),
-          cubeStorePreAggregationsSchema: await this.cubeStorePreAggregationsSchema(context),
+          preAggregationsSchema,
+          cubeStorePreAggregationsSchema,
           context,
           allowJsDuplicatePropsInSchema: this.options.allowJsDuplicatePropsInSchema,
           allowNodeRequire: this.options.allowNodeRequire,
