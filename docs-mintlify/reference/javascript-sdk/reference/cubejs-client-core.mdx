@@ -88,8 +88,9 @@ const resultSet = await cubeApi.load({
 })
 ```
 
-Pass an array of queries to run a [data blending][ref-data-blending] query, and
-a time dimension with `compareDateRange` to run a
+Pass an array of queries to run a [data blending][ref-data-blending] query. The
+first time dimension of each query needs a `granularity`, the same in all of them.
+Pass a time dimension with `compareDateRange` to run a
 [compare date range query][ref-compare-date-range]. Use
 [`decompose`](#decompose) to get the result of each query from such a result set.
 On the whole result set, [`tablePivot`](#tablepivot) and [`chartPivot`](#chartpivot)
@@ -858,7 +859,7 @@ import { isQueryPresent, areQueriesEqual, defaultOrder, defaultHeuristics, moveP
 
 | Function | Description |
 | --- | --- |
-| `isQueryPresent(query)` | Returns `true` when a query, or each query of an array, has at least one measure, dimension or time dimension. Use it to skip loading an empty query. |
+| `isQueryPresent(query)` | Returns `true` when a query, or each query of an array, has at least one measure, dimension or time dimension. Use it to skip loading an empty query. It doesn't check that the query is valid: a time dimension alone also needs a `granularity`. |
 | `areQueriesEqual(query1, query2)` | Returns `true` when two queries are equal, including the order of the members in `order`. Use it to skip reloading a query that didn't change. |
 | `defaultOrder(query)` | Returns the [default order][ref-default-order] of a query as an `order` object, such as `{ 'orders.count': 'desc' }`. |
 | `defaultHeuristics({ query, chartType }, oldQuery, { meta, sessionGranularity })` | Returns the `query`, `chartType`, `pivotConfig` and `sessionGranularity` a query editor switches to after a change, and `shouldApplyHeuristicOrder`, which says whether to reset the order with `defaultOrder`. |
@@ -1152,7 +1153,7 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
 [ref-cubesql-endpoint]: /api-reference/data/sql-query
 [ref-cubesql-params-endpoint]: /api-reference/data/sql-query-parameters
 [ref-time-zone]: /reference/core-data-apis/queries#time-zone
-[ref-data-blending]: /docs/data-modeling/concepts/data-blending
+[ref-data-blending]: /reference/core-data-apis/rest-api/query-format#several-queries-in-one-request
 [ref-compare-date-range]: /reference/core-data-apis/queries#compare-date-range-query
 [ref-real-time]: /recipes/core-data-api/real-time-data-fetch
 [ref-ws-transport]: /reference/javascript-sdk/reference/cubejs-client-ws-transport

@@ -112,8 +112,9 @@ export function OrdersByStatus() {
 ```
 
 To compare measures from different cubes on one time axis, pass an array of
-queries: Cube runs it as a [data blending][ref-data-blending] query and returns
-one `ResultSet`. Use
+queries. The first time dimension of each query needs a `granularity`, the same in
+all of them. Cube runs the array as a [data blending][ref-data-blending] query,
+and the hook returns one `ResultSet`. Use
 [`tablePivot`][ref-core-tablepivot], [`chartPivot`][ref-core-chartpivot] and
 other [`ResultSet`][ref-core-resultset] methods to shape the result for a table
 or a chart. With an array of queries or a `compareDateRange`, they can put values
@@ -307,7 +308,7 @@ options. Their type is `UseCubeFetchOptions`, or `CubeMetaFetchOptions` for
 
 | Option | Type | Description |
 | --- | --- | --- |
-| `cubeApi` | [`CubeApi`][ref-core-cubeapi] | The client to use. Default: the one from `CubeProvider`. |
+| `cubeApi` | [`CubeApi`][ref-core-cubeapi] | The client to use. Default: the one from `CubeProvider`. Without either, the hook sends no request and sets no `error`. |
 | `skip` | `boolean` | If `true`, the hook doesn't send the request until you call `refetch`. `useLazyDryRun` ignores it. |
 | `baseRequestId` | `string` | Prefix of the [request ID][ref-request-id] that Cube logs for the hook's requests. Use a random, unique value, and keep it the same between renders, for example with `useState`. If it changes on every render, `useCubeMeta`, `useCubeSql` and `useDryRun` send requests in an endless loop. Default: a random UUID for each request. |
 
@@ -327,8 +328,7 @@ They return:
   [`isQueryPresent(query)`](/reference/javascript-sdk/reference/cubejs-client-core#query-helpers).
 - With `useCubeSql` and `useDryRun`, they also stay when the query changes: until
   the hook sends the new request or, with `skip: true`, until you call `refetch`.
-  Give the component that calls the hook a `key` that changes with the query: see
-  [Limitations](#hooks).
+  See [Limitations](#hooks).
 - With `useLazyDryRun`, they stay until the next call, even if the query changes.
 
 ## `QueryRenderer`
@@ -390,7 +390,8 @@ import { QueryRendererWithTotals } from "@cubejs-client/react"
 
 <QueryRendererWithTotals
   query={{ measures: ["orders.count"], dimensions: ["orders.status"] }}
-  render={({ resultSet }) => {
+  render={({ resultSet, error }) => {
+    if (error) return <div>{error.toString()}</div>
     if (!resultSet) return null
     const rows = resultSet.main.tablePivot()
     const [total] = resultSet.totals.tablePivot()
@@ -462,14 +463,14 @@ progress, can lose changes: see [Limitations](#query-builder).
 | --- | --- |
 | `query` | The current query. |
 | `validatedQuery` | The query as of the last successful dry run, or `null` before the first one. To run the query yourself, use `query`: `validatedQuery` can differ from it, see [Limitations](#query-builder). |
-| `isQueryPresent` | `true` if the query has at least one measure, dimension or time dimension. Without one, the query doesn't run. |
+| `isQueryPresent` | `true` if the query has at least one measure, dimension or time dimension. Without one, the query doesn't run. It doesn't check that the query is valid: a time dimension alone also needs a `granularity`. |
 | `measures`, `dimensions`, `segments`, `timeDimensions`, `filters` | The members in the query, each with its metadata and `index`. A filter also has the `operators` its member supports. `filters` can leave out some filters, and it flattens filter groups: see [Limitations](#query-builder). |
 | `availableMeasures`, `availableDimensions`, `availableTimeDimensions`, `availableSegments` | All members of that type in `meta`, including those already in the query and those that can't be joined with it. |
 | `availableMembers` | The same members, for grouped pickers: an object with `measures`, `dimensions`, `segments` and `timeDimensions`. Each is an array with one item per cube or view, which has `cubeName`, `cubeTitle` and `members`. `members` can be empty. |
 | `availableFilterMembers` | The members you can filter by: an array with one item per cube or view, in the same form. Its `members` hold measures and dimensions together. |
 | `updateMeasures`, `updateDimensions`, `updateSegments`, `updateTimeDimensions`, `updateFilters` | [Member updaters](#memberupdater). |
 | `updateQuery` | `(query) => void`. Merges the fields you pass into the query. The default heuristics can then overwrite the `order` and the time dimensions you pass: see [Limitations](#query-builder). |
-| `orderMembers` | The members you can sort by, each with its `id` and `order` (`asc`, `desc` or `none`). A member that replaced another one can be missing: see [Limitations](#query-builder). |
+| `orderMembers` | The members you can sort by, each with its `id` and `order` (`asc`, `desc` or `none`). If the query has no `order`, all of them have `none`, and Cube applies the [default order][ref-default-order]. They can also have `none` when Cube doesn't apply it, and a member that replaced another one can be missing: see [Limitations](#query-builder). |
 | `updateOrder` | An object with `set(id, order)`, `update(order)` and `reorder(fromIndex, toIndex)`. `id` and the indexes are those of the items of `orderMembers`. `set` sets the `order` of a member, and `reorder` moves it in the list. Both can also change the sort priority of other members: see [Limitations](#query-builder). |
 | `chartType`, `updateChartType` | The chart type, and its setter. |
 | `pivotConfig` | The [pivot configuration][ref-core-pivotconfig]. |
@@ -503,7 +504,8 @@ changes the members or the chart type:
 - **Removing the last measure of a query without dimensions** also removes its
   time dimensions and filters, and forgets the granularity the user changed to.
 - **Switching to a table, pie or number chart** removes the granularity of the
-  query's only time dimension.
+  query's only time dimension. A query without measures and dimensions then fails:
+  see [Limitations](#query-builder).
 - **Switching to a line or area chart** adds a granularity to the query's only
   time dimension, if it has none.
 
@@ -536,10 +538,15 @@ pass `{ member, operator, values }`, where `member` is a member name.
 
 For a granularity picker, use `dimension.granularities` of an item of
 `timeDimensions`. The first entry of this list has no `name` and stands for no
-grouping: when the user picks it, leave `granularity` out. The built-in
-granularities follow, then the [custom granularities][ref-custom-granularities]
-of the dimension. A custom granularity that overrides a built-in one, such as
-`month`, is listed once, in the built-in position and with the built-in title.
+grouping: when the user picks it, leave `granularity` out. Offer it only if the
+query also has a measure or a dimension, because the API rejects a query that has
+only a time dimension without a `granularity`. The built-in granularities follow,
+then the [custom granularities][ref-custom-granularities] of the dimension. A
+custom granularity with the same name as a built-in one, such as `month`, is
+listed once, in the built-in position and with the built-in title.
+
+`update` replaces the whole item. To change only the granularity and keep the date
+range, call `updateTimeDimensions.update(item, { ...item, granularity })`.
 
 ## Types
 
@@ -602,6 +609,10 @@ of the dimension. A custom granularity that overrides a built-in one, such as
   `onVizStateChanged` reports the default. Set `disableHeuristics` to keep
   `pivotConfig`. Even then, `compareDateRange` and a time dimension whose
   granularity changes lose their position.
+- With the default heuristics, a query that has only a time dimension fails when
+  the user switches to a table, pie or number chart, because the switch removes
+  its `granularity`. Offer these chart types only if the query has a measure or a
+  dimension, or set `disableHeuristics`.
 - `filters` of `QueryBuilder` leaves out a filter with the same member and
   operator as an earlier one, and lists the filters inside `and` and `or` groups
   one by one. With such filters, `updateFilters.remove` and
@@ -616,6 +627,14 @@ of the dimension. A custom granularity that overrides a built-in one, such as
   example when the call adds the first measure, replaces the only one, or adds
   the first dimension. Set `disableHeuristics` to apply the fields as you pass
   them.
+- When the user removes or replaces a member that the query is sorted by,
+  `QueryBuilder` can keep the sort order of the old member. Cube then doesn't apply
+  the [default order][ref-default-order]. Change the members and the order in one
+  call instead, such as `updateQuery({ dimensions: ["orders.status"], order: {} })`.
+- With the default heuristics, a query without dimensions can lose its sort order
+  when the user switches to a table, pie or number chart and then to a line or
+  area chart. Add a button that calls `updateOrder.update({})`, which brings back the
+  default order.
 - `orderMembers` of `QueryBuilder` can leave out a member that replaced another
   one, for example with `updateMeasures.update`. While it's missing,
   `updateOrder.set` and `updateOrder.reorder` remove its sort order. Build the list
@@ -650,6 +669,9 @@ of the dimension. A custom granularity that overrides a built-in one, such as
   it's an object of them. Cast it:
   `resultSet as unknown as { [name: string]: ResultSet } | null`, with `ResultSet`
   from `@cubejs-client/core`.
+- In TypeScript, the `name` of a granularity in `timeDimensions` of `QueryBuilder`
+  is declared as `string`, but the first entry has none. Treat it as
+  `string | undefined`.
 
 [ref-core-cubeapi]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapi
 [ref-core-resultset]: /reference/javascript-sdk/reference/cubejs-client-core#resultset
@@ -663,8 +685,9 @@ of the dimension. A custom granularity that overrides a built-in one, such as
 [ref-react-guide]: /reference/javascript-sdk/react
 [ref-ws-transport]: /reference/javascript-sdk/reference/cubejs-client-ws-transport
 [ref-query-format]: /reference/core-data-apis/rest-api/query-format
-[ref-data-blending]: /docs/data-modeling/concepts/data-blending
+[ref-data-blending]: /reference/core-data-apis/rest-api/query-format#several-queries-in-one-request
 [ref-compare-date-range]: /reference/core-data-apis/queries#compare-date-range-query
+[ref-default-order]: /reference/core-data-apis/queries#order
 [ref-meta]: /api-reference/data/load-metadata
 [ref-sql-endpoint]: /api-reference/data/generate-sql
 [ref-dry-run]: /api-reference/data/dry-run
