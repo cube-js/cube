@@ -792,6 +792,18 @@ export default class ResultSet<T extends Record<string, any> = any> {
   }
 
   /**
+   * The values on the y axis of all results when none has rows and every date may be cut off,
+   * such as on a page after the last row. They keep the columns the same as on the other pages.
+   */
+  protected yValuesOfEmptyPage(normalizedPivotConfig: PivotConfig): string[][] {
+    if (this.loadResponses.some(({ data }) => data.length) || !this.filledDates(normalizedPivotConfig, 0)) {
+      return [];
+    }
+
+    return unnest(this.loadResponses.map((_, index) => this.yValuesOfEmptyResult(normalizedPivotConfig, index) ?? []));
+  }
+
+  /**
    * The values on the y axis of a result without rows, when the query alone gives them: the
    * axis may hold only the measures and `compareDateRange`, whose value is the result's date range.
    */
@@ -813,18 +825,6 @@ export default class ResultSet<T extends Record<string, any> = any> {
     }
 
     return this.axisValues(y, resultIndex)(row);
-  }
-
-  /**
-   * The values on the y axis of all results when none has rows and every date may be cut off,
-   * such as on a page after the last row. They keep the columns the same as on the other pages.
-   */
-  protected yValuesOfEmptyPage(normalizedPivotConfig: PivotConfig): string[][] {
-    if (this.loadResponses.some(({ data }) => data.length) || !this.filledDates(normalizedPivotConfig, 0)) {
-      return [];
-    }
-
-    return unnest(this.loadResponses.map((_, index) => this.yValuesOfEmptyResult(normalizedPivotConfig, index) ?? []));
   }
 
   private mergePivots(pivots: Pivot[][], joinDateRange: ((pivots: Pivot, joinDateRange: any) => PivotRow[]) | false): PivotRowWithMeasures[] {
