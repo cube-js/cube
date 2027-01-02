@@ -1008,9 +1008,23 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
   `pivotConfig`. Check that [`rawData`](#rawdata) isn't empty before you show the result.
   In a data blending or a compare date range query, each query that returns no rows is
   missing its columns and series, so check each result set of [`decompose`](#decompose).
-- `fillMissingDates` can't tell a date with no data from a date that the
-  [row limit][ref-row-limit] cut off, so both show `0` or your `fillWithValue`. Set a
-  `limit` that fits every row.
+- When a result has as many rows as its [row limit][ref-row-limit], or the query has an
+  `offset`, some dates can be cut off. `fillMissingDates` then leaves out the dates that
+  may have data:
+  - In a query ordered by date first, which is the default, it adds dates only up to
+    where the rows are cut off. For example, with ascending dates and a `limit`, it adds
+    none after the last returned date.
+  - With any other order, or an empty `order`, it adds no dates.
+  - In a data blending or a compare date range query, a date stays when any of the results
+    has rows for it. The results that may have lost it get `null` there, not
+    `fillWithValue`.
+
+  Dates with no data can be left out too, because a result with as many rows as its
+  `limit` may be complete. To get every date, set a `limit` higher than the number of
+  rows, or set `total: true` in the query, so the client knows when the result is complete.
+- When `y` has dimensions and the [row limit][ref-row-limit] or an `offset` cuts off some
+  rows of a returned date, their series show `0` or your `fillWithValue` on that date. To
+  avoid it, get every row in one query, with no `offset`.
 - In a query without a `dateRange`, `fillMissingDates` drops the rows with an empty
   date. Set it to `false` to keep them.
 - `fillMissingDates` uses the time zone of the browser or the Node.js process, not of
