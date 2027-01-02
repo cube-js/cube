@@ -31,11 +31,12 @@ use datafusion::{
     physical_plan::planner::DefaultPhysicalPlanner,
     scalar::ScalarValue,
 };
-use egg::{EGraph, Id, IterationData, Language, RecExpr, Rewrite, Runner, StopReason};
+use egg::{EGraph, ENodeOrVar, Id, IterationData, Language, RecExpr, Rewrite, Runner, StopReason};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
     env, fs,
+    mem::Discriminant,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -935,6 +936,9 @@ pub trait RewriteRules {
 struct IncrementalScheduler {
     current_iter: usize,
     current_eclasses: Vec<Id>,
+    /// `current_eclasses` by the operators of their nodes, each list in the same order. Most rules
+    /// match an operator that few classes have.
+    current_eclasses_by_op: HashMap<Discriminant<LogicalPlanLanguage>, Vec<Id>>,
 }
 
 impl Default for IncrementalScheduler {
@@ -942,6 +946,7 @@ impl Default for IncrementalScheduler {
         Self {
             current_iter: usize::MAX, // force an update on the first iteration
             current_eclasses: Default::default(),
+            current_eclasses_by_op: Default::default(),
         }
     }
 }
@@ -956,17 +961,42 @@ impl egg::RewriteScheduler<LogicalPlanLanguage, LogicalPlanAnalysis> for Increme
         if iteration != self.current_iter {
             self.current_iter = iteration;
             self.current_eclasses.clear();
-            self.current_eclasses.extend(
-                egraph
-                    .classes()
-                    .filter(|class| class.data.iteration_timestamp >= iteration)
-                    .map(|class| class.id),
-            );
+            self.current_eclasses_by_op
+                .values_mut()
+                .for_each(|ids| ids.clear());
+            for class in egraph
+                .classes()
+                .filter(|class| class.data.iteration_timestamp >= iteration)
+            {
+                self.current_eclasses.push(class.id);
+                for node in &class.nodes {
+                    let ids = self
+                        .current_eclasses_by_op
+                        .entry(node.discriminant())
+                        .or_default();
+                    // A class can have several nodes with the same operator
+                    if ids.last() != Some(&class.id) {
+                        ids.push(class.id);
+                    }
+                }
+            }
         };
         assert_eq!(iteration, self.current_iter);
+        let root = rewrite
+            .searcher
+            .get_pattern_ast()
+            .and_then(|ast| ast.as_ref().last());
+        let eclasses = match root {
+            Some(ENodeOrVar::ENode(node)) => self
+                .current_eclasses_by_op
+                .get(&node.discriminant())
+                .map_or(&[][..], |ids| ids),
+            // A variable matches every class, and a searcher without a pattern can match any
+            Some(ENodeOrVar::Var(_)) | None => &self.current_eclasses,
+        };
         rewrite.searcher.search_eclasses_with_limit(
             egraph,
-            &mut self.current_eclasses.iter().copied(),
+            &mut eclasses.iter().copied(),
             usize::MAX,
         )
     }

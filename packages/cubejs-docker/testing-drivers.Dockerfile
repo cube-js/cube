@@ -106,8 +106,9 @@ RUN mkdir packages/cubejs-databricks-jdbc-driver/bin
 RUN echo '#!/usr/bin/env node' > packages/cubejs-databricks-jdbc-driver/bin/post-install
 
 FROM base AS deps
+# Only compiles the packages, so it skips the install scripts. The production install below runs them for the image.
 RUN --mount=type=cache,target=/usr/local/share/.cache/yarn4,sharing=locked \
-    yarn install
+    yarn install --mode=skip-build
 
 ######################################################################
 # Databricks driver dependencies                                     #
@@ -124,9 +125,9 @@ COPY packages/cubejs-databricks-jdbc-driver/bin packages/cubejs-databricks-jdbc-
 # Every test job unpacks the image, and Node.js reads none of these files
 RUN find . -path '*/node_modules/*' -type f \
     \( -name '*.map' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' \) -delete
-# CI adds the native module that it built, which is loaded instead of the released one
-RUN --mount=type=bind,source=packages/cubejs-backend-native,target=/tmp/backend-native \
-    if [ -e /tmp/backend-native/index.node ]; then rm -rf packages/cubejs-backend-native/native; fi
+# `none` leaves out the released native module: CI adds the one that it builds to the finished image
+ARG NATIVE_MODULE=released
+RUN if [ "$NATIVE_MODULE" = none ]; then rm -rf packages/cubejs-backend-native/native; fi
 
 ######################################################################
 # Build dependencies                                                 #
@@ -191,8 +192,9 @@ RUN --mount=type=bind,source=tsconfig.json,target=tsconfig.json \
     PROJECTS="$(node -p "require('./tsconfig.json').references.map((r) => r.path).filter(require('fs').existsSync).join(' ')")" \
     && yarn tsc $PROJECTS
 
+ARG NATIVE_MODULE=released
 RUN find . -name 'node_modules' -type d -prune -exec rm -rf '{}' + \
-    && if [ -e packages/cubejs-backend-native/index.node ]; then rm -rf packages/cubejs-backend-native/native; fi
+    && if [ "$NATIVE_MODULE" = none ]; then rm -rf packages/cubejs-backend-native/native; fi
 
 ######################################################################
 # Final image                                                        #

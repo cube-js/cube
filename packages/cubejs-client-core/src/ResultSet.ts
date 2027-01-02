@@ -70,6 +70,11 @@ export type ResultSetOptions = {
   parseDateMeasures?: boolean;
 };
 
+export type PivotRowWithMeasures = {
+  xValues: Array<string | number>;
+  yValuesArray: Array<[string[], string, string]>;
+};
+
 /**
  * Provides a convenient interface for data manipulation.
  */
@@ -257,7 +262,12 @@ export default class ResultSet<T extends Record<string, any> = any> {
       .forEach(([member, value]) => {
         const [cubeName, dimension, granularity] = member.split('.');
 
-        if (granularity !== undefined) {
+        if (value == null) {
+          filters.push({
+            member: granularity !== undefined ? [cubeName, dimension].join('.') : member,
+            operator: 'notSet',
+          });
+        } else if (granularity !== undefined) {
           // dayRange.snapTo now handles both predefined and custom granularities
           const range = dayRange(value, value, timeDimensionsAnnotation).snapTo(granularity);
 
@@ -280,11 +290,6 @@ export default class ResultSet<T extends Record<string, any> = any> {
           timeDimensions.push({
             dimension: [cubeName, dimension].join('.'),
             dateRange: dateRange.map((dt) => dt.format('YYYY-MM-DDTHH:mm:ss.SSS')),
-          });
-        } else if (value == null) {
-          filters.push({
-            member,
-            operator: 'notSet',
           });
         } else {
           filters.push({
@@ -557,40 +562,34 @@ export default class ResultSet<T extends Record<string, any> = any> {
    * @returns An array of pivoted rows.
    */
   public pivot(pivotConfig?: PivotConfig): PivotRow[] {
+    return this.pivotWithMeasures(pivotConfig).map(({ xValues, yValuesArray }) => ({
+      xValues,
+      yValuesArray: yValuesArray.map(([yValues, value]) => [yValues, value] as [string[], string]),
+    }));
+  }
+
+  /**
+   * Same as `pivot`, with the measure of each value as the third element of a `yValuesArray` entry.
+   * The measure is resolved before the pivots of several results are merged, as merging can join
+   * the x values into one string.
+   */
+  protected pivotWithMeasures(pivotConfig?: PivotConfig): PivotRowWithMeasures[] {
     const normalizedPivotConfig = this.normalizePivotConfig(pivotConfig);
-    const { pivotQuery: query } = this.loadResponse;
 
     const pivotImpl = (resultIndex = 0) => {
       let groupByXAxis = groupByToPairs<{ xValues: string[], row: Record<string, any> }, string>(({ xValues }) => this.axisValuesString(xValues));
       const measureValue = (row: Record<string, any>, measure: string) => row[measure] ?? normalizedPivotConfig.fillWithValue ?? 0;
 
-      if (
-        normalizedPivotConfig.fillMissingDates &&
-        normalizedPivotConfig.x.length === 1 &&
-        (equals(
-          normalizedPivotConfig.x,
-          (query.timeDimensions || [])
-            .filter(td => Boolean(td.granularity))
-            .map(td => ResultSet.timeDimensionMember(td))
-        ))
-      ) {
-        const series = this.loadResponses.map(
-          (loadResponse) => this.timeSeries(
-            loadResponse.query.timeDimensions![0],
-            resultIndex,
-            loadResponse.annotation.timeDimensions
-          )
-        );
+      const filledDates = this.filledDates(normalizedPivotConfig, resultIndex);
 
-        if (series[0]) {
-          groupByXAxis = (rows) => {
-            const byXValues = groupBy(
-              ({ xValues }) => xValues[0],
-              rows
-            );
-            return series[resultIndex]?.map(d => [d, byXValues[d] || [{ xValues: [d], row: {} }]]) ?? [];
-          };
-        }
+      if (filledDates) {
+        groupByXAxis = (rows) => {
+          const byXValues = groupBy(
+            ({ xValues }) => xValues[0],
+            rows
+          );
+          return filledDates.map(d => [d, byXValues[d] || [{ xValues: [d], row: {} }]]);
+        };
       }
 
       const xAxisValues = this.axisValues(normalizedPivotConfig.x, resultIndex);
@@ -612,7 +611,11 @@ export default class ResultSet<T extends Record<string, any> = any> {
           });
         });
       });
-      const allYValues = Object.values(yValuesMap);
+      let allYValues = Object.values(yValuesMap);
+      if (!allYValues.length && filledDates?.length) {
+        // No row has data, so take the series from the query
+        allYValues = this.yValuesOfEmptyResult(normalizedPivotConfig, resultIndex) ?? [];
+      }
 
       const measureOnX = normalizedPivotConfig.x.includes('measures');
 
@@ -635,7 +638,7 @@ export default class ResultSet<T extends Record<string, any> = any> {
               ResultSet.measureFromAxis(yValues);
 
             return [[yValues, measureValue((yGrouped[this.axisValuesString(yValues)] ||
-              ({ row: {} })).row, measure)]];
+              ({ row: {} })).row, measure), measure]];
           }))
         };
       });
@@ -650,7 +653,62 @@ export default class ResultSet<T extends Record<string, any> = any> {
       : pivotImpl();
   }
 
-  private mergePivots(pivots: Pivot[][], joinDateRange: ((pivots: Pivot, joinDateRange: any) => PivotRow[]) | false): PivotRow[] {
+  /**
+   * The dates of the time series `pivot` puts on the x axis when it fills missing dates,
+   * or `null` if it doesn't fill them.
+   */
+  protected filledDates(normalizedPivotConfig: PivotConfig, resultIndex: number): string[] | null {
+    const { pivotQuery: query } = this.loadResponse;
+
+    if (
+      !normalizedPivotConfig.fillMissingDates ||
+      normalizedPivotConfig.x?.length !== 1 ||
+      !equals(
+        normalizedPivotConfig.x,
+        (query.timeDimensions || [])
+          .filter(td => Boolean(td.granularity))
+          .map(td => ResultSet.timeDimensionMember(td))
+      )
+    ) {
+      return null;
+    }
+
+    const series = this.loadResponses.map(
+      (loadResponse) => this.timeSeries(
+        loadResponse.query.timeDimensions![0],
+        resultIndex,
+        loadResponse.annotation.timeDimensions
+      )
+    );
+
+    return series[0] ? (series[resultIndex] ?? []) : null;
+  }
+
+  /**
+   * The values on the y axis of a result without rows, when the query alone gives them: the
+   * axis may hold only the measures and `compareDateRange`, whose value is the result's date range.
+   */
+  protected yValuesOfEmptyResult(normalizedPivotConfig: PivotConfig, resultIndex: number): string[][] | null {
+    const y = normalizedPivotConfig.y || [];
+    if (!y.length || !y.every(d => d === 'measures' || d === 'compareDateRange')) {
+      return null;
+    }
+
+    const row: Record<string, string> = {};
+    if (y.includes('compareDateRange')) {
+      const dateRange = (this.loadResponses[resultIndex].query.timeDimensions || [])
+        .find(td => Array.isArray(td.dateRange))?.dateRange;
+      if (!Array.isArray(dateRange) || dateRange.length < 2) {
+        return null;
+      }
+      // The API joins the date range the same way
+      row.compareDateRange = dateRange.join(' - ');
+    }
+
+    return this.axisValues(y, resultIndex)(row);
+  }
+
+  private mergePivots(pivots: Pivot[][], joinDateRange: ((pivots: Pivot, joinDateRange: any) => PivotRow[]) | false): PivotRowWithMeasures[] {
     const minLengthPivot: Pivot[] = pivots.reduce<Pivot[] | null>(
       (memo, current) => (memo != null && current.length >= memo.length ? memo : current), null
     ) || [];
@@ -749,8 +807,17 @@ export default class ResultSet<T extends Record<string, any> = any> {
    * ```
    */
   public chartPivot(pivotConfig?: PivotConfig): ChartPivotRow[] {
-    const validate = (value: string) => {
-      if (this.parseDateMeasures && LocalDateRegex.test(value)) {
+    const stringMeasures = new Set<string>();
+    this.loadResponses.forEach(({ annotation }) => {
+      Object.entries(annotation?.measures ?? {})
+        .filter(([, measure]) => measure.type === 'string')
+        .forEach(([name]) => stringMeasures.add(name));
+    });
+
+    const validate = (value: string, measure: string) => {
+      if (stringMeasures.has(measure)) {
+        return value;
+      } else if (this.parseDateMeasures && LocalDateRegex.test(value)) {
         return new Date(value);
       } else if (!Number.isNaN(Number.parseFloat(value))) {
         return Number.parseFloat(value);
@@ -765,12 +832,12 @@ export default class ResultSet<T extends Record<string, any> = any> {
       allMeasures.filter((e, i, a) => a.indexOf(e) !== i).forEach(m => duplicateMeasures.add(m));
     }
 
-    return this.pivot(pivotConfig).map(({ xValues, yValuesArray }) => {
+    return this.pivotWithMeasures(pivotConfig).map(({ xValues, yValuesArray }) => {
       const yValuesMap: Record<string, number | string | Date> = {};
 
       yValuesArray
-        .forEach(([yValues, m]: [string[], string], i: number) => {
-          yValuesMap[this.axisValuesString(aliasSeries(yValues, i, pivotConfig, duplicateMeasures), ',')] = m && validate(m);
+        .forEach(([yValues, m, measure], i: number) => {
+          yValuesMap[this.axisValuesString(aliasSeries(yValues, i, pivotConfig, duplicateMeasures), ',')] = m && validate(m, measure);
         });
 
       return ({
@@ -1100,13 +1167,23 @@ export default class ResultSet<T extends Record<string, any> = any> {
       .map(r => r.annotation.measures)
       .reduce((acc, m) => ({ ...acc, ...m }), {});
 
-    const seriesNames = unnest(this.loadResponses.map((_, index) => pipe(
-      map(this.axisValues(normalizedPivotConfig.y, index)),
-      unnest,
-      uniq
-    )(
-      this.timeDimensionBackwardCompatibleData(index)
-    )));
+    const seriesNames = unnest(this.loadResponses.map((_, index) => {
+      const yAxisValues = this.axisValues(normalizedPivotConfig.y, index);
+      const names = pipe(
+        map(yAxisValues),
+        unnest,
+        uniq
+      )(
+        this.timeDimensionBackwardCompatibleData(index)
+      );
+
+      // Same series as `pivot` gives dates it fills in a result without rows
+      if (!names.length && this.filledDates(normalizedPivotConfig, index)?.length) {
+        return this.yValuesOfEmptyResult(normalizedPivotConfig, index) ?? [];
+      }
+
+      return names;
+    }));
 
     const duplicateMeasures = new Set<string>();
     if (this.queryType === QUERY_TYPE.BLENDING_QUERY) {

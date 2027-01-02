@@ -462,6 +462,102 @@ describe('GraphQL Schema', () => {
     });
   });
 
+  describe('cubes without selected members', () => {
+    const loadedQueries: any[] = [];
+
+    const sendQuery = (cubes: any[], data: any[], selection: string) => {
+      loadedQueries.length = 0;
+
+      const app = express();
+      app.use('/graphql', jsonParser, (req: any, res: any) => graphqlHTTP({
+        schema: makeSchema(cubes),
+        context: {
+          req,
+          res,
+          apiGateway: {
+            async load({ query, res: response }) {
+              loadedQueries.push(query);
+              response({ query, annotation: { measures: {}, dimensions: {}, timeDimensions: {} }, data });
+            },
+          },
+        },
+      })(req, res));
+
+      return request(app)
+        .post('/graphql')
+        .set('Content-Type', 'application/json')
+        .send(JSON.stringify({
+          query: `{ cube { ${selection} } }`,
+        }));
+    };
+
+    it.each([
+      ['@include', 'users { city @include(if: false) count @include(if: false) }'],
+      ['@skip', 'users { city @skip(if: true) }'],
+      ['a directive on a time dimension', 'users { createdAt @include(if: false) { day } }'],
+    ])('returns an empty object when %s leaves out every member', async (_name, users) => {
+      const { status, body } = await sendQuery(
+        metaConfig,
+        [{ 'Orders.count': 4 }, { 'Orders.count': 5 }],
+        `orders { count } ${users}`
+      );
+
+      expect(body).toEqual({
+        data: {
+          cube: [
+            { orders: { count: '4' }, users: {} },
+            { orders: { count: '5' }, users: {} },
+          ],
+        },
+      });
+      expect(status).toBe(200);
+      expect(loadedQueries).toEqual([{ measures: ['Orders.count'] }]);
+    });
+
+    it('returns an empty object for a cube in snake_case', async () => {
+      const { body } = await sendQuery(
+        metaConfigSnakeCase,
+        [{ 'orders.count': 4 }],
+        'orders { count } users { city @include(if: false) }'
+      );
+
+      expect(body).toEqual({ data: { cube: [{ orders: { count: '4' }, users: {} }] } });
+    });
+
+    it('returns __typename when it is the only field of a cube', async () => {
+      const { body } = await sendQuery(
+        metaConfig,
+        [{ 'Orders.count': 4 }],
+        'orders { count } users { __typename city @include(if: false) }'
+      );
+
+      expect(body).toEqual({
+        data: { cube: [{ orders: { count: '4' }, users: { __typename: 'UsersMembers' } }] },
+      });
+    });
+
+    it('leaves out a cube with a directive of its own', async () => {
+      const { body } = await sendQuery(
+        metaConfig,
+        [{ 'Orders.count': 4 }],
+        'orders { count } users @include(if: false) { city }'
+      );
+
+      expect(body).toEqual({ data: { cube: [{ orders: { count: '4' } }] } });
+    });
+
+    // Members in a fragment aren't loaded, so an object of nulls would hide that they're missing
+    it('still fails when the members of a cube are in a fragment', async () => {
+      const { body } = await sendQuery(
+        metaConfig,
+        [{ 'Orders.count': 4 }],
+        'orders { count } users { ... on UsersMembers { city } }'
+      );
+
+      expect(body.errors[0].message).toBe('Cannot return null for non-nullable field Result.users.');
+    });
+  });
+
   describe('without queryable members', () => {
     const queryField = (cubes: any[]) => {
       const fields = (makeSchema(cubes).getQueryType() as GraphQLObjectType).getFields();

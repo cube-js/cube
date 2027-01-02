@@ -227,15 +227,16 @@ jobs:
       - name: Get yarn cache directory path
         id: yarn-cache-dir-path
         run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
-      # aarch64 has its own key: its cache only has the packages installed below
+      # Not the key of the full installs: these caches only have the packages installed below
       - name: Restore yarn cache
         uses: actions/cache@v6
         with:
           path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
-          key: ${{ matrix.target == 'aarch64-unknown-linux-gnu' && 'native-' || '' }}${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
+          key: ${{ matrix.target == 'aarch64-unknown-linux-gnu' && 'native' || 'native-smoke' }}-${{ runner.os }}-yarn4-${{ hashFiles('**/yarn.lock') }}
           restore-keys: |
-            ${{ matrix.target == 'aarch64-unknown-linux-gnu' && 'native-' || '' }}${{ runner.os }}-yarn4-
-      # aarch64 only builds the module. x86_64 also tests the whole Cube.
+            ${{ matrix.target == 'aarch64-unknown-linux-gnu' && 'native' || 'native-smoke' }}-${{ runner.os }}-yarn4-
+      # aarch64 only builds the module. x86_64 also runs `smoke:cubesql`, which needs the server and
+      # what the data model in birdbox-fixtures/postgresql imports.
       - name: Yarn install
         uses: nick-fields/retry@v4
         env:
@@ -247,9 +248,9 @@ jobs:
           retry_on: error
           retry_wait_seconds: 15
           timeout_minutes: 20
-          command: ${{ matrix.target == 'aarch64-unknown-linux-gnu' && 'yarn workspaces focus cubejs @cubejs-backend/native' || 'yarn install --immutable' }}
-      - name: Lerna tsc
-        run: ${{ matrix.target == 'aarch64-unknown-linux-gnu' && 'yarn tsc packages/cubejs-backend-native' || 'yarn tsc' }}
+          command: ${{ matrix.target == 'aarch64-unknown-linux-gnu' && 'yarn workspaces focus cubejs @cubejs-backend/native' || 'yarn workspaces focus cubejs @cubejs-backend/native @cubejs-backend/testing @cubejs-backend/server @cubejs-backend/dbt-schema-extension' }}
+      - name: Compile the tests
+        run: ${{ matrix.target == 'aarch64-unknown-linux-gnu' && 'yarn tsc packages/cubejs-backend-native' || 'yarn tsc packages/cubejs-backend-native packages/cubejs-testing packages/cubejs-server packages/cubejs-dbt-schema-extension' }}
       - name: Build native (fallback)
         if: (matrix.python-version == 'fallback')
         env:

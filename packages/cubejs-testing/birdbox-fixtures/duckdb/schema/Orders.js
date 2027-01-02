@@ -15,6 +15,17 @@ cube(`Orders`, {
   measures: {
     count: {
       type: `count`,
+      drillMembers: [amount],
+      drill_queries: [
+        {
+          name: `by_status`,
+          members: [status, count],
+          // Not in alphabetical order, which a response could fall back to
+          order: { status: `asc`, count: `desc` },
+          limit: 2,
+          filters: [{ member: amount, operator: `gte`, values: [`200`] }],
+        },
+      ],
     },
     totalAmount: {
       sql: `amount`,
@@ -65,10 +76,17 @@ cube(`Orders`, {
           interval: `2 day`,
           origin: `2020-01-01`,
         },
+        oneWeek: {
+          interval: `1 week`,
+        },
       },
     },
     completedAt: {
       sql: `completed_at`,
+      type: `time`,
+    },
+    shippedAt: {
+      sql: `CASE WHEN status = 'shipped' THEN completed_at END`,
       type: `time`,
     },
   },

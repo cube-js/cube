@@ -123,6 +123,8 @@ jobs:
           CUBESTORE_SKIP_POST_INSTALL: true
           # Nothing here runs Cypress
           CYPRESS_INSTALL_BINARY: 0
+          # In PRs, Yarn compares the whole yarn.lock with the registry, which takes 15 s. The lint job does it.
+          YARN_ENABLE_HARDENED_MODE: 0
         with:
           max_attempts: 3
           retry_on: error
@@ -145,7 +147,9 @@ jobs:
               --ignore @cubejs-backend/server --ignore @cubejs-backend/api-gateway --ignore @cubejs-backend/model-schema) ;;
             *) echo "Unknown shard: $SHARD"; exit 1 ;;
           esac
-          yarn lerna run --concurrency 1 --stream --no-prefix "${FILTER[@]}" unit
+          # Two packages at once, because server-core and query-orchestrator run their tests one after another.
+          # Without --no-sort, a package waits for the tests of those it depends on. Everything is compiled already.
+          yarn lerna run --concurrency 2 --no-sort --stream --no-prefix "${FILTER[@]}" unit
         env:
           SHARD: ${{ matrix.shard }}
           # Coverage is only uploaded from the 24.x leg
@@ -317,7 +321,7 @@ jobs:
           rustflags: ""
           components: rustfmt
           cache: false
-      # Compiling the dependencies is most of the build. They are reused until a Cargo profile, the Cargo configuration or this job changes.
+      # Compiling the dependencies is most of the build. They are reused until a setting that matters for them changes: see settings_of in cubestore-deps.sh.
       # Cargo checks what is restored and compiles what doesn't match, like a crate with a new version. If a step fails, it compiles everything.
       - name: Find dependencies of an earlier build
         id: find-deps
@@ -838,7 +842,18 @@ jobs:
           packages/cubejs-crate-driver packages/cubejs-duckdb-driver packages/cubejs-materialize-driver packages/cubejs-mssql-driver
           packages/cubejs-mysql-driver packages/cubejs-questdb-driver packages/cubejs-trino-driver
           packages/cubejs-dbt-schema-extension
+      # It takes seconds, but some connections get less than 1 MB/s. A new one can be faster.
       - name: Download cubestored-x86_64-unknown-linux-gnu-release artifact
+        id: download-cubestored
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/download-artifact@v8
+        with:
+          path: rust/cubestore/downloaded/latest/bin/
+          name: ${{ needs.build-cubestore.outputs.artifact }}
+      - name: Download cubestored-x86_64-unknown-linux-gnu-release artifact (retry)
+        if: steps.download-cubestored.outcome != 'success'
+        timeout-minutes: 10
         uses: actions/download-artifact@v8
         with:
           path: rust/cubestore/downloaded/latest/bin/
@@ -868,7 +883,9 @@ jobs:
           GITHUB_SHA: ${{ github.sha }}
 
   docker-dev:
-    needs: [latest-tag-sha, build-native-linux]
+    # Without the native module of this build, so that it doesn't wait for it. docker-dev-test and docker-dev-attest
+    # add it. Until then, the image has the module of the last release, which the install downloads.
+    needs: [latest-tag-sha]
     if: (needs['latest-tag-sha'].outputs.sha != github.sha)
     name: Build :dev for ${{ matrix.name }}
     runs-on: ubuntu-22.04
@@ -896,16 +913,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      - name: Download backend-native artifact
-        uses: actions/download-artifact@v8
-        with:
-          name: ${{ needs.build-native-linux.outputs.artifact }}
-          path: ./packages/cubejs-backend-native/
-      # current .dockerignore prevents use of native build
-      - name: Unignore native from .dockerignore
-        run: |
-          grep -v -E "packages/cubejs-backend-native/((native)|(index.node))" .dockerignore > .dockerignore.tmp
-          mv .dockerignore.tmp .dockerignore
       # Compresses the layers straight into the registry. The default builder first unpacks them into
       # the Docker daemon, which nothing here reads.
       - name: Set up Docker Buildx
@@ -924,7 +931,7 @@ jobs:
           platforms: linux/amd64
           # zstd packs and unpacks the layers faster than gzip. It needs the OCI media types.
           outputs: type=registry,compression=zstd,oci-mediatypes=true
-          # Keeps a plain image manifest, which docker-dev-attest pushes and attests by its digest
+          # Keeps a plain image manifest, to which docker-dev-attest adds a layer
           provenance: false
           tags: localhost:5000/cubejs/cube:${{ matrix.tag }}
       # The storage of the registry, so the test jobs pull the image from a registry of their own.
@@ -1152,14 +1159,16 @@ jobs:
           sleep 1
           kill "$TAIL_PID"
           test "$(cat "${RUNNER_TEMP}/pull-image.result")" = 0
-      # Without this binary, the container downloads the one of the latest release, which
-      # doesn't exist yet while that release is being built.
-      - name: Add cubestored to the image
+      # Without these files, the tests use the native module and the Cube Store of the latest release.
+      # The one of Cube Store doesn't exist yet while that release is being built.
+      - name: Add the native module and cubestored to the image
         run: |
           chmod +x "${RUNNER_TEMP}/cubestored/cubestored"
+          cp packages/cubejs-backend-native/index.node "${RUNNER_TEMP}/cubestored/"
           IMAGE="${BIRDBOX_CUBEJS_REGISTRY_PATH}cubejs/cube:${BIRDBOX_CUBEJS_VERSION}"
           docker build -t "$IMAGE" -f - "${RUNNER_TEMP}/cubestored" <<EOF
           FROM $IMAGE
+          COPY index.node /cubejs/packages/cubejs-backend-native/index.node
           COPY cubestored /cubejs/rust/cubestore/downloaded/latest/bin/cubestored
           EOF
       - name: Testing CubeJS (container mode) via BirdBox
@@ -1213,7 +1222,7 @@ jobs:
 
   docker-dev-attest:
     # Runs next to the tests and pushes without a tag: docker-dev-tag adds it once they pass.
-    needs: [docker-dev]
+    needs: [docker-dev, build-native-linux]
     # A separate job so no project code (yarn install, tests) runs with OIDC or package write.
     if: needs.docker-dev.outputs.ci-image-digest != ''
     name: Push & attest :dev CI image
@@ -1222,6 +1231,7 @@ jobs:
     continue-on-error: true
     outputs:
       pushed: ${{ steps.ci-image.outcome }}
+      digest: ${{ steps.ci-image.outputs.digest }}
     permissions:
       contents: read
       packages: write
@@ -1239,6 +1249,13 @@ jobs:
         with:
           name: ci-image
           path: ${{ runner.temp }}/ci-image
+      - name: Download backend-native artifact
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.build-native-linux.outputs.artifact }}
+          path: ${{ runner.temp }}/native
       - name: Login to GitHub Container Registry
         continue-on-error: true
         timeout-minutes: 5
@@ -1253,19 +1270,32 @@ jobs:
         uses: imjasonh/setup-crane@feee3b6bb0d4c68370f256a4502498c9227e5c6b # v0.7
         with:
           version: v0.22.1
-      - name: Push image to GHCR
+      # crane adds a layer only to an image in a registry, so the image goes through a local one.
+      - name: Add the native module and push the image to GHCR
         id: ci-image
         continue-on-error: true
         timeout-minutes: 10
         env:
-          IMAGE: ghcr.io/cube-js/cube-ci@${{ needs.docker-dev.outputs.ci-image-digest }}
+          LOCAL: localhost:5000/cube-ci
+          BASE_DIGEST: ${{ needs.docker-dev.outputs.ci-image-digest }}
         run: |
+          crane registry serve --address localhost:5000 --disk "$(mktemp -d)" > "${RUNNER_TEMP}/registry.log" 2>&1 &
+          for _ in 1 2 3 4 5 6 7 8 9 10; do
+            crane catalog localhost:5000 > /dev/null 2>&1 && break
+            sleep 1
+          done
           # Prints the image with the digest it really has
-          PUSHED="$(crane push "${RUNNER_TEMP}/ci-image" "$IMAGE")"
-          if [ "$PUSHED" != "$IMAGE" ]; then
-            echo "::error::Pushed ${PUSHED}, but docker-dev built ${IMAGE}"
+          BASE="$(crane push "${RUNNER_TEMP}/ci-image" "${LOCAL}@${BASE_DIGEST}")"
+          if [ "$BASE" != "${LOCAL}@${BASE_DIGEST}" ]; then
+            echo "::error::Downloaded ${BASE}, but docker-dev built ${BASE_DIGEST}"
             exit 1
           fi
+          tar -C "${RUNNER_TEMP}/native" --owner=0 --group=0 \
+            --transform 's|^|cubejs/packages/cubejs-backend-native/|' -cf "${RUNNER_TEMP}/native.tar" index.node
+          crane append -b "$BASE" -f "${RUNNER_TEMP}/native.tar" -t "${LOCAL}:with-native"
+          DIGEST="$(crane digest "${LOCAL}:with-native")"
+          crane copy "${LOCAL}@${DIGEST}" "ghcr.io/cube-js/cube-ci@${DIGEST}"
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
       - name: Attest CI image
         if: steps.ci-image.outcome == 'success'
         continue-on-error: true
@@ -1273,7 +1303,7 @@ jobs:
         uses: ./.github/actions/attest-image
         with:
           image: ghcr.io/cube-js/cube-ci
-          ref: "@${{ needs.docker-dev.outputs.ci-image-digest }}"
+          ref: "@${{ steps.ci-image.outputs.digest }}"
       - name: Prune old CI images
         if: steps.ci-image.outcome == 'success'
         continue-on-error: true
@@ -1287,7 +1317,7 @@ jobs:
 
   docker-dev-tag:
     # Only an image that passed the tests gets a tag.
-    needs: [docker-dev, docker-dev-attest, docker-dev-test]
+    needs: [docker-dev-attest, docker-dev-test]
     if: needs.docker-dev-attest.outputs.pushed == 'success'
     name: Tag :dev CI image
     runs-on: ubuntu-24.04
@@ -1311,7 +1341,7 @@ jobs:
       - name: Tag image
         timeout-minutes: 5
         env:
-          IMAGE: ghcr.io/cube-js/cube-ci@${{ needs.docker-dev.outputs.ci-image-digest }}
+          IMAGE: ghcr.io/cube-js/cube-ci@${{ needs.docker-dev-attest.outputs.digest }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           SHA: ${{ github.sha }}
         run: |

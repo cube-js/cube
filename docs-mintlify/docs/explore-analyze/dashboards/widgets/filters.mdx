@@ -204,14 +204,9 @@ Allowing `is` allows every kind of `is` value: a day, a week, a month, a
 quarter or a year. So allowing only `is` keeps viewers from picking a range,
 but they can still pick a day instead of a month.
 
-A value with an operator the filter doesn't allow doesn't apply, and the filter
-shows its default value instead. This holds wherever the value comes from: a
-link, a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s
-preset, a dashboard delivery or alert, a drill-through or an embedding
-application. A parent control's **Set to** offers only the allowed operators.
-The [Dashboard Agent][ref-dashboard-agent] leaves the filter as it is and tells
-the viewer which operators it allows. A link with `in_week` to `in_year` counts
-as `is`, and one with `not_in_week` to `not_in_year` as `is not`.
+A value with an operator the filter doesn't allow doesn't apply. If you allow
+only `is`, for example, the filter [ignores a range from a
+link](#operator-not-allowed).
 
 ### Open on the latest month with data {#open-on-the-latest-month-with-data}
 
@@ -541,13 +536,14 @@ resetting](/docs/explore-analyze/dashboards/widgets/controls#clearing-and-resett
 Anything else that would empty a required filter puts it back on its default
 value instead: the viewer's [user attribute](#user-attribute-default) value,
 the value saved on the widget, or the value its [default from the
-data](#defaults-resolved-from-the-data) last gave. That covers:
+data](#defaults-resolved-from-the-data) last gave. For example:
 
 - a [link](/docs/explore-analyze/dashboards/widgets/control-values-in-links)
   that clears it, or clears another filter on the [same
   field](/docs/explore-analyze/dashboards/widgets/control-values-in-links#several-filters-on-one-field);
 - a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls#children)'s
-  preset set to **Clear**;
+  preset set to **Clear**, or one that sets [only values outside **Allowed
+  values**](/docs/explore-analyze/dashboards/widgets/parent-controls#presets-a-control-cant-apply);
 - a [dashboard delivery][ref-schedule-control-values] that clears it;
 - an embedding application's [`cube:action:set-filter`][ref-action-set-filter]
   with an empty value.
@@ -597,9 +593,10 @@ A source with **Up to now**, **From now** or the **Now** preset uses the time th
 list loads.
 
 Turning off **Enable facet** clears the sources you picked. When you delete a
-filter, it leaves every source picker it was picked in. If it was a faceted
-filter's last source, Cube turns off **Enable facet** on that faceted filter.
-**Undo** brings the deleted filter back into its source pickers.
+filter, it leaves every source picker it was picked in. If it was the only
+source picked for a faceted filter, that filter's [**Enable facet** turns
+off](#facet-turned-off). **Undo** brings the deleted filter back into its source
+pickers.
 
 To see a faceted filter's sources, hover the facet icon on its title line. For
 viewers, the icon's tooltip counts **Hidden** sources instead of naming them. In
@@ -856,9 +853,10 @@ click **Try again** at the bottom of the list.
 
 ### Save is unavailable {#save-is-unavailable}
 
-You can't save a filter when it can't apply its own value, or a value that a
-parent control's preset sets. You can see the value in the filter's settings, with
-the preset and parent control that set it, if any:
+You can't save a filter while **Allowed values** or **Viewers can rank by** leaves
+out its own value or a value that a parent control's preset sets. You can see the
+value in the filter's settings, with the preset and parent control that set it, if
+any:
 
 - **A value not in Allowed values.** The filter's own value, or a value a
   [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s
@@ -872,15 +870,44 @@ the preset and parent control that set it, if any:
 
 ### A parent control's preset doesn't apply to the filter
 
-A preset applies nothing to the filter when it sets a value unchecked in
-**Allowed values**, or ranks the filter by a measure unchecked in **Viewers can
-rank by**, such as after an edit through the API. Picking that preset then
-leaves the filter as it is. You can see that preset in the filter's settings,
-and in the preset's row in the parent control's settings, as [Presets a control
-can't
+After an edit through the API, for example, a preset can set a value unchecked in
+**Allowed values**, or rank the filter by a measure unchecked in **Viewers can
+rank by**. [Presets a control can't
 apply](/docs/explore-analyze/dashboards/widgets/parent-controls#presets-a-control-cant-apply)
-describes. To fix it, check the value or the measure and save the filter, or
+describes what the filter does when you pick such a preset, and where you can see
+the preset. To fix it, check the value or the measure and save the filter, or
 change the preset's **Set to** row.
+
+A preset whose operator a time filter doesn't allow leaves the filter as it is.
+See [A value doesn't apply to a time filter](#operator-not-allowed).
+
+### A value doesn't apply to a time filter {#operator-not-allowed}
+
+A time filter takes only values whose operator is checked in [**Allowed
+operators**](#allowed-operators). In a link or in
+[`cube:action:set-filter`][ref-action-set-filter], `in_week` to `in_year` count as
+`is`, and `not_in_week` to `not_in_year` as `is not`. What happens to a value whose
+operator isn't checked depends on where the value comes from:
+
+- **A link, a drill-through, a dashboard delivery or an alert:** the filter uses
+  its default value.
+- **A [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s
+  preset, an embedding application's
+  [`cube:action:set-filter`][ref-action-set-filter], or the [Dashboard
+  Agent][ref-dashboard-agent]:** the filter keeps the value it has.
+
+Except for a preset's, a value can apply to [another filter on the same
+field](/docs/explore-analyze/dashboards/widgets/control-values-in-links#several-filters-on-one-field)
+instead. If no filter takes a value from a link, a drill-through or
+`cube:action:set-filter`, the published dashboard shows "Unable to filter by" and
+the field's title. If no filter on the field allows the operator, the Dashboard Agent
+tells the viewer which operators the filter allows.
+
+To let the value apply, check its operator in **Allowed operators**. For a
+preset, you can instead change the operator in its **Set to** row. The dashboard
+builder [doesn't warn
+you](/docs/explore-analyze/dashboards/widgets/parent-controls#presets-a-control-cant-apply)
+about such a preset.
 
 ### A Top N filter ranks by a removed measure
 
@@ -924,6 +951,13 @@ its title. Hover the warning icon next to it to see why:
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/fa74a1e2-fdd1-4121-86e5-f5c6afa3533c/-/format/auto/-/quality/smart/defaults-no-value-light.png" alt="Status filter showing No value applied, with its warning icon's tooltip saying the dimension returned no rows, next to a Created at filter set to 2015" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f25394d1-2c70-4ab7-8266-8d185c340988/-/format/auto/-/quality/smart/defaults-no-value-dark.png" alt="Status filter showing No value applied, with its warning icon's tooltip saying the dimension returned no rows, next to a Created at filter set to 2015" />
 </Frame>
+
+### Enable facet is off after you delete a filter {#facet-turned-off}
+
+When you delete the only source picked for a faceted filter, Cube turns off
+**Enable facet** on the faceted filter, so other filters no longer narrow its
+list. To narrow it again, turn **Enable facet** back on and [choose its
+sources](#faceted-filters).
 
 ### A faceted filter isn't narrowed {#faceted-filter-not-narrowed}
 

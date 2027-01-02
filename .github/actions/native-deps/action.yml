@@ -11,7 +11,7 @@ inputs:
     description: 'Tells apart the builds of a job, e.g. their platform and features'
     required: true
   workflow:
-    description: 'File of the calling workflow. The definition of the calling job is part of the key.'
+    description: 'File of the calling workflow. The settings of the calling job that change the build are part of the key.'
     required: true
   target:
     description: 'CARGO_BUILD_TARGET of the build, if it sets one. Only for save.'

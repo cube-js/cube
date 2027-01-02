@@ -154,12 +154,15 @@ Take `yValues` from the clicked series in
 [`resultSet.seriesNames()`][ref-series-names], not the measure name. `yValues`
 holds the values of the dimensions that split the chart into series, in the order of
 the `y` axis, then the measure. For a chart split by `users.city`, it's
-`["Berlin", "orders.count"]`. By default, the query's
-dimensions split series only when the query groups by a time dimension with a
-granularity. If you pass a [`pivotConfig`][ref-pivot-config] to lay out the
+`["Berlin", "orders.count"]`. By default, the query's dimensions split series
+only when the query groups by a time dimension with a granularity.
+
+If you pass a [`pivotConfig`][ref-pivot-config] to lay out the
 chart, pass the same one to `chartPivot()` and `seriesNames()`, and to
-`drillDown()` as its second argument. Without a drill query, `drillDown()`
-returns `null` when the measure has no drill members.
+`drillDown()` as its second argument.
+
+Without the [`drillQuery` option](#offer-several-drilldowns-on-one-measure),
+`drillDown()` returns `null` when the measure has no drill members.
 
 ### Offer several drilldowns on one measure
 
@@ -222,13 +225,12 @@ cube(`orders`, {
 
 </CodeGroup>
 
-First, add the measure's drill queries to the result set, as
-[Limitations](#limitations) shows. Then list their titles in your UI:
+List their titles in your UI from the annotation of the result set:
 
 ```javascript
 // [{ name: "latest_orders", title: "Latest orders", ... },
 //  { name: "by_city", title: "By City", ... }]  (a title made from the name)
-const { drillQueries } = resultSet.annotation().measures["orders.count"]
+const { drillQueries = [] } = resultSet.annotation().measures["orders.count"]
 
 const byCityQuery = resultSet.drillDown(
   { xValues, yValues },
@@ -237,8 +239,13 @@ const byCityQuery = resultSet.drillDown(
 )
 ```
 
-`drillDown()` throws an error if the result set has no drill query with that name
-for the measure.
+Offer only the drill queries in the annotation: `drillDown()` throws an error for
+any other name. The annotation leaves out a drill query when an [access
+policy][ref-access-policies] hides one of its members from the user. When no drill
+queries are left, the measure's annotation has no `drillQueries`, so the example
+defaults to an empty list.
+The default drilldown stays available, but its query fails or returns no rows when a
+policy hides one of its members.
 
 ## Result
 
@@ -275,22 +282,24 @@ For a click on March 2025, `drillDown()` returns this query:
 }
 ```
 
-The query lists the drill members and selects the rows behind the clicked
-value:
+The query lists the drill members and, for most charts, selects the rows behind
+the clicked value. [Limitations](#limitations) lists the charts that need a change
+to the query. `drillDown()` builds the query from these parts:
 
 - The [`measureFilter`][ref-measure-filter] filter applies the measure's own
-  [`filters`][ref-measure-filters], so the drilldown shows only the rows the
-  measure counts. For a measure of a view or a calculated measure, it can show
-  more rows: see the [limitations of `measureFilter`][ref-query-format-limitations]
-  for what to change in the query.
-- The chart's filters and segments carry over as they are.
+  [`filters`][ref-measure-filters] and [`drill_filters`][ref-drill-filters],
+  so the drilldown shows only the rows the measure counts, narrowed by
+  `drill_filters`. For a measure of a view, or one that references other measures,
+  it can show more rows: see [Limitations](#limitations).
+- The chart's filters and segments carry over as they are. A filter on a measure
+  then applies to each row of the drilldown: see [Limitations](#limitations).
 - The clicked time value replaces the chart's time dimension with the date
   range of its period, here March 2025, without a granularity. The range
   is cut to fit the date range of the chart's first time dimension.
 - If the chart's time dimension has no granularity, the query keeps it and
   its date range as is.
-- Each other value of the clicked point becomes an `equals` filter, or a
-  `notSet` filter when the value is `null`.
+- Each other value of the clicked point becomes an `equals` filter. A value
+  that is `null`, including an empty date, becomes a `notSet` filter.
 
 The drill members don't include `count`, so the query has no measures and
 returns one row per order.
@@ -302,37 +311,70 @@ date range is the same too.
 
 ## Limitations
 
-- A query result doesn't include the drill queries of its measures, so
-  `drillDown()` throws an error for any `drillQuery`. Load the data model's
-  metadata once with [`meta()`][ref-meta]. Then copy the drill queries of each
-  measure that users can drill into to each result set:
-
-  ```javascript
-  const meta = await cubeApi.meta()
-
-  resultSet.annotation().measures["orders.count"].drillQueries =
-    meta.resolveMember("orders.count", "measures").drillQueries
-  ```
-
 - `drillDown()` doesn't support [compare date range][ref-compare-date-range]
   queries or data blending queries, and throws an error for them.
-- When the chart has more than one time dimension, the drilldown query keeps
-  only some of their date ranges. It keeps the clicked periods, or the chart's
-  first time dimension if no period was clicked, and drops the rest. Each
+- A filter on a measure, such as `orders.count` greater than 10, applies again to
+  each row of the drilldown, so rows can be missing or the result can be empty.
+  Remove the chart's filters on measures from `filters` of the returned query. Keep
+  `measureFilter` and the drill query's own filters.
+- For a measure of a view, or one that references other measures, the drilldown can
+  show more rows than the measure counts, because [`measureFilter` doesn't apply all
+  of its conditions][ref-query-format-limitations]. Repeat those conditions in
+  `filters` of the returned query.
+- For a measure with [`rolling_window`][ref-rolling-window] or
+  [`time_shift`][ref-time-shift], or one that references such a measure, the
+  drilldown covers only the clicked period, not the dates the measure reads. Change
+  the dates in the returned query. If the chart's `filters` also limit the dates,
+  change them too. For a click on March 2025:
+  - With `trailing: 3 month`, set `dateRange` in `timeDimensions` to January to March
+    2025.
+  - With a shift to the prior year, move `dateRange` back a year, to March 2024.
+  - With `trailing: unbounded`, remove the time dimension from `timeDimensions`. In
+    `filters`, add a [`beforeOrOnDate`][ref-date-filters] filter on it with the end
+    of the period, `2025-03-31T23:59:59.999`.
+  - For a measure that compares March 2025 with March 2024, remove the time dimension
+    from `timeDimensions`. In `filters`, add an [`or` group][ref-logical-operators]
+    with two `inDateRange` filters on it: one with the returned `dateRange`, and one
+    with the same dates a year earlier.
+- For a multi-stage measure with [`grain`][ref-grain] or [`filter`][ref-filter],
+  the drilldown can have too few or too many rows, because the returned query
+  ignores these parameters. Change its `filters` and `timeDimensions` to match the
+  rows the measure reads. For example, for a total across all statuses in a chart by
+  status, remove the clicked value's filter on `orders.status`.
+- The returned query fails if the chart groups by a member reached through a [join
+  alias][ref-join-alias], such as `orders.customer.city`. The default drilldown of
+  a cube's measure also leaves out such a member if you list it in `drill_members`.
+  Define a dimension in `orders` that references the member, such as `customer_city`
+  with `sql: "{customer.city}"`, and use it in both places.
+- For a measure reached through a join alias, such as `orders.customer.count`, the
+  returned query fails or has the wrong rows. Include the measure and its drill
+  members in a [view][ref-join-alias-views], and query the chart through the view.
+- When the chart has more than one time dimension, the drilldown query can drop
+  some of their date ranges, so it can return rows that the chart left out. Each
   clicked period is also cut to the first time dimension's date range, so a
-  period outside it gives an empty range and no rows. Put the date ranges you
-  need in `filters` with the `inDateRange` operator, so they carry over.
+  period outside it gives an empty range and no rows. In the chart's query, set
+  the date ranges in `filters` with the `inDateRange` operator instead of
+  `dateRange`, so they carry over.
 
 [ref-js-sdk]: /reference/javascript-sdk
 [ref-drill-members]: /reference/data-modeling/measures#drill_members
+[ref-drill-filters]: /reference/data-modeling/measures#drill_filters
 [ref-drill-queries]: /reference/data-modeling/measures#drill_queries
 [ref-measure-filters]: /reference/data-modeling/measures#filters
 [ref-measure-filter]: /reference/core-data-apis/rest-api/query-format#measurefilter
+[ref-date-filters]: /reference/core-data-apis/rest-api/query-format#indaterange
+[ref-logical-operators]: /reference/core-data-apis/rest-api/query-format#boolean-logical-operators
 [ref-query-format-limitations]: /reference/core-data-apis/rest-api/query-format#limitations
 [ref-public]: /reference/data-modeling/dimensions#public
 [ref-clicking-a-value]: /docs/explore-analyze/charts#clicking-a-value
 [ref-drilldown]: /reference/javascript-sdk/reference/cubejs-client-core#drilldown
-[ref-meta]: /reference/javascript-sdk/reference/cubejs-client-core#meta
 [ref-pivot-config]: /reference/javascript-sdk/reference/cubejs-client-core#pivotconfig
 [ref-series-names]: /reference/javascript-sdk/reference/cubejs-client-core#seriesnames
+[ref-access-policies]: /docs/data-modeling/data-access-policies
+[ref-rolling-window]: /reference/data-modeling/measures#rolling_window
+[ref-time-shift]: /reference/data-modeling/measures#time_shift
+[ref-grain]: /reference/data-modeling/measures#grain
+[ref-filter]: /reference/data-modeling/measures#filter
+[ref-join-alias]: /reference/data-modeling/joins#alias
+[ref-join-alias-views]: /reference/data-modeling/joins#using-join-aliases-in-views
 [ref-compare-date-range]: /reference/core-data-apis/queries#compare-date-range-query
