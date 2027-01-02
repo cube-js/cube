@@ -20,6 +20,14 @@ enum DateBound {
     To,
 }
 
+/// The end of a date filter, as an allocated parameter.
+pub enum DateEnd {
+    Inclusive(String),
+    /// The first millisecond after the filter's last one. Rows with a finer
+    /// timestamp than the inclusive end still belong to the range.
+    Exclusive(String),
+}
+
 pub struct FilterSqlContext<'a> {
     member_sql: String,
     pub query_tools: &'a Rc<QueryTools>,
@@ -136,6 +144,30 @@ impl<'a> FilterSqlContext<'a> {
 
     pub fn format_and_allocate_to_date(&self, value: &str) -> Result<String, CubeError> {
         self.format_and_allocate_date(value, DateBound::To, true)
+    }
+
+    /// `is_text` marks a member whose dates are compared as text.
+    pub fn format_and_allocate_date_end(
+        &self,
+        value: &str,
+        is_text: bool,
+    ) -> Result<DateEnd, CubeError> {
+        // Partition bounds and raw values are part of the SQL that defines a
+        // pre-aggregation table, which a different comparison would rebuild.
+        if is_text
+            || self.use_raw_values
+            || QueryDateTimeHelper::is_partition_range(value)
+            || !self.plan_templates.exclusive_date_range_end()?
+        {
+            return Ok(DateEnd::Inclusive(self.format_and_allocate_to_date(value)?));
+        }
+        // Derived from the end in the database time zone, so that a DST change
+        // can't move it.
+        let to = self.apply_db_time_zone(self.format_to_date(value)?)?;
+        Ok(match QueryDateTimeHelper::next_after_last_ms(&to) {
+            Some(end) => DateEnd::Exclusive(self.allocate_timestamp_param(&end)?),
+            None => DateEnd::Inclusive(self.allocate_timestamp_param(&to)?),
+        })
     }
 
     pub fn format_and_allocate_from_date_no_cast(&self, value: &str) -> Result<String, CubeError> {

@@ -68,6 +68,10 @@ impl PlanSqlTemplates {
         self.driver_tools.timestamp_precision()
     }
 
+    pub fn exclusive_date_range_end(&self) -> Result<bool, CubeError> {
+        self.driver_tools.exclusive_date_range_end()
+    }
+
     pub fn should_reuse_params(&self) -> Result<bool, CubeError> {
         self.driver_tools.should_reuse_params()
     }

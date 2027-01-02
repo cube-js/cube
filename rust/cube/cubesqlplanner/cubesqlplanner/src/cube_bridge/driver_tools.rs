@@ -22,6 +22,10 @@ pub trait DriverTools {
     ) -> Result<String, CubeError>;
     fn sql_templates(&self) -> Result<Rc<dyn SqlTemplatesRender>, CubeError>;
     fn timestamp_precision(&self) -> Result<u32, CubeError>;
+    /// Whether a date filter that ends at the last millisecond of a period can
+    /// exclude the next millisecond instead. False for a dialect that compares
+    /// dates as text.
+    fn exclusive_date_range_end(&self) -> Result<bool, CubeError>;
     fn time_stamp_cast(&self, field: String) -> Result<String, CubeError>; //TODO move to templates
     fn date_time_cast(&self, field: String) -> Result<String, CubeError>; //TODO move to templates
     fn in_db_time_zone(&self, date: String) -> Result<String, CubeError>;

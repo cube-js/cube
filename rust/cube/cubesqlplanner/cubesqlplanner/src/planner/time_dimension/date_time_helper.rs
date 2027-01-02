@@ -1,4 +1,6 @@
-use chrono::{DateTime, Duration, LocalResult, NaiveDate, NaiveDateTime, TimeZone, Timelike};
+use chrono::{
+    DateTime, Datelike, Duration, LocalResult, NaiveDate, NaiveDateTime, TimeZone, Timelike,
+};
 use chrono_tz::Tz;
 use cubenativeutils::CubeError;
 use lazy_static::lazy_static;
@@ -158,6 +160,24 @@ impl QueryDateTimeHelper {
             ));
         }
         Ok(date.to_string())
+    }
+
+    /// The first millisecond after `date` in the same format, or `None` unless
+    /// `date` is the last millisecond of a second, optionally marked as UTC.
+    pub fn next_after_last_ms(date: &str) -> Option<String> {
+        let (local, zone) = match date.strip_suffix('Z') {
+            Some(local) => (local, "Z"),
+            None => (date, ""),
+        };
+        if !DATE_TIME_LOCAL_MS_RE.is_match(local) || !local.ends_with(".999") {
+            return None;
+        }
+        let end = Self::parse_native_date_time(local).ok()? + Duration::milliseconds(1);
+        // An open range can end in 9999, the last year that databases accept.
+        if end.year() > 9999 {
+            return None;
+        }
+        Some(format!("{}{}", end.format("%Y-%m-%dT%H:%M:%S%.3f"), zone))
     }
 
     /// An inclusive end bound at millisecond precision: one written to the

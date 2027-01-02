@@ -116,7 +116,7 @@ fn date_range_on_a_roles_time_dimension_pushes_into_its_binding() {
             dateRange: [\"2026-01-01\", \"2026-01-31\"]
     "});
     assert!(
-        scan.ends_with("1 = 1 AND 1 = 1 AND (cancel_date >= $1::timestamptz AND cancel_date <= $2::timestamptz)"),
+        scan.ends_with("1 = 1 AND 1 = 1 AND (cancel_date >= $1::timestamptz AND cancel_date < $2::timestamptz)"),
         "scan: {scan}"
     );
 }
@@ -464,7 +464,7 @@ fn grouped_scans(query: &str) -> Vec<String> {
 
 fn range(column: &str, from: usize) -> String {
     format!(
-        "({column} >= ${from}::timestamptz AND {column} <= ${}::timestamptz)",
+        "({column} >= ${from}::timestamptz AND {column} < ${}::timestamptz)",
         from + 1
     )
 }

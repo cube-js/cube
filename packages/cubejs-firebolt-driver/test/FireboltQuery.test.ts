@@ -102,7 +102,7 @@ cube(\`sales\`, {
     const queryAndParams = query.buildSqlAndParams();
 
     expect(queryAndParams[0]).toContain(
-      '("sales".sales_datetime >= ?::timestamptz AND "sales".sales_datetime <= ?::timestamptz)'
+      '("sales".sales_datetime >= ?::timestamptz AND "sales".sales_datetime < ?::timestamptz)'
     );
   }));
 });

@@ -230,7 +230,7 @@ fn assert_copies_agree(sql: &str, params: &[FilterValue], expected: &str) -> Vec
 }
 
 const EXPECTED_SCAN_PREDICATES: &str = "(tenant_id = $) AND \
-    (created_at >= $::timestamptz AND created_at <= $::timestamptz)";
+    (created_at >= $::timestamptz AND created_at < $::timestamptz)";
 
 // A calculated measure over other measures needs the full-key plan, and its
 // values come straight from a second copy of the cube.
@@ -275,7 +275,7 @@ fn a_filter_group_binding_reaches_the_measure_side_too() {
     assert_copies_agree(
         &sql,
         &params,
-        "((created_at >= $::timestamptz AND created_at <= $::timestamptz) \
+        "((created_at >= $::timestamptz AND created_at < $::timestamptz) \
          AND (tenant_id = $))",
     );
 }

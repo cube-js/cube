@@ -424,6 +424,7 @@ impl TypedFilterBuilder {
             op
         } else {
             let member_type = Self::resolve_member_type(&member_evaluator);
+            let is_text = member_type.as_deref() == Some("time_text");
             if !self.use_raw_values
                 && matches!(
                     operator,
@@ -487,23 +488,31 @@ impl TypedFilterBuilder {
                     } else {
                         DateRangeKind::NotInRange
                     };
-                    FilterOp::DateRange(DateRangeOp::new(kind, from, to))
+                    FilterOp::DateRange(DateRangeOp::new(kind, from, to, is_text))
                 }
                 FilterOperator::BeforeDate => {
                     let value = Self::first_non_null_string(&values)?;
-                    FilterOp::DateSingle(DateSingleOp::new(DateSingleKind::Before, value))
+                    FilterOp::DateSingle(DateSingleOp::new(DateSingleKind::Before, value, is_text))
                 }
                 FilterOperator::BeforeOrOnDate => {
                     let value = Self::first_non_null_string(&values)?;
-                    FilterOp::DateSingle(DateSingleOp::new(DateSingleKind::BeforeOrOn, value))
+                    FilterOp::DateSingle(DateSingleOp::new(
+                        DateSingleKind::BeforeOrOn,
+                        value,
+                        is_text,
+                    ))
                 }
                 FilterOperator::AfterDate => {
                     let value = Self::first_non_null_string(&values)?;
-                    FilterOp::DateSingle(DateSingleOp::new(DateSingleKind::After, value))
+                    FilterOp::DateSingle(DateSingleOp::new(DateSingleKind::After, value, is_text))
                 }
                 FilterOperator::AfterOrOnDate => {
                     let value = Self::first_non_null_string(&values)?;
-                    FilterOp::DateSingle(DateSingleOp::new(DateSingleKind::AfterOrOn, value))
+                    FilterOp::DateSingle(DateSingleOp::new(
+                        DateSingleKind::AfterOrOn,
+                        value,
+                        is_text,
+                    ))
                 }
                 FilterOperator::RegularRollingWindowDateRange => {
                     let trailing = values.get(2).and_then(|v| v.to_param_string());

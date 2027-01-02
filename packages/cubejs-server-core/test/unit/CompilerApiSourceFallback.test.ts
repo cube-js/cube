@@ -76,7 +76,7 @@ describe('CompilerApi.getSql sourceFallbackQuery', () => {
     expect(sourceFallbackQuery).toBeDefined();
     expect(sourceFallbackQuery!.sql[0]).not.toContain('orders_monthly');
     expect(sourceFallbackQuery!.sql[0]).toMatch(/FROM\s+orders/);
-    expect(sourceFallbackQuery!.sql[1]).toEqual(['2024-01-01T00:00:00.000Z', '2024-03-31T23:59:59.999Z']);
+    expect(sourceFallbackQuery!.sql[1]).toEqual(['2024-01-01T00:00:00.000Z', '2024-04-01T00:00:00.000Z']);
     expect(sourceFallbackQuery!.external).toBe(false);
     expect(sourceFallbackQuery!.preAggregations).toEqual([]);
   });
