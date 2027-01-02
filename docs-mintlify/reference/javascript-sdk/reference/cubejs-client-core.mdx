@@ -1018,8 +1018,9 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
   - When a query with an `offset` returns no rows, such as a page after the last one, it
     adds no dates.
   - In a data blending or a compare date range query, a date stays when any of the results
-    has rows for it. The results that may have lost it get `null` there, not
-    `fillWithValue`.
+    has rows at the same position. For example, when you compare January and February,
+    January 3 stays if February 3 has rows. A result whose own date at that position may
+    be cut off gets `null` there, not `fillWithValue`.
 
   Dates with no data can be left out too, because the client can't tell them from the
   dates that are cut off. To get every date, use no `offset`, and set a `limit` higher
@@ -1098,9 +1099,11 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
 - The TypeScript type of [`sql`](#sql) declares one `SqlQuery`, while a data
   blending or a compare date range query resolves with an array of them. Cast
   the result.
-- The TypeScript types of [`tablePivot`](#tablepivot) and [`pivot`](#pivot) don't
-  include `null`, which cut off dates can have in a data blending or a compare date
-  range query. See [Tables and charts](#tables-and-charts).
+- The TypeScript types of the values in [`tablePivot`](#tablepivot) and
+  [`pivot`](#pivot) rows don't include `null`. A value is `null` when a dimension on
+  `x` is `null`. In a data blending or a compare date range query, a measure can also be
+  `null` on a date that may be cut off: see [Tables and charts](#tables-and-charts).
+  Check for `null` before you use a value.
 
 [link-mdn-max-safe-integer]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/MAX_SAFE_INTEGER
 [link-tzdb]: https://en.wikipedia.org/wiki/Tz_database
