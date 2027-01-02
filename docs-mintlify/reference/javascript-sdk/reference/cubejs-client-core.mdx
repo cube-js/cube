@@ -287,7 +287,7 @@ Options of a single request, passed as the `options` argument of most
 | --- | --- | --- |
 | `castNumerics` | `boolean` | Convert values of members of the `number` type in the result of [`load`](#load) and [`subscribe`](#subscribe) from strings to JavaScript numbers. Numbers outside [`Number.MAX_SAFE_INTEGER`][link-mdn-max-safe-integer] and `Number.MIN_SAFE_INTEGER` lose precision, so most data sources return the values as strings. |
 | `cache` | [`CacheMode`](#cachemode) | How Cube uses its cache for this query. Applies to [`load`](#load), [`cubeSql`](#cubesql) and [`cubeSqlStream`](#cubesqlstream). [`subscribe`](#subscribe) ignores it. |
-| `signal` | `AbortSignal` | Cancels the request when aborted. The promise then rejects with a [`RequestError`](#requesterror) whose message is `aborted`. Call `abort()` without a reason: with one, the message can differ (see [Requests and subscriptions](#requests-and-subscriptions)). Over HTTP, it also stops a [subscription](#subscribe): `callback` gets at most one error for it, up to `pollInterval` after the abort. With a `signal`, the request has no `fetchTimeout`. |
+| `signal` | `AbortSignal` | Cancels the request when aborted. The promise then rejects with a [`RequestError`](#requesterror) whose message is `aborted`. Call `abort()` without a reason: with one, the message can differ (see [Requests and subscriptions](#requests-and-subscriptions)). It also stops a [subscription](#subscribe): `callback` gets at most one error for it, over HTTP up to `pollInterval` after the abort. With a `signal`, the request has no `fetchTimeout`. |
 | `progressCallback` | `(progress: ProgressResult) => void` | Called with a [`ProgressResult`](#progressresult) each time Cube reports that the query is still running. Use it to tell users that a query is slow. |
 | `mutexObj`, `mutexKey` | `object`, `string` | Keep only the latest of several requests. When requests share a `mutexObj` and a `mutexKey`, every one but the last resolves with `null`. Use it when, for example, a chart reloads on every filter change. `mutexKey` is `default` by default. |
 | `baseRequestId` | `string` | Prefix of the [request ID][ref-request-id] that Cube logs: over HTTP, Cube gets `<baseRequestId>-span-1`, then `-span-2` and so on for each retry or poll. Use a random, unique value. A random UUID by default. |
@@ -893,8 +893,9 @@ With a `transport`, `cube` ignores `apiUrl`, `headers`, `credentials`, `method`,
 token is a function, the client sets each token it gets on the transport (see
 [`cube`](#cube)). With a string token, pass it to the transport as `authorization`.
 
-`WebSocketTransport` doesn't run SQL API queries or take a `signal` (see
-[Requests and subscriptions](#requests-and-subscriptions)).
+`WebSocketTransport` doesn't run SQL API queries (see
+[Requests and subscriptions](#requests-and-subscriptions)). It takes a `signal` only
+on a request, in [`LoadMethodOptions`](#loadmethodoptions).
 
 To extend the default transport, import `HttpTransport`. Its constructor takes
 `apiUrl`, `authorization`, `headers`, `credentials`, `method`, `fetchTimeout` and
@@ -941,14 +942,15 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
   request timed out, or that you aborted it with a reason. It depends on the
   browser, and on whether the response has started to load:
 
-  | | Chrome and Node.js | Firefox | Safari |
+  | Over HTTP | Chrome and Node.js | Firefox | Safari |
   | --- | --- | --- | --- |
   | Timeout before the response | `network Error` | `network Error` | `timeout` |
   | Timeout while the response loads | `timeout` | `aborted` | `aborted` |
   | `abort()` with a reason before the response | `network Error` | `network Error` | `aborted` |
   | `abort()` with a reason while the response loads | `Failed to read the response` | `aborted` | `aborted` |
 
-  Between retries or polls, it's `network Error` in every browser.
+  Between retries or polls, it's `network Error` in every browser. Over WebSocket,
+  it's always `timeout` or `aborted`.
 
   To detect a timeout, [check the signal](#requesterror) instead of the message.
 - When `fetchTimeout` or the `timeout` of [`cubeSql`](#cubesql) gives `network Error`,
@@ -968,10 +970,10 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
 - With [`WebSocketTransport`][ref-ws-transport], a token function that returns a new
   token on every call makes a [`subscribe`](#subscribe) reconnect in a loop. Return the
   same token until it's about to expire.
-- With [`WebSocketTransport`][ref-ws-transport], [`cubeSql`](#cubesql),
-  [`cubeSqlParams`](#cubesqlparams) and any request with a `signal` fail with status
-  `400`, and [`cubeSqlStream`](#cubesqlstream) throws an error. Use a second client
-  with the default transport for them.
+- With [`WebSocketTransport`][ref-ws-transport], [`cubeSql`](#cubesql) and
+  [`cubeSqlParams`](#cubesqlparams) fail with status `400`, and
+  [`cubeSqlStream`](#cubesqlstream) throws an error. Use a second client with the
+  default transport for them.
 - With [`WebSocketTransport`][ref-ws-transport], `networkErrorRetries` has no effect.
   If the connection closes during a call or a subscription, the transport reconnects
   right away. While connections keep failing, for example because Cube is unreachable,
