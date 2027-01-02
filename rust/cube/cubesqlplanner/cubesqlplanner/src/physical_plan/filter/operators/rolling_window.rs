@@ -11,30 +11,31 @@ impl FilterOperationSql for RegularRollingWindowOp {
         // interval around it: a bare literal is what an engine can both read
         // while planning and eliminate partitions by. Only the sub-select
         // fallback still applies the frame in SQL.
-        let (from, to) = match ctx.date_range_literals(&self.scan_range)? {
+        let literals = ctx.date_range_literals(&self.scan_range)?;
+        let date_field = ctx.convert_tz(ctx.member_sql())?;
+        let templates = ctx.plan_templates;
+        let (start, end) = match literals {
             Some((from, to)) => (
-                FilterSqlContext::keep_bounded(from, &self.trailing),
-                FilterSqlContext::keep_bounded(to, &self.leading),
+                FilterSqlContext::keep_bounded(from, &self.trailing)
+                    .map(|from| templates.gte(date_field.clone(), from))
+                    .transpose()?,
+                FilterSqlContext::keep_bounded(to, &self.leading)
+                    .map(|to| templates.lte(date_field.clone(), to))
+                    .transpose()?,
             ),
             None => {
                 let (from, to) = ctx.date_range_from_time_series(&self.time_series)?;
                 (
-                    ctx.extend_date_range_bound(from, &self.trailing, true)?,
-                    ctx.extend_date_range_bound(to, &self.leading, false)?,
+                    ctx.scan_start_condition(&date_field, from, &self.trailing)?,
+                    ctx.scan_end_condition(&date_field, to, &self.leading)?,
                 )
             }
         };
 
-        let date_field = ctx.convert_tz(ctx.member_sql())?;
-
-        match (&from, &to) {
-            (Some(from), Some(to)) => {
-                ctx.plan_templates
-                    .time_range_filter(date_field, from.clone(), to.clone())
-            }
-            (Some(from), None) => ctx.plan_templates.gte(date_field, from.clone()),
-            (None, Some(to)) => ctx.plan_templates.lte(date_field, to.clone()),
-            (None, None) => ctx.plan_templates.always_true(),
+        match (start, end) {
+            (Some(start), Some(end)) => Ok(format!("{start} AND {end}")),
+            (Some(condition), None) | (None, Some(condition)) => Ok(condition),
+            (None, None) => templates.always_true(),
         }
     }
 }

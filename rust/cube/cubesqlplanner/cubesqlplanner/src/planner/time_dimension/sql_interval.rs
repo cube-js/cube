@@ -33,6 +33,11 @@ impl SqlInterval {
         self.hour != 0 || self.minute != 0 || self.second != 0
     }
 
+    /// Whether it counts whole months, whose length varies.
+    pub fn has_month_part(&self) -> bool {
+        self.year != 0 || self.quarter != 0 || self.month != 0
+    }
+
     pub fn new(
         year: i32,
         quarter: i32,

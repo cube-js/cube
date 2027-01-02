@@ -19,6 +19,7 @@ mod offset_variations;
 mod order_and_limit;
 mod partition_pruning;
 mod partition_range;
+mod series_month_end;
 mod time_dimension_variations;
 mod timezone;
 mod to_date_variations;
