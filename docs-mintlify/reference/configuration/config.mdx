@@ -2029,11 +2029,14 @@ module.exports = {
 ### `process_subscriptions_interval`
 
 How often, in milliseconds, Cube checks the results of the queries that WebSocket
-clients subscribe to. `5000` by default. A shorter interval doesn't make the
-results fresher than the [`refresh_key`][ref-schema-cube-ref-refresh-key] allows.
-The exceptions are the [`no-cache`](/reference/core-data-apis/rest-api#cache-control)
-and [`stale-while-revalidate`](#limitations) cache strategies, and
-[`queryCacheOptions.backgroundRenew`](#limitations).
+clients subscribe to. `5000` by default. By default, an update can lag a data
+change by the `every` of the [`refresh_key`][ref-schema-cube-ref-refresh-key] plus
+[about three of these intervals](/recipes/core-data-api/real-time-data-fetch#result).
+A shorter interval cuts only the second part. With the
+[`no-cache`](/reference/core-data-apis/rest-api#cache-control) or
+[`stale-while-revalidate`](#limitations) cache strategy, or with
+[`queryCacheOptions.backgroundRenew`](#limitations), an update can arrive before
+the `refresh_key` changes.
 See [WebSocket transport][ref-websockets] for when a client gets a reply.
 
 <CodeGroup>
