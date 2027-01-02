@@ -908,7 +908,11 @@ To write your own, implement the `ITransport` interface:
 - `authorization`, a property that holds the token. The client sets it only when the
   token is a function.
 - `request(method, params)`, which returns an object with a `subscribe(callback)`
-  method. `subscribe` sends the request and returns what
+  method. `method` is the path of an endpoint after `/v1/`, such as `load` or
+  `cubesql/params`. `params` holds the parameters of that endpoint, and values for the
+  transport itself, which you shouldn't send to Cube as parameters: `signal`,
+  `baseRequestId` and, for SQL API requests, the HTTP `method` and `fetchTimeout`.
+  `subscribe` sends the request and returns what
   `callback(response, resubscribe)` returns. `response` is a `fetch()` `Response`,
   or an object with its `status` and `text()`. For a request that never reached
   Cube, it's `{ error: 'network Error' }`. The client retries this error and a
@@ -923,15 +927,19 @@ To write your own, implement the `ITransport` interface:
   Once it's aborted, the client stops polling for a `subscribe` without its own
   `signal`.
 - Optionally, `requestStream(method, params)`, for
-  [`cubeSqlStream`](#cubesqlstream).
+  [`cubeSqlStream`](#cubesqlstream). It returns an object with a `stream()` method that
+  resolves with an async iterable of `Uint8Array`. The parameters of the endpoint are in
+  `params.params`. An aborted stream has to throw an error.
 
 The client doesn't cancel requests itself, so your transport has to. The signal of a
 request is `params.signal`, or the transport's own `signal` when `params.signal` isn't
 set. When it's aborted, stop the request, for example by passing the signal to
-`fetch()`, and call `callback` with `{ error: 'aborted' }`. Without this call, a
-[`load`](#load) can stay pending forever. If your transport has an `unsubscribe()`
-method, make the `resubscribe` you pass with this error resolve with `null`. Otherwise,
-a [`subscribe`](#subscribe) asks for the next result after each error, in a loop.
+`fetch()`, and call `callback` with `{ error: 'aborted' }`, or with
+`{ error: 'timeout' }` when the `name` of the signal's `reason` is `TimeoutError`.
+Without this call, a [`load`](#load) can stay pending forever. If your transport has an
+`unsubscribe()` method, make the `resubscribe` you pass with either error resolve with
+`null`. If it sends the request again instead, a [`subscribe`](#subscribe) gets the same
+error again and again, in a loop.
 
 ## `Query` {#query-2}
 
@@ -990,6 +998,8 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
   [`CUBEJS_MAX_REQUEST_SIZE`][ref-max-request-size]: all pending calls of the
   transport then fail with status `413`. The `callback` of each active subscription gets
   this error once, and no more results after it.
+  To limit how long a call can stay pending, pass `AbortSignal.timeout(ms)` as its
+  `signal`.
 - `stage()` and `timeElapsed()` of [`ProgressResult`](#progressresult) return
   `undefined`, because Cube doesn't send the progress of the query. To show the elapsed
   time, measure it from when you call [`load`](#load).
