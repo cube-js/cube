@@ -132,6 +132,11 @@
   },
   "skip": [
     "---------------------------------------",
+    "No covariance aggregates               ",
+    "---------------------------------------",
+    "SQL API: COVAR_POP and COVAR_SAMP push down",
+
+    "---------------------------------------",
     "SKIPPED FOR MS SQL (total not supported)",
     "---------------------------------------",
     "querying Customers: dimensions + total",
@@ -234,6 +239,11 @@
     "SQL API: Timestamp plus and minus month interval with SQL push down"
   ],
   "tesseractSkip": [
+    "---------------------------------------",
+    "No covariance aggregates               ",
+    "---------------------------------------",
+    "SQL API: COVAR_POP and COVAR_SAMP push down",
+
     "---------------------------------------",
     "SKIPPED FOR MS SQL (total not supported)",
     "---------------------------------------",

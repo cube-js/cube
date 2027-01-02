@@ -85,6 +85,10 @@ export class KsqlQuery extends BaseQuery {
     delete templates.functions.STDDEV_POP;
     delete templates.functions.VAR_SAMP;
     delete templates.functions.VAR_POP;
+    // ksqlDB has no covariance aggregates and no LOG10
+    delete templates.functions.COVAR_POP;
+    delete templates.functions.COVAR_SAMP;
+    delete templates.functions.DLOG10;
     // ksqlDB has no set operations, so the SQL API leaves them to post processing here.
     delete templates.statements.union;
 

@@ -17,6 +17,11 @@ export class CrateQuery extends PostgresQuery {
   public sqlTemplates() {
     const templates = super.sqlTemplates();
     delete templates.functions.WIDTH_BUCKET;
+    // CrateDB has no covariance aggregates
+    delete templates.functions.COVAR_POP;
+    delete templates.functions.COVAR_SAMP;
+    // CrateDB has no LOG10; LOG with one argument is the base 10 logarithm
+    templates.functions.DLOG10 = 'LOG({{ args_concat }})';
     templates.functions.APPROXDISTINCT = 'HYPERLOGLOG_DISTINCT({{ args_concat }})';
     return templates;
   }
