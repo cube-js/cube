@@ -951,9 +951,9 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
   Between retries or polls, it's `network Error` in every browser.
 
   To detect a timeout, [check the signal](#requesterror) instead of the message.
-- When `fetchTimeout` gives `network Error`, `networkErrorRetries` applies to it, but
-  the retries fail without reaching Cube. They only delay the error by `pollInterval`
-  seconds each.
+- When `fetchTimeout` or the `timeout` of [`cubeSql`](#cubesql) gives `network Error`,
+  `networkErrorRetries` applies to it, but the retries fail without reaching Cube. They
+  only delay the error by `pollInterval` seconds each.
 - Over HTTP, [`subscribe`](#subscribe) has one timeout for all its polls. Once
   `fetchTimeout` runs out, every later poll fails with `network Error`. Once an
   `AbortSignal.timeout()` in its `signal` runs out, the subscription stops. Subscribe
