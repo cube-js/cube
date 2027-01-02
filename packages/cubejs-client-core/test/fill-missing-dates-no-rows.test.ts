@@ -1,4 +1,5 @@
 import ResultSet from '../src/ResultSet.js';
+import blendingLoadResponses from './fixtures/datablending/load-responses.json' with { type: 'json' };
 
 const emptyResultSet = (measures: string[]) => new ResultSet({
   query: {
@@ -88,5 +89,32 @@ describe('fillMissingDates on a result with no rows', () => {
     const resultSet = emptyResultSet(['Orders.count']);
     expect(resultSet.tablePivot({ fillMissingDates: false })).toEqual([]);
     expect(resultSet.series({ fillMissingDates: false })).toEqual([]);
+  });
+});
+
+describe('fillMissingDates on a data blending query whose first query has no rows', () => {
+  const { results: [orders, users], pivotQuery, ...rest } = blendingLoadResponses.loadResponse;
+  // Only measures on y, so the empty query has series to fill
+  const blending = {
+    ...rest,
+    results: [
+      { ...orders, data: [] },
+      {
+        ...users,
+        query: { ...users.query, dimensions: [] },
+        data: users.data.map(row => Object.fromEntries(Object.entries(row).filter(([key]) => key !== 'Users.country'))),
+      },
+    ],
+    pivotQuery: { ...pivotQuery, dimensions: [] },
+  };
+  const resultSet = new ResultSet(blending as any);
+
+  test('series keys match chartPivot keys, with the aliases by position', () => {
+    const series = resultSet.series({ aliasSeries: ['one', 'two'] });
+    expect(series.map(({ key }) => key)).toEqual(['one,Orders.count', 'two,Users.count']);
+    expect(series[0].series).toHaveLength(7);
+    expect(series[0].series.every(({ value }) => value === 0)).toBe(true);
+    expect(series[1].series.every(({ value }) => typeof value === 'number')).toBe(true);
+    expect(series[1].series.some(({ value }) => value > 0)).toBe(true);
   });
 });
