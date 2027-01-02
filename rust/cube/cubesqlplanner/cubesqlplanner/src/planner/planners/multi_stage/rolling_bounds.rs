@@ -1,6 +1,6 @@
 use crate::planner::state::State;
 use crate::planner::symbols::RollingWindow;
-use crate::planner::time_dimension::shift_bound_wall_clock;
+use crate::planner::time_dimension::{shift_bound_wall_clock, shift_range_end_wall_clock};
 use crate::planner::Granularity;
 use crate::planner::GranularityHelper;
 use crate::planner::MemberSymbol;
@@ -135,14 +135,17 @@ impl RollingWindowBounds {
             return Ok(None);
         };
         let tz = self.query_tools.query_tools().timezone();
-        let shift = |bound: &String, interval: &Option<String>, backwards: bool| {
-            shift_bound_wall_clock(tz, bound, interval, backwards)
+        // A base coarser than a day implies a series ending on a period end, so
+        // the shifted end covers the last base bucket the window joins in full.
+        let shift_end = |bound: &String| {
+            shift_range_end_wall_clock(bound, &rolling_window.leading)
                 .map(|shifted| shifted.unwrap_or_else(|| bound.clone()))
         };
         Ok(Some(SeriesSpan {
-            from: shift(&series.from, &rolling_window.trailing, true)?,
-            to_aligned: shift(&series.to_aligned, &rolling_window.leading, false)?,
-            to_stepped: shift(&series.to_stepped, &rolling_window.leading, false)?,
+            from: shift_bound_wall_clock(tz, &series.from, &rolling_window.trailing, true)?
+                .unwrap_or_else(|| series.from.clone()),
+            to_aligned: shift_end(&series.to_aligned)?,
+            to_stepped: shift_end(&series.to_stepped)?,
             predefined_granularity: series.predefined_granularity,
         }))
     }

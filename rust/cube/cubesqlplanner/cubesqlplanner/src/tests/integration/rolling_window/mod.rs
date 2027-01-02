@@ -12,6 +12,7 @@ mod fiscal_year_buckets;
 mod include_date_range;
 mod measure_kinds;
 mod mixed_measures;
+mod month_end;
 mod multi_fact;
 mod multiple_rolling;
 mod offset_no_granularity;
