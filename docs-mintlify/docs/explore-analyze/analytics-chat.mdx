@@ -26,10 +26,12 @@ edit before you send it.
 
 If more than one [agent](/admin/ai/multi-agent) is available to you, pick one
 with the agent picker next to **+** before you send the first message. The
-picker starts on the agent you picked last in this browser. Until you pick one,
-it starts on the deployment's
-[default agent](/admin/ai/multi-agent#default-agent-and-auto). With no default
-agent, it starts on the first agent in the list other than Auto.
+picker starts on the agent you picked last in this browser. It starts on the
+deployment's [default agent](/admin/ai/multi-agent#default-agent-and-auto) if you
+haven't picked one, or if your last pick isn't available in this deployment. With
+no default agent, or one your role can't use, it starts on the first agent in the
+list other than Auto. After you open or reload Cube, the picker can start on Auto
+instead: see [Limitations](/admin/ai/multi-agent#limitations).
 
 In the chat of a published dashboard, a new chat starts on the dashboard's own
 agent, or on the chart's agent after **Ask a follow up question**. The picker

@@ -8,12 +8,11 @@ Every Cube deployment ships with one agent, configured as the
 same deployment instead, each with its own model and accessible views, and
 with the rules, certified queries, skills and memories of its space.
 
-Spaces and agents are declared in `agents/config.yml`, or in any other YAML file
-under `agents/`. Cube creates a record for each when you
-[reconcile](#reconciliation), and the **Agents** and **Agent spaces**
-pages in Admin show them. Their properties there are read-only: you change them
-in the configuration. Admin sets only what the configuration doesn't hold, such
-as a space's [scope](#space-scope).
+You declare spaces and agents in `agents/config.yml`, or in any other YAML file
+under `agents/`, and [reconcile](#reconciliation) to create them in Cube. The
+**Agents** and **Agent spaces** pages in Admin show their properties read-only.
+There you set only what the configuration doesn't hold, such as a space's
+[scope](#space-scope).
 
 ## When to use multiple agents
 
@@ -22,8 +21,7 @@ questions about the same data for audiences that need a different model,
 runtime or memory. For example, an agent for store managers answers sales
 questions in plain business terms, and an agent for the analytics team, on a
 different model, names measures and shows SQL. Give each agent its own space
-when their memories, rules, certified queries or skills must stay apart, and
-attach the rules, certified queries and skills both need to each space. When
+when their memories, rules, certified queries or skills must stay apart. When
 audiences differ only in tone, one agent can do
 it: [limit a rule to some users](/admin/ai/rules#limiting-a-rule-to-some-users).
 
@@ -63,30 +61,30 @@ A multi-agent setup adds one concept to the single-agent setup: **spaces**.
   owns. Several agents can share a space, and with it the same rules, certified
   queries, skills and memories.
 
-So you draw a space's boundary around the context that should be shared: two
-agents serving the same team usually share a space.
+Two agents that serve the same team usually share a space. To give two spaces the
+same rule, certified query or skill, attach a copy to each.
 
 ```mermaid actions={false}
 flowchart LR
     accTitle: Spaces and agents in a deployment
-    accDescr: A deployment uses two spaces, sales-analytics and marketing-analytics. Each space has its own rules, certified queries, skills and memories. The sales-assistant and sales-reporter agents use the sales-analytics space, and the marketing-analyst agent uses the marketing-analytics space.
+    accDescr: A deployment uses two spaces, store-managers and analytics-team. Each space has its own rules, certified queries, skills and memories. The store-assistant and store-reporter agents use the store-managers space, and the data-analyst agent uses the analytics-team space.
     D["<b>Deployment</b>"]:::start
 
-    SA["<b>Space</b><br/><code>sales-analytics</code>"]:::tile
-    SM["<b>Space</b><br/><code>marketing-analytics</code>"]:::tile
+    SA["<b>Space</b><br/><code>store-managers</code>"]:::tile
+    SM["<b>Space</b><br/><code>analytics-team</code>"]:::tile
 
     SAR["Rules"]:::ask
     SAC["Certified queries"]:::ask
     SAK["Skills"]:::ask
     SAM["Memories"]:::ask
-    A1["<b>Agent</b><br/><code>sales-assistant</code>"]:::out
-    A2["<b>Agent</b><br/><code>sales-reporter</code>"]:::out
+    A1["<b>Agent</b><br/><code>store-assistant</code>"]:::out
+    A2["<b>Agent</b><br/><code>store-reporter</code>"]:::out
 
     SMR["Rules"]:::ask
     SMC["Certified queries"]:::ask
     SMK["Skills"]:::ask
     SMM["Memories"]:::ask
-    A3["<b>Agent</b><br/><code>marketing-analyst</code>"]:::out
+    A3["<b>Agent</b><br/><code>data-analyst</code>"]:::out
 
     D -->|uses| SA
     D -->|uses| SM
@@ -134,11 +132,12 @@ Declare agents in an `agents` list:
 
 ```yaml agents/config.yml
 agents:
-  - name: sales-assistant
-    title: Sales assistant
-    description: AI assistant for sales analytics
-    space: sales-analytics
+  - name: store-assistant
+    title: Store assistant
+    description: Answers store managers' sales questions in plain business terms
+    space: store-managers
     llm: claude_5_5_sonnet
+    runtime: plain
     accessible_views:
       - orders_view
       - customers_view
@@ -147,13 +146,18 @@ agents:
       - What were the top 5 products last quarter?
       - Show revenue by region
 
-  - name: marketing-analyst
-    title: Marketing analyst
-    space: marketing-analytics
-    llm: gpt_5
+  - name: data-analyst
+    title: Data analyst
+    space: analytics-team
+    llm: gpt_6_1_sol
 ```
 
-Each agent also takes these properties:
+Each `space` must be declared too, so add the entries from [Spaces](#spaces) to
+the same file. Otherwise the data model on that branch doesn't compile, and the
+error names the agent and the missing space.
+
+Besides the [properties of the single agent](/admin/ai#properties), each
+agent takes these:
 
 | Property | Type | Required | Description |
 | --- | --- | :---: | --- |
@@ -183,32 +187,16 @@ To be sure what an agent runs with, set the property in its entry, or
 
 ### Default agent and Auto
 
-Each deployment can have a **default agent**. To set it, open the deployment,
-not Admin, and go to **Settings → Configuration → Agents** in its sidebar. You
-can't set it in `agents/config.yml`.
+The **default agent** answers new chats, MCP clients and scheduled tasks that
+don't name an agent. Set one so that users start on the agent you built for
+them. **Auto** is the agent that every deployment comes with:
+[Architecture](#architecture) says what configures it.
 
-To see the **Agents** card, you need the Admin or Developer role, or a
-[custom role](/admin/users-and-permissions/custom-roles) with **Manage
-deployments (account-wide)**, or with **Edit deployment** on the deployment.
-The card shows only when the deployment has an agent other than Auto. If your
-agents are only in the configuration so far, [reconcile](#reconciliation) them
-first.
-
-A new chat in Analytics Chat starts on the agent you picked last in your
-browser. Until you pick one, it starts on the default agent. With no default,
-it starts on the first agent in the agent picker other than Auto. So changing
-the default agent doesn't move users who already picked an agent.
-
-An [MCP client](/docs/integrations/mcp-server) or
-[scheduled task](/docs/explore-analyze/dashboard-deliveries#where-to-find-existing-tasks)
-that names no agent runs on the default agent, or on **Auto** when there is no
-default.
-
-The same settings card can hide Auto, so users can't pick it: turn off **Let
-users choose Auto**. You can turn it off only while a default agent is set.
-With Auto off, anything that asks for Auto runs on the default agent instead,
-including the [Chat API](/reference/embed-apis/chat-api)'s deployment-scoped
-URL, which otherwise always talks to Auto.
+To set it, open the deployment, not Admin, and go to **Settings →
+Configuration** in its sidebar. On the **Agents** card, pick an agent under
+**Default agent** and click **Apply**. To go back to having no default, choose
+**Auto** there, which also turns **Let users choose Auto** back on. You can't set
+the default agent in `agents/config.yml`.
 
 <Frame>
   <img
@@ -222,6 +210,39 @@ URL, which otherwise always talks to Auto.
     alt="Agents card in the deployment's Configuration settings, with the Default agent picker open on Auto, store-assistant, and data-analyst, and the Let users choose Auto toggle"
   />
 </Frame>
+
+If the **Configuration** page has no **Agents** card, check two things:
+
+- **The deployment has an agent other than Auto.** If your agents are only in
+  the configuration so far, [reconcile](#reconciliation) them first.
+- **Your role gives you access.** You need the Admin or Developer role, or a
+  [custom role](/admin/users-and-permissions/custom-roles) with **Access AI
+  agents** and either **Edit deployment** on the deployment or **Manage
+  deployments (account-wide)**.
+
+Which agent answers when nobody names one:
+
+- **A new chat in Analytics Chat** starts on the agent you picked last in your
+  browser. It starts on the default agent if you haven't picked one, or if your
+  last pick isn't available in this deployment. With no default, or one your
+  role can't use, it starts on the first agent in the agent picker other than
+  Auto. So changing the default doesn't move users who picked another agent of
+  this deployment. While **Let users choose Auto** is on, the picker can start on
+  Auto instead after a page load: see [Limitations](#limitations).
+- **A new chat on a published dashboard** that has no agent of its own starts on
+  the default agent, or on Auto when there is no default. See
+  [Which agent answers](/docs/explore-analyze/dashboards/dashboard-agent#which-agent-answers).
+- **An [MCP client](/docs/integrations/mcp-server)** runs on the default agent,
+  or on Auto when there is no default. If your role can't use the default agent,
+  the client's `chat` calls that name no agent fail.
+- **A [scheduled task](/docs/explore-analyze/dashboard-deliveries#where-to-find-existing-tasks)**
+  runs on the default agent. It runs on Auto when there is no default, or when
+  the task's creator can't use the default agent. With Auto off, that creator's
+  task fails instead.
+
+To hide Auto from the agent picker, turn off **Let users choose Auto** on the
+same card. You can turn it off only while a default agent is set. With Auto off,
+a chat that asks for Auto runs on the default agent instead.
 
 To set the default agent from a script, pass its ID, which
 `cube agents list DEPLOYMENT_ID` prints:
@@ -257,12 +278,12 @@ Declare spaces in a `spaces` list, next to the agents:
 
 ```yaml agents/config.yml
 spaces:
-  - name: sales-analytics
-    title: Sales analytics
-    description: Space for sales team analytics and reporting
+  - name: store-managers
+    title: Store managers
+    description: Context for store managers' sales questions
 
-  - name: marketing-analytics
-    description: Space for marketing team analytics
+  - name: analytics-team
+    description: Context for the analytics team
 ```
 
 | Property | Type | Required | Description |
@@ -316,21 +337,16 @@ records from your configuration is **reconciliation**:
   />
 </Frame>
 
-Reconciliation only creates what's missing, so reconcile after you add a
-`name`, and the first time on each deployment. Each deployment needs its own
-agents and per-deployment spaces, while a global space, once created, serves
-every deployment and isn't pending again. Everything else, such as `llm`,
-rules and certified queries, is read from the configuration and takes effect
-without reconciling.
+Reconcile after you add a `name`, and the first time on each deployment. Each
+deployment needs its own agents and per-deployment spaces, while a global space
+serves every deployment once created. Changes to other properties, such as
+`llm`, and to rules and certified queries take effect without reconciling, except
+for an agent's `space`.
 
-An agent's `space` must name a declared space. Otherwise the data model on that
-branch doesn't compile, and the error names the agent and the missing space.
-
-An agent's `space` is linked when the agent is created, so changing it in YAML
-doesn't move an existing agent, and the agent's page flags the mismatch. If the
-newly named space isn't available to the deployment yet, it's pending, and
-**Import all** creates it and moves the agent onto it. If the space is already
-available to the deployment, see [Limitations](#limitations).
+Changing an agent's `space` in YAML doesn't move the agent until the next
+**Import all**. Until then, the agent's page flags the mismatch. If the new space
+is already available to the deployment, nothing may be pending to import: see
+[Limitations](#limitations).
 
 <Warning>
   Changing an entry's `name` reads as a new entry. For an agent, reconciling
@@ -349,9 +365,8 @@ deployment. A space's scope decides which deployments can use it:
 - **Global:** one space that agents in every deployment can use.
 - **Per deployment:** the space is available to one deployment only.
 
-You choose the scope when you [reconcile](#reconciliation), under **Create
-agent spaces** in the **Import from YAML** dialog. To change it later, use the
-**Scope** picker on the [space's page](#check-a-spaces-settings).
+You choose the scope when you [reconcile](#reconciliation). To change it later,
+use the **Scope** picker on the [space's page](#check-a-spaces-settings).
 
 <Frame>
   <img
@@ -370,8 +385,8 @@ Choose per-deployment scope when the same `spaces` entry is declared in several
 deployments, typically development, staging and production fed from branches
 of one data model, and you don't want them to share what the space stores.
 A space created for one deployment is named after its entry's `title`, with
-the deployment's name in brackets, such as `Product (production)` and
-`Product (staging)`. The **Agent spaces** list shows that name. A global space gets
+the deployment's name in brackets, such as `Store managers (production)` and
+`Store managers (staging)`. The **Agent spaces** list shows that name. A global space gets
 the bare `title`. On a space's page, **Name** shows the entry's `title`. Each
 space still matches the entry it was created from.
 
@@ -400,7 +415,7 @@ declared in a YAML file under `agents/`, such as `agents/config.yml`:
 
 ```markdown agents/rules/fiscal-year.md
 ---
-space: sales-analytics
+space: store-managers
 type: always
 ---
 Always use fiscal year starting April 1st when analyzing dates.
@@ -408,7 +423,7 @@ Always use fiscal year starting April 1st when analyzing dates.
 
 ```markdown agents/certified_queries/quarterly-revenue.md
 ---
-space: sales-analytics
+space: store-managers
 description: Revenue of non-cancelled orders by quarter
 user_request: "What is the revenue by quarter?"
 ---
@@ -453,25 +468,20 @@ It prints each agent's ID, name, entry and space. An agent with an empty
 
 ### Check an agent's settings {#check-an-agents-settings}
 
-Select an agent to open its page. It shows the settings the agent runs with, so
-you can check what `agents/config.yml` resolved to. **Open in IDE** opens the
-data model, where you change them.
+Select an agent to open its page and check what `agents/config.yml` resolved to:
+its name and description, LLM, small LLM, embedding model, runtime, memory mode,
+query timeout, views (**Restrict views**) and suggestions. The timeout is in
+minutes there, but `query_timeout_seconds` is in seconds. **Open in IDE** opens
+the data model, where you change them. The page also shows:
 
-- **Agent ID** and **Config name:** the agent's ID in Cube and the `name` of
-  its entry.
+- **Agent ID:** the ID to pass to the CLI or an API.
+- **Config name:** the `name` of the agent's entry.
 - **Agent space:** the space the agent belongs to. It's flagged when the
   configuration names another space.
-- **Name** and **Description:** the `title` and `description`.
-- **Runtime**, **LLM**, **Small LLM**, **Embedding model**, **Memory** and
-  **Semantic SQL query timeout (minutes):** the `runtime`, `llm`, `small_llm`,
-  `embedding_llm`, `memory_mode` and `query_timeout_seconds` properties.
-- **Cube semantic model** and **Restrict views:** the agent's deployment and its
-  `accessible_views`.
-- **Analytics Chat suggestions:** the `suggestions`.
 - **Enable Chat API** and **Chat API URL:** whether the
   [Chat API](/reference/embed-apis/chat-api) can reach the agent, and the URL
-  to copy for it. **Enable Chat API** is read-only and on by default, and no
-  property in `agents/config.yml` sets it. If it's off, ask the
+  to copy for it. **Enable Chat API** is on by default, and you can't change it
+  here or in `agents/config.yml`. If it's off, ask the
   [Cube support team](/admin/account-billing/support) to turn it back on.
 
 In the **Agents** list, an agent whose entry is gone from the configuration is
@@ -491,11 +501,12 @@ that, the picker is locked.
 ### Delete an agent
 
 Delete an agent with **Delete agent** on its page, and type the name the dialog
-shows to confirm. This deletes the agent and all its chats, and can't be
-undone. An agent still declared under `agents/` reads as pending again,
-so **Import all** recreates it as a new agent. You can't delete the
-[default agent](#default-agent-and-auto): pick another default first, or, with
-Auto on, clear it.
+shows to confirm. You can't undo this. The agent's chats stay, but users can only
+read them. An agent still declared under `agents/` reads as pending again,
+so **Import all** recreates it as a new agent, with a new ID and Chat API URL.
+Update any application or MCP client that uses the old ones. You can't delete the
+[default agent](#default-agent-and-auto): set another default first, or go back to
+having none.
 
 ## Managing spaces in Admin
 
@@ -518,19 +529,15 @@ deployment to list only the spaces it can use.
 
 ### Create a space
 
-Spaces declared under `agents/` are created when you
-[reconcile](#reconciliation). You can also create a space by hand, with
-**Create agent space** on the **Agent spaces** page. Give it a **Name** that no other space has,
-and pick its **Scope**: **Global (all deployments)**, the default, or one
-deployment.
+[Reconciling](#reconciliation) creates the spaces you declare, all with the same
+scope. Create a space by hand when it needs a different scope from the rest:
+press **Create agent space** on the **Agent spaces** page, give it a **Name**
+that no other space has, and pick its **Scope**: **Global (all deployments)**,
+the default, or one deployment.
 
-A space created this way has no entry in the configuration and no agents.
-**Import all** gives every space it creates the same scope,
-so create a space by hand when one space needs a different scope from the rest.
 Then [link it](#link-an-existing-space-to-the-configuration) to a `spaces`
-entry, so reconciliation uses it instead of creating a space. Once linked, the
-**Agent spaces** list keeps the name you typed, and the **Name** field on the space's
-page shows the entry's `title`.
+entry, so reconciliation uses it instead of creating a space. The **Agent
+spaces** list keeps the name you typed.
 
 {/* TODO: screenshot — Create agent space dialog with the Name field and the Scope picker set to Global (all deployments) */}
 
@@ -575,44 +582,16 @@ when no agents are in it: [delete its agents](#delete-an-agent) first. A space s
 `agents/` reads as pending again, so **Import all** recreates it
 empty.
 
-## Complete example
-
-```yaml agents/config.yml
-spaces:
-  - name: sales-analytics
-    title: Sales analytics
-    description: Space for sales team analytics and reporting
-
-  - name: marketing-analytics
-    title: Marketing analytics
-    description: Space for marketing team analytics
-
-agents:
-  - name: sales-assistant
-    title: Sales assistant
-    description: AI assistant for sales analytics and reporting
-    space: sales-analytics
-    llm: claude_5_5_sonnet
-    runtime: reasoning
-    accessible_views:
-      - orders_view
-      - customers_view
-      - products_view
-    memory_mode: user
-
-  - name: marketing-analyst
-    title: Marketing analyst
-    description: AI assistant for marketing analytics
-    space: marketing-analytics
-    llm: gpt_5
-    runtime: plain
-    memory_mode: user
-```
-
 ## Limitations
 
+- After you open or reload Cube with **Let users choose Auto** on, the agent
+  picker in Analytics Chat can start on Auto, whatever your last pick or the
+  default agent is. Pick the agent before you send the first message. To start everyone
+  on the default agent or their last pick, turn off
+  [**Let users choose Auto**](#default-agent-and-auto).
 - When you change an agent's `space` to a space already available to the
-  deployment, **Import all** doesn't move the agent.
-  [Delete the agent](#delete-an-agent), then press **Import all** to recreate
-  it in the space the configuration names. The recreated agent is a new agent,
-  so its earlier chats are gone.
+  deployment, that alone leaves nothing to import, so the agent stays in its old
+  space until you import something else, such as a new agent. To move it sooner,
+  [delete the agent](#delete-an-agent), then press **Import all** to recreate it
+  in the new space, with a new ID and Chat API URL. Users can read the deleted
+  agent's chats but not continue them.
