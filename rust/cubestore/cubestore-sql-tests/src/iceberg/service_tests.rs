@@ -31,12 +31,21 @@ use tokio::io::AsyncReadExt;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinSet;
 
+/// The default of tests is 15 s for a query, which large ones can exceed when other tests keep the machine busy.
+fn test_config(name: &str) -> Config {
+    Config::test(name).update_config(|mut c| {
+        c.query_timeout = 60;
+        c.not_used_timeout = 2 * c.query_timeout;
+        c
+    })
+}
+
 async fn with_service<T: Future<Output = TestResult> + Send>(
     name: &str,
     update_config: impl FnOnce(&mut ConfigObjImpl),
     test: impl FnOnce(Arc<dyn SqlService>) -> T,
 ) {
-    let config = Config::test(name).update_config(|mut c| {
+    let config = test_config(name).update_config(|mut c| {
         update_config(&mut c);
         c
     });
@@ -68,7 +77,7 @@ async fn joins_keep_their_order_without_reordering() {
 
 #[tokio::test]
 async fn files_are_not_kept_if_that_is_off() {
-    let config = Config::test("iceberg_no_file_cache").update_config(|mut c| {
+    let config = test_config("iceberg_no_file_cache").update_config(|mut c| {
         c.iceberg.file_cache = false;
         c
     });
@@ -425,7 +434,7 @@ async fn with_worker<T: Future<Output = TestResult> + Send>(
     test: impl FnOnce(Arc<dyn SqlService>) -> T + Send,
 ) {
     let meta = format!("localhost:{}", port);
-    let router = Config::test(name).update_config(|mut c| {
+    let router = test_config(name).update_config(|mut c| {
         c.server_name = meta.clone();
         c.metastore_bind_address = Some(meta.clone());
         c.select_workers = addresses;
@@ -436,7 +445,7 @@ async fn with_worker<T: Future<Output = TestResult> + Send>(
     let store_provider = FileStoreProvider::Filesystem {
         remote_dir: Some(router.remote_dir().clone()),
     };
-    let worker = Config::test(&format!("{}_1", name)).update_config(|mut c| {
+    let worker = test_config(&format!("{}_1", name)).update_config(|mut c| {
         c.server_name = format!("localhost:{}", port + 1);
         c.worker_bind_address = Some(c.server_name.clone());
         c.metastore_remote_address = Some(meta.clone());
@@ -1149,7 +1158,7 @@ async fn the_router_reads_cube_store_tables_from_workers() {
 #[tokio::test]
 async fn a_split_leaves_one_version_of_each_row() {
     // Without jobs, the chunk that is there before the split stays with the old partition.
-    let config = Config::test("iceberg_with_a_split_table").update_config(|mut c| {
+    let config = test_config("iceberg_with_a_split_table").update_config(|mut c| {
         c.job_runners_count = 0;
         c.long_term_job_runners_count = 0;
         c
@@ -1199,7 +1208,7 @@ async fn a_split_leaves_one_version_of_each_row() {
 
 #[tokio::test]
 async fn queries_run_again_when_rows_in_memory_are_gone() {
-    let config = Config::test("iceberg_with_lost_chunks").update_config(|mut c| {
+    let config = test_config("iceberg_with_lost_chunks").update_config(|mut c| {
         c.job_runners_count = 0;
         c.long_term_job_runners_count = 0;
         c
