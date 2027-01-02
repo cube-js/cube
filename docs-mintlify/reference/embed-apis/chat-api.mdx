@@ -432,11 +432,24 @@ data model and the rules committed to that branch:
 
 The branch's [staging environment][ref-staging-environments] must be available:
 someone has the branch selected in Cube, or you
-[keep the environment available][ref-keep-staging-environment]. Otherwise, the
-response has an error that says the branch `is not active` or `is not being served`.
+[keep the environment available][ref-keep-staging-environment]. A request doesn't
+start an environment that isn't available. A personal development mode branch has no
+staging environment, so commit its changes to a shared branch first.
 
-A personal development mode branch has no staging environment. Commit its changes to a
-shared branch first. Otherwise, the agent can answer from production.
+What happens with a branch the agent can't use depends on how you authenticate:
+
+- With [Cube token authentication](#cube-token-authentication), Cube checks the
+  branch before the turn starts. A personal development mode branch, or a name that
+  matches no branch, fails with an [authentication error](#handle-errors) that says
+  the branch `was not found`. A shared branch that isn't available fails with one
+  that says it `is not being served`. Cube checks only when the request arrives, so
+  if the branch stops being served during a turn, the agent's
+  [tool calls fail](#tool-errors) with `Branch is not active`.
+- With [API key authentication](#api-key-authentication), the request doesn't fail.
+  For a shared branch that isn't available, the agent's
+  [tool calls fail](#tool-errors) with `Branch is not active`, and for a name that
+  matches no branch, with `Bad branch`. For a personal development mode branch, the
+  agent can answer from production, and no line of the response says so.
 
 ## Read the response
 
@@ -485,8 +498,9 @@ A response with HTTP status `200` can still hold an error, so check each line
 for an `error` field:
 
 - When Cube refuses the credentials or the session, for example an API key
-  without `sessionSettings`, the response is a single JSON-RPC error line, with
-  an `error` object and no `__usage__` frame.
+  without `sessionSettings`, or a Cube token request whose `activeBranchName`
+  the agent [can't use](#query-a-branch), the response is a single JSON-RPC
+  error line, with an `error` object and no `__usage__` frame.
 - When the turn fails after it has started, the stream sends a line with only
   an `error` string, and the `__usage__` frame follows it.
 
