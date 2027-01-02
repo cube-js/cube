@@ -6,8 +6,9 @@ description: How Cube picks the pre-aggregation that serves a query, and how to 
 When a query arrives, Cube looks for a rollup pre-aggregation that can answer
 it and reads the result from that rollup instead of the data source. A rollup
 stores measures already aggregated by its dimensions, so Cube uses it only when
-the stored values give the same result as the source would. Knowing the rules
-lets you design rollups that your queries hit, and
+it can compute the query's result from the stored values. By default, the result
+can differ from the data source at the ends of a [date range](#date-range).
+Knowing the rules lets you design rollups that your queries hit, and
 [find out why a query misses one](#finding-out-why-a-query-misses-a-rollup).
 
 If no rollup matches, Cube queries the data source, or an
