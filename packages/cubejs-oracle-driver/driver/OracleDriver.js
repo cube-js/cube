@@ -29,6 +29,10 @@ const OracleTypeToGenericType = {
   number: 'decimal',
 };
 
+// node-oracledb copies the whole result once per fetched batch while collecting rows,
+// so its default of 100 rows per batch gets quadratically slow on large results.
+const FETCH_ARRAY_SIZE = 1000;
+
 const sortByKeys = (unordered) => {
   const ordered = {};
 
@@ -77,8 +81,6 @@ class OracleDriver extends BaseDriver {
 
     this.db = oracledb;
     this.db.outFormat = this.db.OBJECT;
-    this.db.partRows = 100000;
-    this.db.maxRows = 100000;
     this.db.prefetchRows = 500;
 
     const { maxPoolSize, pool, ...connectionConfig } = config;
@@ -281,7 +283,7 @@ class OracleDriver extends BaseDriver {
   async query(query, values) {
     return this.withConnection(async (conn) => {
       const { sql, binds } = OracleDriver.normalizeParams(query, values);
-      const res = await conn.execute(sql, binds);
+      const res = await conn.execute(sql, binds, { fetchArraySize: FETCH_ARRAY_SIZE });
       return res && res.rows;
     });
   }
@@ -304,7 +306,7 @@ class OracleDriver extends BaseDriver {
   async downloadQueryResults(query, values, _options) {
     return this.withConnection(async (conn) => {
       const { sql, binds } = OracleDriver.normalizeParams(query, values);
-      const res = await conn.execute(sql, binds);
+      const res = await conn.execute(sql, binds, { fetchArraySize: FETCH_ARRAY_SIZE });
       return {
         rows: (res && res.rows) || [],
         types: OracleDriver.metaDataToColumnTypes(res && res.metaData),
