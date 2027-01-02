@@ -33,7 +33,7 @@ import {
 import { AsyncDebounce, escapeStringMySql, formatCubeStore, formatPostgres, getEnv, isVersionGte } from '@cubejs-backend/shared';
 import fetch from 'node-fetch';
 
-import { replaceProjectFiles, splitStatements, tableCreatedIfNotExists } from './initSql';
+import { redactUrls, replaceProjectFiles, splitStatements, tableCreatedIfNotExists } from './initSql';
 import { ConnectionConfig } from './types';
 import { QueryParameter, ServerRequirement, WebSocketConnection, WebSocketQueryOptions } from './WebSocketConnection';
 import { QueryResultFormat, SqlDialect } from '../codegen';
@@ -302,8 +302,8 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
       try {
         await this.runInitStatement(statement);
       } catch (e: any) {
-        // Without its text, as the statement may have credentials
-        throw new Error(`Statement ${i + 1} of initSql failed: ${e.message}`);
+        // Whoever runs a query gets this error, and the statement may have credentials
+        throw new Error(`Statement ${i + 1} of initSql failed: ${redactUrls(String(e.message ?? e))}`);
       }
     }
   }
@@ -325,7 +325,9 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
 
     const query = await replaceProjectFiles(statement, async path => {
       const file = resolvePath(path);
-      await access(file);
+      await access(file).catch(() => {
+        throw new Error(`Can't read the file ${path}`);
+      });
       // Cube Store tells compressed files by the name
       const fileName = `${randomUUID()}.csv${file.endsWith('.gz') ? '.gz' : ''}`;
       await this.uploadTempFile(fileName, file);

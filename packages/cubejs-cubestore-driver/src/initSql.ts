@@ -1,5 +1,8 @@
-/** Strings, quoted names and comments, whose semicolons don't end a statement, and the semicolon that does. */
-const SQL_TOKENS = /'(?:[^']|'')*'|"(?:[^"]|"")*"|--[^\n]*|\/\*[\s\S]*?\*\/|;/g;
+/**
+ * Strings, quoted names and comments, whose semicolons don't end a statement, and the semicolon
+ * that does. An unclosed one goes on to the end, so that no text is scanned twice.
+ */
+const SQL_TOKENS = /'(?:[^']|'')*(?:'|$)|"(?:[^"]|"")*(?:"|$)|--[^\n]*|\/\*(?:[^*]|\*(?!\/))*(?:\*\/|$)|;/g;
 
 const PROJECT_FILE_PREFIX = 'file://';
 
@@ -29,6 +32,13 @@ export function splitStatements(sql: string): string[] {
   statements[statements.length - 1] += sql.slice(position);
 
   return statements.map(statement => statement.trim()).filter(Boolean);
+}
+
+/** Drops user names, passwords and query strings, which is where signed URLs have their keys. */
+export function redactUrls(text: string): string {
+  return text.replace(/:\/\/[^\s'")]*/g, url => url
+    .replace(/\?.*$/, '?...')
+    .replace(/^:\/\/[^/]*@/, '://'));
 }
 
 /** The name as the Postgres dialect reads it */

@@ -1,12 +1,15 @@
 ---
 title: Cube Store
-description: Build a data model on tables that are in Cube Store, or on Iceberg and Hive tables that Cube Store reads, over the same connection that Cube uses for pre-aggregations.
+description: Build a data model on CSV files that you load into Cube Store, on tables that are already there, or on Iceberg and Hive tables that Cube Store reads, over the same connection that Cube uses for pre-aggregations.
 ---
 
 [Cube Store][ref-cube-store] keeps [pre-aggregations][ref-pre-aggs] for Cube. In Cube Core,
 where you run Cube Store yourself, it can also be a data source. Connect it to build cubes on
 tables that are already in Cube Store, with no second database to run. Cube can also build
 pre-aggregations from those cubes, in the same Cube Store.
+
+In Cube Core and in Cube, you can also [load CSV files](#load-csv-files) from your project into
+Cube Store, and build cubes on them without a database.
 
 In Cube Core and in Cube, the cubes can also read [Iceberg tables][ref-iceberg-model] and
 [Hive tables](/docs/pre-aggregations/iceberg-hive-and-hdfs#query-hive-tables) through Cube Store.
@@ -23,9 +26,9 @@ they need no activation.
   [Iceberg tables in the storage of Cube Store](/docs/pre-aggregations/iceberg-external-tables)
   or [CSV files](#load-csv-files) to load into Cube Store. In Cube Core, also other tables that are
   in Cube Store.
-- In Cube, a deployment without
-  [encryption keys](/admin/deployment/encryption-keys#how-cube-store-uses-the-keys), because Iceberg
-  and Hive tables in Cube Store don't work in a deployment that has a key.
+- To query Iceberg or Hive tables in Cube, a deployment without
+  [encryption keys](/admin/deployment/encryption-keys#how-cube-store-uses-the-keys), because these
+  tables don't work in a deployment that has a key.
 
 ## Setup
 
@@ -173,15 +176,21 @@ module.exports = {
 
 </CodeGroup>
 
+Cube calls `driver_factory` for every data source. If Cube Store is
+[next to another data source](#next-to-another-data-source), check `dataSource` in the context, and
+return `initSql` only for the name you chose for Cube Store. For the other data source, return only
+its `type`, such as `{'type': 'postgres'}`.
+
 You can then use the tables in your cubes, as in `sql_table: files.orders`. When you write the
 statements:
 
-- Name the columns as in the header of the file. In double quotes, a name can have uppercase letters
-  and spaces.
+- List every column of the file, with its name from the header, in any order. Put a name in double
+  quotes if it has uppercase letters or spaces.
 - Add an index for each column that joins the table with another one. See
   [Join tables](#join-tables).
-- A value that isn't a number becomes `NULL` in a column of whole numbers, with no error. Give a
-  column with such values the type `text`.
+- Use `int` only for whole numbers. Any other value, such as `7.5` or `n/a`, becomes `NULL` in an
+  `int` column, with no error. Use `double` for numbers with a decimal point, and `text` for a column
+  where some values aren't numbers.
 - Files compressed with gzip work too, if their names end in `.gz`. Cube Store can also load a file
   from an `https://` address.
 

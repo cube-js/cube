@@ -172,7 +172,7 @@ describe('Cube Store data source with initSql', () => {
     const path = join(dir, 'products.csv');
     await remove(path);
     const core = createCore();
-    await expect(load(core, cities)).rejects.toMatchObject({ error: expect.stringMatching(/Statement 3 of initSql failed: .*products\.csv/) });
+    await expect(load(core, cities)).rejects.toMatchObject({ error: expect.stringMatching(/Statement 3 of initSql failed: Can't read the file .*products\.csv/) });
 
     await writeFile(path, files.products);
     expect(await load(core, cities)).toEqual(byCity);

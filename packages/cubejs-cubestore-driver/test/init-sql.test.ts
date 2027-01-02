@@ -40,6 +40,13 @@ describe('statements of initSql', () => {
     `)).toEqual(['CREATE SCHEMA "a;b"', 'SELECT \'it\'\'s; -- text\' AS "say ""hi"";"']);
   });
 
+  it('are read in linear time when a comment or a string is not closed', () => {
+    for (const unclosed of ['/*a', '"', '\'']) {
+      const sql = unclosed.repeat(50001);
+      expect(splitStatements(`SELECT 1; ${sql}`)[0]).toEqual('SELECT 1');
+    }
+  });
+
   it.each([
     ['CREATE TABLE IF NOT EXISTS files.Orders (id int)', { schema: 'files', table: 'orders' }],
     ['create table if not exists "My files" . "a ""b"""(id int)', { schema: 'My files', table: 'a "b"' }],
@@ -102,10 +109,21 @@ describe('CubeStoreDriver with initSql', () => {
     expect(queries).toEqual(['SELECT 1', 'SELECT \'secret\'', 'SELECT 3']);
   });
 
+  it('leaves keys of signed URLs out of the error', async () => {
+    const source = new TestDriver({ host: 'localhost', dataSource: 'default', initSql: 'SELECT 2' });
+    mockConnection(source, () => {
+      throw new Error('error sending request for url (https://user:pass@example.com/orders.csv?sv=1&sig=secret): timed out');
+    });
+
+    await expect(source.query('SELECT 3', [])).rejects.toThrow(
+      /^Statement 1 of initSql failed: error sending request for url \(https:\/\/example\.com\/orders\.csv\?\.\.\.\): timed out$/
+    );
+  });
+
   it('uploads files of the project', async () => {
     const path = join(dir, 'it\'s.csv.gz');
     await writeFile(path, '');
-    const initSql = createOrders(`file://${path.replace('\'', '\'\'')}`);
+    const initSql = createOrders(`file://${path.replace(/'/g, '\'\'')}`);
     const source = new TestDriver({ host: 'localhost', dataSource: 'default', initSql });
     const queries = mockConnection(source);
 
@@ -141,6 +159,6 @@ describe('CubeStoreDriver with initSql', () => {
     const source = new TestDriver({ host: 'localhost', dataSource: 'default', initSql: createOrders('file://data/missing.csv') });
     mockConnection(source);
 
-    await expect(source.query('SELECT 3', [])).rejects.toThrow(/no such file.*data\/missing\.csv/);
+    await expect(source.query('SELECT 3', [])).rejects.toThrow(/^Statement 1 of initSql failed: Can't read the file data\/missing\.csv$/);
   });
 });
